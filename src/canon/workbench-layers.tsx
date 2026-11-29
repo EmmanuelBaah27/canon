@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Separator } from '@/components/ui/separator'
+import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import type { Issue } from '@canon/core'
 import { IssuesRail } from './issues-rail'
@@ -13,13 +14,14 @@ export type WorkbenchLayer = {
   editor?: BorderEvidence
 }
 
-export function WorkbenchLayers({ layers, selectedId, onSelect, issues }: {
+export function WorkbenchLayers({ layers, selectableLayers, selectedId, onSelect, issues }: {
   layers: WorkbenchLayer[]
-  selectedId: string
+  selectableLayers: WorkbenchLayer[]
+  selectedId?: string
   onSelect: (id: string) => void
   issues: Issue[]
 }) {
-  const [showIssues, setShowIssues] = useState(() => issues.some((issue) => issue.severity === 'blocker'))
+  const [showIssues, setShowIssues] = useState(false)
   return (
     <aside aria-label="Workbench" className="z-20 flex max-h-48 min-h-0 flex-col md:max-h-none rounded-(--radius-shell) bg-card shadow-floating">
       <div className="flex gap-2 px-4 py-2">
@@ -31,8 +33,12 @@ export function WorkbenchLayers({ layers, selectedId, onSelect, issues }: {
         <div role="group" aria-label="Component layers" className="flex flex-col gap-2 overflow-y-auto p-4">
           {layers.map((layer) => {
             const parent = layers.find((entry) => entry.id === layer.parentId)
+            const indent = parent?.parentId ? 'ml-8' : parent ? 'ml-4' : undefined
+            if (!selectableLayers.some(({ id }) => id === layer.id)) {
+              return <span key={layer.id} className={cn('flex h-(--spacing-control-sm) items-center px-3 text-sm text-muted-foreground', indent)}>{layer.label}</span>
+            }
             return <Button key={layer.id} size="sm" variant={selectedId === layer.id ? 'secondary' : 'ghost'}
-              className={parent?.parentId ? 'ml-8 justify-start' : parent ? 'ml-4 justify-start' : 'justify-start'}
+              className={cn('justify-start', indent)}
               aria-pressed={selectedId === layer.id} onClick={() => onSelect(layer.id)}>{layer.label}</Button>
           })}
         </div>

@@ -1,4 +1,5 @@
 import ts from "typescript";
+import type { PreviewAxis } from "./preview-axis";
 import type { PropertyEvidence } from "./control-derivation";
 type ComponentFunction =
   | ts.FunctionDeclaration
@@ -226,6 +227,59 @@ export function extractPublicProperties(
       ambiguous: true,
     });
   return properties;
+}
+
+/** Read public literal choices and CVA choices declared by this export. */
+export function extractPreviewAxes(source: string, exportName: string): PreviewAxis[] {
+  const file = ts.createSourceFile("component.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const component = selectedFunction(file, exportName);
+  const parameter = component?.parameters[0];
+  if (!parameter || !component) return [];
+  const types = parameter.type && ts.isIntersectionTypeNode(parameter.type)
+    ? [...parameter.type.types] : parameter.type ? [parameter.type] : [];
+  const variantType = types.find((type): type is ts.TypeReferenceNode =>
+    ts.isTypeReferenceNode(type) && type.typeName.getText(file) === "VariantProps");
+  const variantArg = variantType?.typeArguments?.[0];
+  const variantName = variantArg && ts.isTypeQueryNode(variantArg) ? variantArg.exprName.getText(file) : undefined;
+  const declaration = file.statements.filter(ts.isVariableStatement)
+    .flatMap(({ declarationList }) => [...declarationList.declarations])
+    .find(({ name }) => name.getText(file) === variantName);
+  const call = declaration?.initializer;
+  const config = call && ts.isCallExpression(call) && call.expression.getText(file) === "cva" ? call.arguments[1] : undefined;
+  const field = (node: ts.Expression | undefined, name: string) =>
+    node && ts.isObjectLiteralExpression(node)
+      ? node.properties.filter(ts.isPropertyAssignment).find((entry) => declaredMemberKey(entry.name) === name)?.initializer
+      : undefined;
+  const properties = extractPublicProperties(source, exportName).filter((property) =>
+    !property.ambiguous && !property.internal && !property.derived && !property.invariant);
+  const axes: PreviewAxis[] = [];
+  for (const id of ["arrangement", "variant", "size", "state"] as const) {
+    const property = properties.find(({ name }) => name === id);
+    const variants = field(field(config, "variants"), id);
+    const values = property?.options ?? (variants && ts.isObjectLiteralExpression(variants)
+      ? variants.properties.filter(ts.isPropertyAssignment).flatMap(({ name }) => declaredMemberKey(name) ?? [])
+      : []);
+    if (values.length < 2) continue;
+    const cvaDefault = field(field(config, "defaultVariants"), id);
+    const explicitDefault = parameter.name && ts.isObjectBindingPattern(parameter.name)
+      ? parameter.name.elements.find((entry) => entry.name.getText(file) === id)?.initializer : undefined;
+    const initializer = explicitDefault ?? cvaDefault;
+    const fallback = property?.defaultValue ?? (initializer && ts.isStringLiteralLike(initializer) ? initializer.text : undefined);
+    const defaultId = typeof fallback === "string" && values.includes(fallback) ? fallback : values[0];
+    axes.push({ id, defaultId, options: values.map((value) => ({ id: value, props: { [id]: value } })) });
+  }
+  if (axes.some(({ id }) => id === "state")) return axes;
+  const native = types.some((type) => /^React\.ComponentProps<["'](?:button|input|select|textarea)["']>$/.test(type.getText(file)));
+  const forwardsProps = parameter.name && ts.isObjectBindingPattern(parameter.name)
+    && parameter.name.elements.some(({ name, dotDotDotToken }) => dotDotDotToken && component.getText(file).includes(`{...${name.getText(file)}}`));
+  const styling = component.getText(file) + (call?.getText(file) ?? "");
+  const booleanStates = ["disabled", "checked", "loading", "readOnly", "required"].filter((name) =>
+    properties.some((property) => property.name === name && property.kind === "boolean" && property.defaultValue !== true)
+    || (name === "disabled" && native && forwardsProps && /\bdisabled:/.test(styling)));
+  const options: PreviewAxis["options"] = booleanStates.map((name) => ({ id: name, props: { [name]: true } }));
+  if (native && forwardsProps && /\baria-invalid:/.test(styling)) options.push({ id: "invalid", props: { "aria-invalid": true } });
+  if (options.length) axes.push({ id: "state", defaultId: "default", options: [{ id: "default", props: {} }, ...options] });
+  return axes;
 }
 
 export type TokenValue = string | number | boolean | null;

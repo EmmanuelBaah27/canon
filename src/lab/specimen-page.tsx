@@ -12,7 +12,11 @@ import { cn } from '@/lib/utils'
 import { Separator } from '@/components/ui/separator'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useEverything, type Specimen } from '@/specimens'
+import type { PreviewAxis } from '../../packages/runtime/src/preview-axis'
+import { workbenchValues } from '@/canon/workbench-selection'
+import { WorkbenchToolbar } from '@/canon/workbench-toolbar'
 import { WorkbenchLayers, type WorkbenchLayer } from '@/canon/workbench-layers'
+import { hasDialControls } from '@/canon/dialkit-model'
 import { SourceDialkit } from '@/canon/dialkit'
 import { sourceDraftStore } from '@/canon/source-draft'
 import { DraftVerdict } from './draft-verdict'
@@ -20,6 +24,15 @@ import { AnatomyOverlay, type AnatomyMode } from './anatomy-overlay'
 import { Hint, Label, ThemeToggle } from './chrome'
 import { FitFrame } from './fit-frame'
 import { isTypingTarget, useTheme } from './hooks'
+
+type PreviewEditors = {
+  border?: BorderEvidence
+  previewModule?: string
+  frame?: FramePreview
+  layers?: WorkbenchLayer[]
+  axes?: PreviewAxis[]
+  error?: string
+}
 
 const modes: AnatomyMode[] = ['ui', 'skeleton', 'guides']
 const modeLabels: Record<AnatomyMode, string> = { ui: 'UI', skeleton: 'Skeleton', guides: 'Guides' }
@@ -51,48 +64,76 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
     sessionStorage.setItem(historyKey, next)
     setSelection({ key: historyKey, revision: next })
   }
-  const [editors, setEditors] = useState<{ draftId: string; revision?: string; border?: BorderEvidence; previewModule?: string; frame?: FramePreview; layers?: WorkbenchLayer[]; error?: string }>()
+  const [configuration, setConfiguration] = useState<{ draftId: string; choices: Record<string, string> }>()
+  const choices = configuration?.draftId === sourceId ? configuration?.choices ?? {} : {}
+  const { variant, size, state } = choices
+  const editorKey = JSON.stringify([variant, size, state])
+  const [editors, setEditors] = useState<PreviewEditors & { draftId: string; revision?: string; editorKey: string }>()
   useEffect(() => {
     if (!sourceId) return
     const controller = new AbortController()
     void fetch('/__lab/draft/preview-module', {
       method: 'POST', headers: { 'content-type': 'application/json' }, signal: controller.signal,
-      body: JSON.stringify({ repositoryId, commit, path, exportName, revision, draftId: sourceId }),
-    }).then((response) => response.json()).then((result: { border?: BorderEvidence; previewModule?: string; frame?: FramePreview; layers?: WorkbenchLayer[]; error?: string }) => {
+      body: JSON.stringify({ repositoryId, commit, path, exportName, revision, draftId: sourceId, variant, size, state }),
+    }).then((response) => response.json()).then((result: PreviewEditors) => {
       if (!controller.signal.aborted) setEditors((previous) => ({
-        ...(result.error && previous?.draftId === sourceId ? previous : {}), draftId: sourceId, revision, ...result,
+        ...(result.error && previous?.draftId === sourceId ? previous : {}), draftId: sourceId, revision, editorKey, ...result,
       }))
     }).catch(() => {
-      if (!controller.signal.aborted) setEditors({ draftId: sourceId, revision, error: 'Could not load the source revision.' })
+      if (!controller.signal.aborted) setEditors({ draftId: sourceId, revision, editorKey, error: 'Could not load the source revision.' })
     })
     return () => controller.abort()
-  }, [sourceId, repositoryId, commit, path, exportName, revision])
+  }, [sourceId, repositoryId, commit, path, exportName, revision, variant, size, state, editorKey])
   const activeEditors = editors?.draftId === sourceId ? editors : undefined
   const revisionPending = !activeEditors || activeEditors.revision !== revision
+  const previewResolved = !revisionPending && !activeEditors?.error && (activeEditors?.previewModule || activeEditors?.frame)
+  const issues = source?.issues.filter((issue) => !previewResolved || issue.id !== `preview-reconstruction:${source.manifest.id}`) ?? []
+  const configurationPending = activeEditors?.editorKey !== editorKey
+  const axes = activeEditors?.axes ?? []
+  const overrides = axes.filter((axis) => axis.options.some(({ id }) => id === choices[axis.id] && id !== axis.defaultId))
+  const scope = overrides.length ? 'workbench-config:' + JSON.stringify(overrides.map(({ id }) => [id, choices[id]])) : undefined
+  const previewProps = Object.assign({}, ...axes.map((axis) =>
+    (axis.options.find(({ id }) => id === choices[axis.id]) ?? axis.options.find(({ id }) => id === axis.defaultId))?.props))
+  const toolbarControls = new Set<string>(['preview-state', ...axes.map(({ id }) => id),
+    ...axes.flatMap(({ options }) => options.flatMap(({ props }) => Object.keys(props)))])
+  const dialControls = source?.controls.filter(({ id }) => !toolbarControls.has(id)) ?? []
   const border = activeEditors?.border
-  const layers = activeEditors?.layers ?? (source ? [{ id: 'root', label: source.manifest.name, source: source.manifest.source, editor: border }] : [])
-  const [selectedLayer, setSelectedLayer] = useState<{ draftId: string; id: string }>()
-  const layer = (selectedLayer?.draftId === sourceId && layers.find(({ id }) => id === selectedLayer?.id))
-    || layers.findLast(({ editor }) => editor) || layers[0]
+  const allLayers = activeEditors?.layers ?? (source ? [{ id: 'root', label: source.manifest.name, source: source.manifest.source, editor: border }] : [])
+  const layers = activeEditors?.layers && previewProps.open === false
+    ? allLayers.filter(({ id }) => id === 'menu' || id === 'trigger') : allLayers
+  const [selectedLayer, setSelectedLayer] = useState<{ draftId: string; path: string[] }>()
+  const selectableLayers = activeEditors
+    ? layers.filter(({ id, editor }) => hasDialControls(id === 'root' ? dialControls : [], editor))
+    : []
+  const selectionPath = selectedLayer?.draftId === sourceId ? selectedLayer?.path ?? [] : []
+  const layer = selectionPath.map((id) => selectableLayers.find((entry) => entry.id === id)).find(Boolean)
+    ?? (selectionPath.length ? undefined : selectableLayers.at(-1))
   function selectLayer(id: string) {
-    if (sourceId) setSelectedLayer({ draftId: sourceId, id })
+    if (!sourceId || !selectableLayers.some((entry) => entry.id === id)) return
+    const path = [id]
+    let parent = allLayers.find((entry) => entry.id === id)?.parentId
+    while (parent && !path.includes(parent)) {
+      path.push(parent)
+      const parentId = parent
+      parent = allLayers.find((entry) => entry.id === parentId)?.parentId
+    }
+    setSelectedLayer({ draftId: sourceId, path })
   }
   const layerId = layer?.id
   const updateSourceValues = useCallback((values: Record<string, unknown>) => {
     if (!sourceId) return
-    if (layerId !== 'content') {
-      sourceDraftStore.updateValues(sourceId, values)
-      return
-    }
-    const current = sourceDraftStore.snapshot().find(({ id }) => id === sourceId)?.values.workbenchContent
-    sourceDraftStore.updateValues(sourceId, {
-      workbenchContent: { ...(typeof current === 'object' ? current : {}), ...values },
-    })
-  }, [sourceId, layerId])
+    const saved = sourceDraftStore.snapshot().find(({ id }) => id === sourceId)
+    const previous = workbenchValues(saved?.values ?? {}, scope)
+    const next = layerId === 'content'
+      ? { workbenchContent: { ...workbenchValues(previous, 'workbenchContent'), ...values } }
+      : values
+    sourceDraftStore.updateValues(sourceId, scope ? { [scope]: { ...previous, ...next } } : next)
+  }, [sourceId, layerId, scope])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || isTypingTarget(event.target)) return
+      if (event.target instanceof Element && event.target.closest('[data-preview-configuration], [role="menu"]')) return
       const key = event.key.toLowerCase()
       const step = (delta: number) => (location.hash = `#/s/${specimens[(index + delta + specimens.length) % specimens.length].slug}`)
       if (event.key === 'ArrowRight') step(1)
@@ -148,8 +189,10 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
       </header>
 
       <main className={cn('relative grid min-h-0', source && 'grid-rows-[auto_minmax(0,1fr)] gap-2 px-2 md:grid-cols-[var(--spacing-issue-rail)_minmax(0,1fr)] md:grid-rows-1')}>
-        {source && layer && <WorkbenchLayers key={source.id} layers={layers} selectedId={layer.id} onSelect={selectLayer} issues={source.issues} />}
+        {source && <WorkbenchLayers key={source.id} layers={layers} selectableLayers={selectableLayers} selectedId={layer?.id} onSelect={selectLayer} issues={issues} />}
         <FitFrame
+          overlay={sourceId && <WorkbenchToolbar axes={axes} choices={choices} onChoose={(axis, value) =>
+            setConfiguration({ draftId: sourceId, choices: { ...choices, [axis]: value } })} />}
           width={specimen.width}
           height={specimen.height}
           padding={specimen.bleed ? 0 : 48}
@@ -157,7 +200,7 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
         >
           <AnatomyOverlay key={specimen.slug} mode={mode}>
             {source ? <ConnectedPreview key={source.id} draftId={source.id} border={border} previewModule={activeEditors?.previewModule} frame={activeEditors?.frame}
-              layer={layer} onSelectLayer={selectLayer} layers={layers} revisionError={activeEditors?.error}
+              previewProps={previewProps} valueScope={scope} toolbarControls={toolbarControls} layer={layer} onSelectLayer={selectLayer} layers={layers} revisionError={activeEditors?.error}
               undo={history[cursor] ? { label: history[cursor].label, run: () => moveRevision(cursor - 1) } : undefined}
               redo={history[cursor + 1] ? { label: history[cursor + 1].label, run: () => moveRevision(cursor + 1) } : undefined}
               revisionPending={revisionPending} /> : <Component />}
@@ -166,10 +209,11 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
       </main>
 
       <aside aria-label="Tuning">
-        {source && activeEditors && layer && (layer.id === 'root' || layer.editor) &&
-          <SourceDialkit key={`${source.id}:${layer.id}`} draftId={layer.id === 'content' ? `${source.id}-content` : source.id}
+        {source && layer && !configurationPending && !activeEditors?.error &&
+          <SourceDialkit key={`${source.id}:${layer.id}:${scope ?? ''}`}
+            draftId={[source.id, layer.id === 'content' ? 'content' : undefined, scope].filter(Boolean).join('-')}
             name={layer.id === 'content' ? layer.source.exportName : source.manifest.name} title={layer.id === 'root' ? undefined : layer.label}
-            controls={source.controls} border={layer.editor} onChange={updateSourceValues} />}
+            controls={dialControls} border={layer.editor} onChange={updateSourceValues} />}
         <DialRoot position="bottom-right" theme={dark ? "dark" : "light"} />
       </aside>
       <footer className="flex h-11 items-center px-5 font-mono text-[11px] text-muted-foreground tabular">

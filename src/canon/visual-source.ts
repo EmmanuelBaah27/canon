@@ -85,17 +85,24 @@ export function discover(source: string, css: string) {
   return slots
 }
 
-export function discoverColorEditors(source: string, css: string) {
+export function discoverColorEditors(source: string, css: string, { variant = 'default', size = 'default', state = 'default' } = {}) {
+  const context = state === 'invalid' ? 'aria-invalid:' : state === 'disabled' ? 'disabled:' : ''
   const slots = discover(source, css).filter((slot) =>
-    !slot.context && (!slot.variant || slot.variant === 'default') && (!slot.size || slot.size === 'default'))
-  const border = slots.find((slot) => slot.borderOff && slot.opacity === null)
-  const background = slots.findLast((slot) => slot.label === 'Background color')
-  const text = slots.findLast((slot) => slot.label === 'Text color')
+    (!slot.context || slot.context === context) && (!slot.variant || slot.variant === variant) && (!slot.size || slot.size === size))
+  const byContext = (match: (slot: typeof slots[number]) => boolean) =>
+    (context ? slots.findLast((slot) => slot.context === context && match(slot)) : undefined) ?? slots.findLast(match)
+  const border = byContext((slot) => Boolean(slot.borderOff) && slot.opacity === null)
+  const background = byContext((slot) => slot.label === 'Background color')
+  const text = byContext((slot) => slot.label === 'Text color')
   if (!border && !background && !text) return
+  const original = border?.original.slice(border.context.length)
   return {
-    original: border?.original, width: border?.borderWidth,
-    choices: border ? [...new Set([border.original, ...border.choices])] : [],
-    colors: { Background: background?.original.slice(3), Text: text?.original.slice(5) },
+    original, width: border?.borderWidth,
+    choices: border && original ? [...new Set([original, ...border.choices.map((choice) => choice.slice(border.context.length))])] : [],
+    colors: {
+      Background: background?.original.slice(background.context.length + 3),
+      Text: text?.original.slice(text.context.length + 5),
+    },
   }
 }
 

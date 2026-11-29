@@ -1,3 +1,4 @@
+import type { BorderEvidence } from './visual-editors'
 import type { DialConfig } from 'dialkit'
 import type { DerivedControl } from '../../packages/runtime/src/control-derivation'
 
@@ -14,4 +15,9 @@ export function dialConfig(controls: DerivedControl[]): DialConfig {
   const advanced: DialConfig = { _collapsed: false }
   for (const control of controls) (control.section === 'advanced' ? advanced : properties)[control.id] = controlValue(control)
   return { Properties: properties, Advanced: advanced }
+}
+
+export function hasDialControls(controls: readonly DerivedControl[], editor?: BorderEvidence) {
+  if (!editor) return controls.length > 0
+  return Boolean(editor.original || (editor.primitives && Object.values(editor.colors ?? {}).some(Boolean)))
 }

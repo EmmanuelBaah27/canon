@@ -101,8 +101,13 @@ export async function externalPreview(snapshot: ExternalSource, source: string) 
   })
   const candidates = Object.values(files).flatMap((value) => value.match(/[\w!:[\]()./%-]+/g) ?? [])
   const css = compiler.build([...new Set([...candidates, 'h-10', 'w-full', 'border-0'])])
-  const evidence = discoverColorEditors(source, styles)
   const primitives = Object.fromEntries([...styles.matchAll(/--color-([a-z]+-\d+):\s*(oklch\([\d.% /+-]+\)|#[\da-f]+);/gi)].map((match) => [match[1], match[2]]))
   const html = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"><style>${css.replace(/<\/style/gi, '<\\/style')}</style><div id="preview"></div><script nonce="${nonce}">${code.code.replace(/<\/script/gi, '<\\/script')}</script>`
-  return { html, channel, border: evidence && { ...evidence, primitives } }
+  return {
+    html, channel,
+    borderFor(config: Parameters<typeof discoverColorEditors>[2]) {
+      const evidence = discoverColorEditors(source, styles, config)
+      return evidence && { ...evidence, primitives }
+    },
+  }
 }

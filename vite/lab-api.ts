@@ -11,12 +11,13 @@ import type {
 } from '../packages/core/src/schemas.ts'
 import { keep, toss } from '../scripts/verdict.mjs'
 import { markTasteReviewed, tasteReviewStatus } from '../scripts/taste-review.mjs'
+import type { PreviewAxis } from '../packages/runtime/src/preview-axis.ts'
 import { discoverColorEditors } from '../src/canon/visual-source.ts'
 import { applyImportHistory, importHistory, type ImportedRevision } from '../src/canon/import-revision-history.ts'
 import { externalPreview, type ExternalSource } from './external-preview.ts'
 
-function deriveBorderEditor(source: string, css: string, exportName: string) {
-  const editors = discoverColorEditors(source, css)
+function deriveBorderEditor(source: string, css: string, exportName: string, config: Parameters<typeof discoverColorEditors>[2]) {
+  const editors = discoverColorEditors(source, css, config)
   const icon = exportName === 'DropdownMenu'
     ? /data-\[variant=destructive\]:\*:\[svg\]:text-([\w-]+)/.exec(source)?.[1]
     : /\[&_svg\]:text-([\w-]+)/.exec(source)?.[1]
@@ -77,6 +78,7 @@ interface RepositoryApi {
 }
 
 interface RuntimeApi {
+  extractPreviewAxes: (source: string, exportName: string) => PreviewAxis[]
   extractPublicProperties: (source: string, exportName: string) => unknown[]
   deriveControls: (manifest: import('../packages/core/src/schemas.ts').ComponentManifest, properties?: readonly unknown[]) => { controls: unknown[]; issues: import('../packages/core/src/schemas.ts').Issue[] }
   validateDesignContract: (input: Record<string, unknown>) => import('../packages/core/src/schemas.ts').DesignFinding[]
@@ -90,6 +92,24 @@ const send = (res: ServerResponse, status: number, body: object) => {
 }
 
 export function labApi(root: string): Plugin {
+  const localId = createHash('sha256').update(`local:${root}`).digest('hex').slice(0, 24)
+  function hasLocalPreview(repositoryId: unknown, path: unknown, exportName: unknown, commit: unknown): boolean {
+    if (typeof path !== 'string' || typeof commit !== 'string' || !localPreviewExports.has(path)
+      || localPreviewExports.get(path) !== exportName) return false
+    if (repositoryId !== localId) {
+      let origin: string
+      try {
+        origin = execFileSync('git', ['config', '--local', '--get', 'remote.origin.url'], {
+          cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+        }).trim().toLowerCase()
+      } catch { return false }
+      const address = /^https:\/\/github\.com\/([a-z0-9_-]+\/[a-z0-9_.-]+?)(?:\.git)?\/?$/.exec(origin)
+      if (!address) return false
+      const originId = createHash('sha256').update(`github:https://github.com/${address[1]}.git`).digest('hex').slice(0, 24)
+      if (repositoryId !== originId) return false
+    }
+    return pinnedLocalPreview(root, commit)
+  }
   const external = new Map<string, ExternalSource>()
   const bundles = new Map<string, ReturnType<typeof externalPreview>>()
   const snapshotKey = (...parts: unknown[]) => JSON.stringify(parts)
@@ -118,8 +138,15 @@ export function labApi(root: string): Plugin {
           for await (const chunk of req) body += chunk
           const payload = JSON.parse(body || '{}') as Record<string, unknown>
           if (action === 'draft/preview-module') {
-            const localId = createHash('sha256').update(`local:${root}`).digest('hex').slice(0, 24)
+            const { extractPreviewAxes } = await server.ssrLoadModule('/packages/runtime/src/index.ts') as RuntimeApi
             const { repositoryId, commit, path, exportName, revision, draftId } = payload
+            const previewConfig = (axes: PreviewAxis[]) => {
+              const selected = (id: PreviewAxis['id']) => {
+                const axis = axes.find((entry) => entry.id === id)
+                return axis?.options.find((option) => option.id === payload[id])?.id ?? axis?.defaultId
+              }
+              return { variant: selected('variant'), size: selected('size'), state: selected('state') }
+            }
             const snapshot = external.get(snapshotKey(repositoryId, commit, path, exportName))
             if (snapshot) {
               const base = snapshot.sources[snapshot.path]
@@ -135,22 +162,23 @@ export function labApi(root: string): Plugin {
                 bundles.set(key, bundle)
               }
               try {
-                const { border, ...frame } = await bundle
-                return send(res, 200, { frame, border })
+                const { borderFor, ...frame } = await bundle
+                const axes = extractPreviewAxes(next, snapshot.exportName)
+                return send(res, 200, { frame, border: borderFor(previewConfig(axes)), axes })
               } catch (error) {
                 bundles.delete(key)
                 throw error
               }
             }
-            if (repositoryId !== localId || typeof path !== 'string' || typeof commit !== 'string'
-              || !localPreviewExports.has(path) || localPreviewExports.get(path) !== exportName || !pinnedLocalPreview(root, commit)) {
+            if (typeof path !== 'string' || typeof commit !== 'string' || !hasLocalPreview(repositoryId, path, exportName, commit)) {
               return send(res, 200, {})
             }
             const edit = typeof revision === 'string' ? revision : undefined
             const targetDraftId = typeof draftId === 'string' ? draftId : undefined
             const source = importedRevisionSource(root, path, commit, edit, targetDraftId)
             const css = readFileSync(root + '/src/index.css', 'utf8')
-            const border = deriveBorderEditor(source, css, exportName as string)
+            const axes = extractPreviewAxes(source, exportName as string)
+            const border = deriveBorderEditor(source, css, exportName as string, previewConfig(axes))
             const primitives = border && css.includes('@import "tailwindcss"')
               ? Object.fromEntries([...readFileSync(root + '/node_modules/tailwindcss/theme.css', 'utf8')
                 .matchAll(/--color-([a-z]+-\d+|black|white):\s*(oklch\([^;]+\)|#[\da-f]+);/g)].map((match) => [match[1], match[2]]))
@@ -171,7 +199,11 @@ export function labApi(root: string): Plugin {
                 editor: background ? { choices: [], colors: { Background: background }, primitives } : undefined },
               { id: 'item', label: 'Item', parentId: 'content', source: { path, exportName: 'DropdownMenuItem' }, editor: border && { ...border, primitives } },
             ] : undefined
-            return send(res, 200, { previewModule: `/${path}?${query}`, border: border && { ...border, primitives }, layers })
+            if (layers && !axes.some(({ id }) => id === 'state')) axes.push({
+              id: 'state', defaultId: 'open',
+              options: [{ id: 'open', props: { open: true } }, { id: 'closed', props: { open: false } }],
+            })
+            return send(res, 200, { previewModule: `/${path}?${query}`, border: border && { ...border, primitives }, layers, axes })
           }
           if (action === 'keep') return send(res, 200, keep(root, String(payload.slug ?? '')))
           if (action === 'toss') return send(res, 200, toss(root, String(payload.slug ?? ''), typeof payload.reason === 'string' ? payload.reason : undefined))
@@ -218,10 +250,8 @@ export function labApi(root: string): Plugin {
               tokenNames: manifest.tokens.map((binding) => binding.token), behavioralRules: {},
             })
             const issues = [...derived.issues, ...findings.map(runtime.findingToIssue)]
-            const canRender = connection.kind === 'local' && connection.path === root
-              && manifest.repositoryId === approved.repositoryId
-              && localPreviewExports.get(manifest.source.path) === manifest.source.exportName
-              && pinnedLocalPreview(root, manifest.source.commit)
+            const canRender = manifest.repositoryId === approved.repositoryId && manifest.source.commit === approved.sourceCommit
+              && hasLocalPreview(connection.id, manifest.source.path, manifest.source.exportName, manifest.source.commit)
             const canRenderExternal = connection.kind === 'local' && connection.path !== root
               && /^[\da-f]{40}$/.test(manifest.source.commit) && /^[$A-Z_a-z][$\w]*$/.test(manifest.source.exportName)
               && manifest.repositoryId === approved.repositoryId && manifest.source.commit === approved.sourceCommit
