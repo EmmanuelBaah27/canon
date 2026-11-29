@@ -207,7 +207,7 @@ export function labApi(root: string): Plugin {
             }
             const range = runtime.componentBodyRange(editedSource, part)
             if (!range && editedSource === source) return send(res, 409, { error: 'Canon cannot locate this source definition.' })
-            const axes = runtime.extractPreviewAxes(editedSource, exportName)
+            const axes = runtime.extractPreviewAxes(editedSource, part)
             const choices = payload.choices as Record<string, unknown> | undefined
             const selected = (id: PreviewAxis['id']) => {
               const axis = axes.find((entry) => entry.id === id)
@@ -293,7 +293,11 @@ export function labApi(root: string): Plugin {
               { id: 'trigger', label: 'Trigger', parentId: 'menu', source: { path, exportName: 'DropdownMenuTrigger' } },
               { id: 'content', label: 'Content', parentId: 'menu', source: { path, exportName: 'DropdownMenuContent' },
                 editor: background ? { choices: [], colors: { Background: background }, primitives } : undefined },
-              { id: 'item', label: 'Item', parentId: 'content', source: { path, exportName: 'DropdownMenuItem' }, editor: border && { ...border, primitives } },
+              { id: 'item', label: 'Item', parentId: 'content', source: { path, exportName: 'DropdownMenuItem' },
+                editor: border && { ...border, primitives },
+                axes: extractPreviewAxes(source, 'DropdownMenuItem').map((axis) =>
+                  axis.id === 'variant' && axis.options.some(({ id }) => id === 'destructive')
+                    ? { ...axis, defaultId: 'destructive' } : axis) },
             ] : undefined
             if (layers && !axes.some(({ id }) => id === 'state')) axes.push({
               id: 'state', defaultId: 'open',

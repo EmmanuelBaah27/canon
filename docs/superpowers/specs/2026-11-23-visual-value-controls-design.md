@@ -10,7 +10,7 @@ The left panel has Layers and Issues tabs. Layers shows nested parts. Issues rep
 
 The controls panel groups controls under Layout, Appearance, and Behavior. It shows values for the active variant and labels each control with its target file. Each control has a changed dot, Reset, and a lock toggle. The panel shows controls without explanatory copy.
 
-Show a state dropdown only when the selected layer defines states. Derive the options from source prefixes, state props, or `cva` variants. Keep variant, state, breakpoint, and theme context when editing a source value. Use a Light/Dark switch to select values for `dark:` variants.
+Show Variant, Size, and State only when the selected layer defines those options. Apply a toolbar change to that layer and keep its setting when another layer is selected. A layer with preview options is selectable even when it has no visual editors. Derive the options from source prefixes, state props, or `cva` variants. Keep variant, state, breakpoint, and theme context when editing a source value. Use a Light/Dark switch to select values for `dark:` variants.
 
 ## Edit rules
 

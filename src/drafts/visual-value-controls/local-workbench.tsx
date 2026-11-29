@@ -59,7 +59,7 @@ export const localWorkbench: LocalWorkbenchDefinition = {
       properties: visualControls(sources[id], theme, { ...choices, ...context }),
     } : { axes: [], properties: [] }
   },
-  Preview({ layerId, choices, values, onSelectLayer, onRenderedLayers }) {
+  Preview({ choices, values, onSelectLayer, onRenderedLayers }) {
     const [snapshot, setSnapshot] = useState<{ query: string; Component: typeof VisualValueControls }>()
     const visual = new URLSearchParams({ visual: '1' })
     for (const id of ids) {
@@ -100,8 +100,10 @@ export const localWorkbench: LocalWorkbenchDefinition = {
         <RenderedLayerBoundary onLayers={onRenderedLayers} targets={layerTargets}>
           <Preview variant={choices.Button?.variant as NonNullable<Parameters<typeof VisualValueControls>[0]>['variant']}
             size={choices.Button?.size as NonNullable<Parameters<typeof VisualValueControls>[0]>['size']}
-            target={isLayer(layerId) ? layerId : undefined}
-            state={choices[layerId]?.state === 'invalid' ? 'aria-invalid' : choices[layerId]?.state}
+            states={{
+              Input: choices.Input?.state === 'invalid' ? 'aria-invalid' : choices.Input?.state,
+              Button: choices.Button?.state === 'invalid' ? 'aria-invalid' : choices.Button?.state,
+            }}
             appearance={appearance} />
         </RenderedLayerBoundary>
       </div>

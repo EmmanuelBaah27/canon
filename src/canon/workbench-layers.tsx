@@ -4,6 +4,7 @@ import { LayersIcon, XIcon } from 'lucide-react'
 import { Separator } from '@/components/ui/separator'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import type { PreviewAxis } from '../../packages/runtime/src/preview-axis'
 import type { Issue } from '@canon/core'
 import { IssuesRail } from './issues-rail'
 import type { BorderEvidence } from './visual-editors'
@@ -14,6 +15,7 @@ export type WorkbenchLayer = {
   parentId?: string
   source?: { path: string; exportName: string }
   editor?: BorderEvidence
+  axes?: PreviewAxis[]
 }
 
 export function WorkbenchLayers({ layers, selectableLayers, selectedId, onSelect, issues, open, onOpenChange, dark }: {

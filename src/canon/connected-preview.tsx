@@ -52,9 +52,10 @@ function LayerHighlight({ element, viewport }: { element: HTMLElement; viewport?
   )
 }
 
-export function ConnectedPreview({ draftId, border, previewModule, frame, previewProps, valueScope, toolbarControls, layer, layers, onSelectLayer, onRenderedLayers, revisionError }: {
+export function ConnectedPreview({ draftId, border, previewModule, frame, previewProps, partProps, valueScope, toolbarControls, layer, layers, onSelectLayer, onRenderedLayers, revisionError }: {
   draftId: string; border?: BorderEvidence; previewModule?: string; frame?: FramePreview; revisionError?: string
   previewProps?: Record<string, string | boolean>
+  partProps?: Record<string, Record<string, string | boolean>>
   valueScope?: string
   toolbarControls?: ReadonlySet<string>
   layer?: WorkbenchLayer
@@ -153,7 +154,7 @@ export function ConnectedPreview({ draftId, border, previewModule, frame, previe
   const available = properties.filter((property) => property === 'Border' ? border?.original : border?.colors?.[property])
   const trial = (property: typeof properties[number]) => border && available.includes(property)
     ? primitiveBorderTrial(border, values[`try${property}Color`])?.value : undefined
-  const icon = trial('Icon')
+  const icon = partProps?.item?.variant === 'default' ? undefined : trial('Icon')
   const menu = loaded?.key === key ? loaded.menu : undefined
   const contentLayer = layers?.find(({ id }) => id === 'content')
   const contentEditor = contentLayer?.editor
@@ -195,7 +196,7 @@ export function ConnectedPreview({ draftId, border, previewModule, frame, previe
             <menu.Content ref={selectedRef('content')} align="start" className="w-max" collisionBoundary={viewport} hideWhenDetached={Boolean(viewport)}
               style={{ backgroundColor: contentBackground, zoom: portalZoom }}
               onClick={() => onSelectLayer?.('content')}>
-              <menu.Item variant="destructive" style={style}
+              <menu.Item variant="destructive" {...partProps?.item} style={style}
                 ref={attachMenuItem}
                 onSelect={(event: Event) => event.preventDefault()}
                 onClick={(event: React.MouseEvent) => {

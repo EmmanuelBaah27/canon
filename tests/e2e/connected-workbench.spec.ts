@@ -46,7 +46,6 @@ test('selects real menu layers and tunes each layer independently', async ({ pag
   await expect(trigger).toBeVisible()
   await expect(layers.getByRole('button', { name: 'Trigger' })).toHaveCount(0)
   await trigger.click()
-  await layers.getByText('DropdownMenu', { exact: true }).click()
   await page.getByRole('button', { name: 'Workspace actions' }).click()
   await expect(layers.getByRole('button', { name: 'Item' })).toHaveAttribute('aria-pressed', 'true')
   await expect(iconShade).toBeVisible()
@@ -59,6 +58,15 @@ test('selects real menu layers and tunes each layer independently', async ({ pag
   await expect.poll(async () => (await menu.boundingBox())!.width).toBeCloseTo(menuWidth, 0)
 
   const toolbar = page.getByRole('group', { name: 'Preview configuration' })
+  await expect(toolbar.getByRole('button', { name: 'Variant: Destructive' })).toBeVisible()
+  await expect(toolbar.getByRole('button', { name: /^State:/ })).toHaveCount(0)
+  await toolbar.getByRole('button', { name: 'Variant: Destructive' }).click()
+  await page.getByRole('menuitemradio', { name: 'Default' }).click()
+  await expect(item).toHaveAttribute('data-variant', 'default')
+  await expect(iconShade).toHaveCount(0)
+  await layers.getByRole('button', { name: 'Content', exact: true }).click()
+  await expect(toolbar).toHaveCount(0)
+  await layers.getByRole('button', { name: 'DropdownMenu', exact: true }).click()
   await expect(toolbar.getByRole('button')).toHaveCount(1)
   await toolbar.getByRole('button', { name: 'State: Open' }).click()
   await page.getByRole('menuitemradio', { name: 'Closed' }).click()
@@ -68,7 +76,8 @@ test('selects real menu layers and tunes each layer independently', async ({ pag
   await toolbar.getByRole('button', { name: 'State: Closed' }).click()
   await page.getByRole('menuitemradio', { name: 'Open' }).click()
   await expect(item).toBeVisible()
-  await expect(layers.getByRole('button', { name: 'Item' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(item).toHaveAttribute('data-variant', 'default')
+  await expect(layers.getByRole('button', { name: 'DropdownMenu', exact: true })).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('applies supported Button preview options and keeps its layer selected', async ({ page }) => {

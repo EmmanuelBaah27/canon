@@ -8,11 +8,12 @@ import { workspaceInputProps } from '@/canon/workspace-input'
 
 type PreviewProps = Pick<ComponentProps<typeof Button>, 'variant' | 'size'> & {
   state?: string
+  states?: Partial<Record<'Input' | 'Button', string>>
   target?: 'Button' | 'Input' | 'Card'
   appearance?: Partial<Record<'Button' | 'Input' | 'Card', { style?: CSSProperties; className?: string }>>
 }
 
-export function VisualValueControls({ variant, size, state, target, appearance }: PreviewProps = {}) {
+export function VisualValueControls({ variant, size, state, states, target, appearance }: PreviewProps = {}) {
   const film = useFilmFrame()
   const [saved, setSaved] = useState(false)
   const isSaved = film ? (film.values.progress ?? 0) > 0.5 : saved
@@ -36,14 +37,14 @@ export function VisualValueControls({ variant, size, state, target, appearance }
         <div className="grid gap-2">
           <label htmlFor="visual-controls-workspace" className="text-xs font-medium">Workspace name</label>
           <Input {...workspaceInputProps} {...appearance?.Input}
-            disabled={target === 'Input' && state === 'disabled'}
-            aria-invalid={target === 'Input' && state === 'aria-invalid'} />
+            disabled={(states?.Input ?? (target === 'Input' ? state : undefined)) === 'disabled'}
+            aria-invalid={(states?.Input ?? (target === 'Input' ? state : undefined)) === 'aria-invalid'} />
         </div>
         <footer className="flex justify-end">
           <Button {...appearance?.Button} data-slot="trigger" type="submit" variant={variant} size={size}
             aria-label={example?.accessibleLabel}
-            disabled={target === 'Button' && state === 'disabled'}
-            aria-invalid={target === 'Button' && state === 'aria-invalid'}>
+            disabled={(states?.Button ?? (target === 'Button' ? state : undefined)) === 'disabled'}
+            aria-invalid={(states?.Button ?? (target === 'Button' ? state : undefined)) === 'aria-invalid'}>
             {example ? example.children : actionLabel}
           </Button>
         </footer>
