@@ -7,3 +7,91 @@ body:has([data-workbench-panels]) > .dialkit-root[data-mode="popover"] :is(.dial
 body:has([data-workbench-panels]) > .dialkit-root[data-mode="popover"] .dialkit-panel[data-position="bottom-right"] {
   inset-block-end: calc(var(--spacing) * 15);
 }
+
+.workbench-panel-grid {
+  transition: grid-template-columns calc(var(--transition-duration-product) * 2) ease-out;
+}
+
+.workbench-layer-surface,
+.workbench-tuning > .dialkit-root[data-mode="inline"] {
+  background: var(--dial-glass-bg);
+  border-radius: calc(var(--dial-radius) + var(--dial-row-gap));
+  box-shadow: var(--dial-shadow);
+}
+
+.workbench-layer-surface {
+  display: flex;
+  flex: 1;
+  min-block-size: 0;
+  flex-direction: column;
+  overflow: hidden;
+  transition: border-radius calc(var(--transition-duration-product) * 2) ease-out;
+}
+
+.workbench-layer-header {
+  flex: none;
+  gap: var(--dial-row-gap);
+}
+
+.workbench-layer-panel[data-open="true"] .workbench-layer-header,
+.workbench-layer-list {
+  padding-block: calc(var(--dial-row-gap) + var(--spacing));
+  padding-inline: calc(var(--dial-row-gap) * 2);
+}
+
+.workbench-layer-panel[data-open="false"] .workbench-layer-header {
+  padding-block: var(--spacing);
+}
+
+.workbench-layer-list {
+  gap: var(--dial-row-gap);
+}
+
+.workbench-layer-row {
+  min-block-size: var(--dial-row-height);
+  border-radius: var(--dial-radius);
+}
+
+.workbench-layer-row[aria-pressed="true"] {
+  background: var(--dial-surface-active);
+  color: var(--dial-text-root);
+}
+
+.workbench-layer-divider {
+  background: var(--dial-border);
+}
+
+.workbench-tuning > .dialkit-root[data-mode="inline"] {
+  block-size: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+@media (width < 64rem) {
+  .workbench-layer-panel {
+    inline-size: calc(var(--spacing-issue-rail-collapsed) + var(--spacing) / 2);
+    transition: inline-size calc(var(--transition-duration-product) * 2) ease-out;
+  }
+
+  .workbench-layer-panel[data-open="true"] {
+    inline-size: var(--spacing-issue-rail);
+  }
+
+  .workbench-layer-panel[data-open="false"] .workbench-layer-header {
+    block-size: calc(var(--spacing-issue-rail-collapsed) + var(--spacing) / 2);
+    align-items: center;
+  }
+
+  .workbench-layer-panel[data-open="false"] .workbench-layer-surface {
+    border-radius: calc(var(--spacing-issue-rail-collapsed) / 2 + var(--spacing) / 4);
+    box-shadow: var(--dial-shadow-collapsed);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workbench-panel-grid,
+  .workbench-layer-panel,
+  .workbench-layer-surface {
+    transition: none;
+  }
+}

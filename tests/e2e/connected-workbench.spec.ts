@@ -145,6 +145,14 @@ test('moves only the preview and floats both panels on narrower screens', async 
   const tuningBounds = (await tuning.boundingBox())!
   expect(tuningBounds.y).toBe(left!.y)
   expect(tuningBounds.height).toBe(left!.height)
+  const leftSurface = layers.locator('.workbench-layer-surface')
+  const rightSurface = tuning.locator('.dialkit-root')
+  const surfaceStyle = (element: Element) => {
+    const { backgroundColor, borderRadius } = getComputedStyle(element)
+    return { backgroundColor, borderRadius }
+  }
+  expect(await leftSurface.evaluate(surfaceStyle)).toEqual(await rightSurface.evaluate(surfaceStyle))
+  expect((await leftSurface.boundingBox())!.height).toBe((await rightSurface.boundingBox())!.height)
 
   const x = area.x + area.width * 0.8
   const y = area.y + area.height * 0.7
@@ -191,19 +199,25 @@ test('moves only the preview and floats both panels on narrower screens', async 
   await expect(layers.getByRole('button', { name: 'Button', exact: true })).toHaveAttribute('aria-pressed', 'true')
 
   await page.getByRole('button', { name: 'Switch to dark theme' }).click()
-  await expect(tuning.locator('.dialkit-root')).toHaveAttribute('data-theme', 'dark')
+  await expect(rightSurface).toHaveAttribute('data-theme', 'dark')
+  expect(await leftSurface.evaluate(surfaceStyle)).toEqual(await rightSurface.evaluate(surfaceStyle))
   await page.setViewportSize({ width: 800, height: 800 })
   await expect(panel).toHaveAttribute('data-mode', 'popover')
   await expect(layers).toHaveCSS('position', 'absolute')
   await expect.poll(async () => {
-    const workbench = (await layers.boundingBox())!
-    const dialkit = (await panel.boundingBox())!
+    const workbench = (await leftSurface.boundingBox())!
+    const dialkit = (await panel.locator('.dialkit-panel-inner').boundingBox())!
     return workbench.y + workbench.height - dialkit.y - dialkit.height
   }).toBeCloseTo(0, 0)
   await expect(canvas.getByRole('button', { name: 'Variant: Default' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Show layers' })).toBeVisible()
   await page.getByRole('button', { name: 'Show layers' }).click()
   await expect(layers.getByRole('button', { name: 'Button', exact: true })).toBeVisible()
+  await expect.poll(async () => {
+    const workbench = (await leftSurface.boundingBox())!
+    const dialkit = (await panel.locator('.dialkit-panel-inner').boundingBox())!
+    return workbench.y + workbench.height - dialkit.y - dialkit.height
+  }).toBeCloseTo(0, 0)
   await page.getByRole('button', { name: 'Hide layers' }).click()
   await expect(layers.getByRole('group', { name: 'Component layers' })).toBeHidden()
 

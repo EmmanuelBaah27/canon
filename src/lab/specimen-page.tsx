@@ -205,7 +205,7 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
         </div>
       </header>
 
-      <main data-workbench-panels={source ? '' : undefined} className={cn('relative grid min-h-0', source && 'gap-2 px-2',
+      <main data-workbench-panels={source ? '' : undefined} className={cn('relative grid min-h-0', source && 'workbench-panel-grid gap-2 px-2',
         source && (layersOpen
           ? 'lg:grid-cols-[var(--spacing-issue-rail)_minmax(0,1fr)_var(--spacing-issue-rail)]'
           : 'lg:grid-cols-[var(--spacing-issue-rail-collapsed)_minmax(0,1fr)_var(--spacing-issue-rail)]'))}>
@@ -215,7 +215,7 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
             name={layer.id === 'content' ? layer.source.exportName : source.manifest.name} title={layer.id === 'root' ? undefined : layer.label}
             controls={dialControls} border={layer.editor} onChange={updateSourceValues} />}
         {source && <WorkbenchLayers key={source.id} layers={layers} selectableLayers={selectableLayers} selectedId={layer?.id} onSelect={selectLayer} issues={issues}
-          open={layersOpen} onOpenChange={(open) => setLayersOpen((previous) => ({ ...previous, [layout]: open }))} />}
+          dark={dark} open={layersOpen} onOpenChange={(open) => setLayersOpen((previous) => ({ ...previous, [layout]: open }))} />}
         <Frame key={`canvas:${sourceId ?? specimen.slug}`} {...(source ? { zoomHost } : {})}
           overlay={sourceId && <WorkbenchToolbar axes={axes} choices={choices} onChoose={(axis, value) =>
             setConfiguration({ draftId: sourceId, choices: { ...choices, [axis]: value } })} />}
@@ -233,7 +233,7 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
           </AnatomyOverlay>
         </Frame>
         {source && (
-          <aside aria-label="Tuning" className="relative z-60 hidden min-h-0 min-w-0 max-w-(--spacing-issue-rail) overflow-y-auto overscroll-contain rounded-(--radius-shell) bg-card shadow-floating lg:block">
+          <aside aria-label="Tuning" className="workbench-tuning relative z-60 hidden min-h-0 min-w-0 max-w-(--spacing-issue-rail) lg:block">
             <DialRoot key={docked ? 'docked' : 'floating'} mode={docked ? 'inline' : 'popover'}
               defaultOpen={docked} position="bottom-right" theme={dark ? 'dark' : 'light'} />
           </aside>
