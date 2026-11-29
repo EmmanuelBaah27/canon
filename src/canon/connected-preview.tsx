@@ -1,17 +1,44 @@
-import { useEffect, useState, useSyncExternalStore, type ComponentType } from 'react'
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ComponentType } from 'react'
+import { createPortal } from 'react-dom'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu } from 'radix-ui'
 import { Trash2Icon } from 'lucide-react'
+import type { WorkbenchLayer } from './workbench-layers'
 import { workspaceInputProps } from './workspace-input'
 import { sourceDraftStore } from './source-draft'
 import { resolveImportedPreview } from './preview-content'
 import { ExternalPreviewFrame, type FramePreview } from './external-preview-frame'
 import { borderClass, borderProposalName, borderWidthOverride, primitiveBorderTrial, type BorderEvidence } from './visual-editors'
 
-type Loaded = { key: string; Component?: ComponentType<Record<string, unknown>>; Item?: ComponentType<Record<string, unknown>> }
+type Loaded = { key: string; Component?: ComponentType<Record<string, unknown>>; menu?: { Item: PreviewPart; Trigger: PreviewPart; Content: PreviewPart } }
+type PreviewPart = ComponentType<Record<string, unknown>>
 
-export function ConnectedPreview({ draftId, border, previewModule, frame, revisionError, undo, redo, revisionPending }: {
+function LayerHighlight({ element }: { element: HTMLElement }) {
+  const [rect, setRect] = useState<DOMRect>()
+  useLayoutEffect(() => {
+    const measure = () => setRect(element.getBoundingClientRect())
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    window.addEventListener('resize', measure)
+    window.addEventListener('scroll', measure, true)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', measure)
+      window.removeEventListener('scroll', measure, true)
+    }
+  }, [element])
+  return rect && createPortal(
+    <div aria-hidden="true" className="pointer-events-none fixed z-50 outline-2 outline-ring outline-offset-2"
+      style={{ top: rect.top, left: rect.left, width: rect.width, height: rect.height }} />,
+    document.body,
+  )
+}
+
+export function ConnectedPreview({ draftId, border, previewModule, frame, layer, layers, onSelectLayer, revisionError, undo, redo, revisionPending }: {
   draftId: string; border?: BorderEvidence; previewModule?: string; frame?: FramePreview; revisionError?: string
+  layer?: WorkbenchLayer
+  layers?: WorkbenchLayer[]
+  onSelectLayer?: (id: string) => void
   undo?: { label: string; run: () => void }
   redo?: { label: string; run: () => void }
   revisionPending?: boolean
@@ -20,6 +47,7 @@ export function ConnectedPreview({ draftId, border, previewModule, frame, revisi
   const draft = drafts.find((item) => item.id === draftId)
   const [loaded, setLoaded] = useState<Loaded & { url?: string }>()
   const [openUsage, setOpenUsage] = useState(false)
+  const [highlightedElement, setHighlightedElement] = useState<HTMLElement | null>(null)
   const url = previewModule ?? draft?.previewModule
   const exportName = draft?.manifest.source.exportName
   const repositoryId = draft?.repositoryId
@@ -37,9 +65,11 @@ export function ConnectedPreview({ draftId, border, previewModule, frame, revisi
       }).then((response) => response.json()).then((result) => result.previewModule as string | undefined)
       if (!moduleUrl) return { key }
       const module = await import(/* @vite-ignore */ moduleUrl)
+      const { DropdownMenuItem: Item, DropdownMenuTrigger: Trigger, DropdownMenuContent: Content } = module
       return { key, url: moduleUrl,
         Component: typeof module[exportName!] === 'function' ? module[exportName!] : undefined,
-        Item: exportName === 'DropdownMenu' && typeof module.DropdownMenuItem === 'function' ? module.DropdownMenuItem : undefined }
+        menu: exportName === 'DropdownMenu' && [Item, Trigger, Content].every((part) => typeof part === 'function')
+          ? { Item, Trigger, Content } : undefined }
     }
     void load().then((result) => { if (active) setLoaded(result) }, () => { if (active) setLoaded({ key }) })
     return () => { active = false }
@@ -58,7 +88,16 @@ export function ConnectedPreview({ draftId, border, previewModule, frame, revisi
   const trial = (property: typeof properties[number]) => border && available.includes(property)
     ? primitiveBorderTrial(border, draft.values[`try${property}Color`])?.value : undefined
   const icon = trial('Icon')
-  const MenuItem = loaded?.key === key ? loaded.Item : undefined
+  const menu = loaded?.key === key ? loaded.menu : undefined
+  const contentLayer = layers?.find(({ id }) => id === 'content')
+  const contentEditor = contentLayer?.editor
+  const savedContent = draft.values.workbenchContent
+  const contentValues = savedContent && typeof savedContent === 'object' ? savedContent as Record<string, unknown> : {}
+  const contentBackground = contentEditor && primitiveBorderTrial(contentEditor, contentValues.tryBackgroundColor)?.value
+  const contentProposal = contentValues.backgroundProposal
+  const proposedBackground = contentEditor && contentProposal && typeof contentProposal === 'object' && 'primitive' in contentProposal
+    ? primitiveBorderTrial(contentEditor, contentProposal.primitive)?.primitive : undefined
+  const selectedRef = (id: string) => layer?.id === id ? setHighlightedElement : undefined
   const style = {
     ...(content.props.style && typeof content.props.style === 'object' ? content.props.style : {}),
     borderColor: draft.values.borderVisible === false ? undefined : trial('Border'),
@@ -74,7 +113,8 @@ export function ConnectedPreview({ draftId, border, previewModule, frame, revisi
     return selected ? [{ property, ...selected }] : []
   })
   return (
-    <div data-source-repository={draft.repositoryId} data-source-commit={draft.designSystemCommit} className="flex w-full flex-col items-center gap-4">
+    <div ref={selectedRef('menu')} data-source-repository={draft.repositoryId} data-source-commit={draft.designSystemCommit} className="flex w-full flex-col items-center gap-4">
+      {menu && highlightedElement && <LayerHighlight element={highlightedElement} />}
       {frame ? <>
         <ExternalPreviewFrame frame={frame} props={{ ...content.props, ...overrides,
           style: { ...style, borderWidth: draft.values.borderVisible === false && border?.original ? 0 : style.borderWidth } }} />
@@ -82,21 +122,32 @@ export function ConnectedPreview({ draftId, border, previewModule, frame, revisi
         {proposals.map(({ property, primitive }) => <p key={property} role="status" className="text-xs text-muted-foreground">Proposed token: {borderProposalName(draft.manifest.name, property)} → {primitive}</p>)}
       </> : SourceComponent ? <>
         <div className={icon ? 'w-64 [&_svg]:text-[color:var(--canon-preview-icon-color)]!' : 'w-64'}>
-          {MenuItem ? <SourceComponent open modal={false}>
-            <DropdownMenu.Trigger asChild><Button variant="outline">Workspace actions</Button></DropdownMenu.Trigger>
-            <DropdownMenu.Content className="rounded-md bg-popover p-1 shadow-floating" align="start">
-              <MenuItem variant="destructive" style={style}>
-                <Trash2Icon aria-hidden="true" />
+          {menu ? <SourceComponent open modal={false}>
+            <menu.Trigger ref={selectedRef('trigger')} onClick={() => onSelectLayer?.('trigger')}>Workspace actions</menu.Trigger>
+            <menu.Content ref={selectedRef('content')} align="start" style={{ backgroundColor: contentBackground }}
+              onClick={() => onSelectLayer?.('content')}>
+              <menu.Item variant="destructive" style={style}
+                ref={selectedRef('item')}
+                onSelect={(event: Event) => event.preventDefault()}
+                onClick={(event: React.MouseEvent) => {
+                  event.stopPropagation()
+                  onSelectLayer?.('item')
+                }}>
+                <Trash2Icon aria-hidden="true" style={{ color: icon }} />
                 Delete workspace
-              </MenuItem>
-            </DropdownMenu.Content>
+              </menu.Item>
+            </menu.Content>
           </SourceComponent> : <SourceComponent key={content.kind} {...content.props} {...overrides} {...(borderOverride ? { className: borderOverride } : {})} style={style} />}
         </div>
         {hasWorkspaceUsage && <Button variant="outline" onClick={() => setOpenUsage(!openUsage)}>
           {openUsage ? 'Close workspace form usage' : 'Open workspace form usage'}
         </Button>}
-        <span className="font-mono text-xs text-muted-foreground">{MenuItem && content.kind === 'Preview unavailable' ? 'Generated example' : content.kind} · Source component</span>
+        <span className="font-mono text-xs text-muted-foreground">{menu && content.kind === 'Preview unavailable' ? 'Generated example' : content.kind} · Source component</span>
         {proposals.map(({ property, primitive }) => <p key={property} role="status" className="text-xs text-muted-foreground">Proposed token: {borderProposalName(draft.manifest.name, property)} → {primitive}</p>)}
+        {contentLayer && proposedBackground &&
+          <p role="status" className="text-xs text-muted-foreground">Proposed token: {borderProposalName(contentLayer.source.exportName, 'Background')} → {proposedBackground}</p>}
+        {layer?.id === 'content' && typeof contentValues.colorProposalMessage === 'string' && contentValues.colorProposalMessage &&
+          <p role="status" className="text-xs text-muted-foreground">{contentValues.colorProposalMessage}</p>}
         {typeof draft.values.colorProposalMessage === 'string' && draft.values.colorProposalMessage &&
           <p role="status" className="text-xs text-muted-foreground">{draft.values.colorProposalMessage}</p>}
       </> : <p role="status">{loaded?.key !== key ? 'Loading source component…' : 'Preview unavailable for this source snapshot.'}</p>}

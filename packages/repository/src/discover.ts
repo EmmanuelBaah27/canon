@@ -320,11 +320,12 @@ async function makeManifest(snapshot: Snapshot, component: DiscoveredComponent):
 }
 
 /** Index a connected repository's immutable Git snapshot using static parsing only. */
-export async function discoverComponents(connection: RepositoryConnection): Promise<DiscoveredComponent[]> {
+export async function discoverComponents(connection: RepositoryConnection, componentRoots?: readonly string[]): Promise<DiscoveredComponent[]> {
   const source = await getRepositorySource(connection);
   const files = await snapshot(source);
   const components: DiscoveredComponent[] = [];
   for (const path of [...files.entries.keys()].sort()) {
+    if (componentRoots && !componentRoots.some((root) => path === root || path.startsWith(`${root}/`))) continue;
     if (!codePattern.test(path) || evidencePattern.test(path) || path.endsWith('.d.ts') || /(^|\/)(node_modules|dist|build|coverage|vendor)\//.test(path)) continue;
     for (const { name, exportName } of exportedComponents(parse(path, await readSource(files, path)))) {
       const id = createHash('sha256').update(`${connection.id}:${source.commit}:${path}:${name}`).digest('hex').slice(0, 24);

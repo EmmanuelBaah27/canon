@@ -9,7 +9,7 @@ const familyOf = (color: string) => color.split('-')[0]
 const shadeKey = (property: string) => property === 'Border' ? 'shade' : `${property.toLowerCase()}Shade`
 const objectGroup = (value: unknown) => value && typeof value === 'object' ? value : {}
 
-export function SourceDialkit({ draftId, name, controls, border, onChange }: { draftId: string; name: string; controls: DerivedControl[]; border?: BorderEvidence; onChange: (values: Record<string, unknown>) => void }) {
+export function SourceDialkit({ draftId, name, title = name, controls, border, onChange }: { draftId: string; name: string; title?: string; controls: DerivedControl[]; border?: BorderEvidence; onChange: (values: Record<string, unknown>) => void }) {
   const [families, setFamilies] = useState<Record<string, string>>({})
   const groups = useMemo(() => colorGroups.flatMap((property) => {
     const current = property === 'Border' ? border?.original?.slice(7) : border?.colors?.[property]
@@ -34,7 +34,7 @@ export function SourceDialkit({ draftId, name, controls, border, onChange }: { d
   }, [border, controls, groups])
   const panelId = `source-${draftId}${border?.primitives ? '-border-trials-v2' : border ? '-source-editors-v1' : ''}`
   const trials = useRef<Record<string, unknown>>({})
-  const values = useDialKit(name, config, {
+  const values = useDialKit(title, config, {
     id: panelId, defaultCollapsed: false, persist: { storage: 'sessionStorage' },
     onAction: (action) => {
       const [property, command] = action.split('.')

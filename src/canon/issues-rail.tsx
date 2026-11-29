@@ -4,21 +4,21 @@ import type { Issue } from '@canon/core'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
-export function IssuesRail({ issues }: { issues: Issue[] }) {
+export function IssuesRail({ issues, embedded = false }: { issues: Issue[]; embedded?: boolean }) {
   const [open, setOpen] = useState(() => issues.some((issue) => issue.severity === 'blocker'))
   const [filter, setFilter] = useState<Issue['type'] | 'all'>('all')
   const types = useMemo(() => [...new Set(issues.map((issue) => issue.type))], [issues])
   const visible = filter === 'all' ? issues : issues.filter((issue) => issue.type === filter)
-  if (!issues.length) return null
+  if (!issues.length) return embedded ? <p className="p-3 text-sm text-muted-foreground">No issues</p> : null
   return (
-    <aside aria-label="Draft issues" className={cn('absolute top-3 bottom-3 left-3 z-20 flex overflow-hidden rounded-(--radius-shell) bg-card shadow-floating transition-[width] duration-product', open ? 'w-(--spacing-issue-rail)' : 'w-(--spacing-issue-rail-collapsed)')}>
-      {open ? (
+    <aside aria-label="Draft issues" className={embedded ? 'flex min-h-0 flex-1' : cn('absolute top-3 bottom-3 left-3 z-20 flex overflow-hidden rounded-(--radius-shell) bg-card shadow-floating transition-[width] duration-(--transition-duration-product)', open ? 'w-(--spacing-issue-rail)' : 'w-(--spacing-issue-rail-collapsed)')}>
+      {open || embedded ? (
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex h-11 items-center gap-2 px-3">
+          {!embedded && <div className="flex h-11 items-center gap-2 px-3">
             <AlertCircleIcon className="size-4 text-muted-foreground" />
             <span className="text-[13px] font-medium">Issues · {issues.length}</span>
             <Button variant="ghost" size="icon-xs" className="ml-auto" aria-label="Collapse issues" onClick={() => setOpen(false)}><ChevronLeftIcon /></Button>
-          </div>
+          </div>}
           <div className="flex flex-wrap gap-1 px-3 pb-3">
             {(['all', ...types] as const).map((type) => <Button key={type} size="xs" variant={filter === type ? 'secondary' : 'ghost'} onClick={() => setFilter(type)}>{type === 'all' ? 'All' : type.replaceAll('-', ' ')}</Button>)}
           </div>

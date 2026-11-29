@@ -70,7 +70,7 @@ interface RepositoryApi {
     proposal: DesignSystemProposal
     manifest: DesignSystemManifest
   }) => Promise<ApprovedDesignSystem>
-  discoverComponents: (connection: RepositoryConnection) => Promise<Array<{ id: string; name: string; source: { path: string } }>>
+  discoverComponents: (connection: RepositoryConnection, componentRoots?: readonly string[]) => Promise<Array<{ id: string; name: string; source: { path: string } }>>
   buildComponentManifest: (componentId: string) => Promise<import('../packages/core/src/schemas.ts').ComponentManifest>
   getApprovedDesignSystem: (repositoryId: string) => ApprovedDesignSystem | undefined
   readComponentEvidence: (connection: RepositoryConnection, componentId: string) => Promise<Record<string, string>>
@@ -160,7 +160,18 @@ export function labApi(root: string): Plugin {
               query.set('canon-revision', edit)
               if (targetDraftId) query.set('canon-draft', targetDraftId)
             }
-            return send(res, 200, { previewModule: `/${path}?${query}`, border: border && { ...border, primitives } })
+            const menuContent = exportName === 'DropdownMenu'
+              ? /function DropdownMenuContent\([\s\S]*?(?=\nfunction )/.exec(source)?.[0]
+              : undefined
+            const background = menuContent && discoverColorEditors(menuContent, css)?.colors.Background
+            const layers = menuContent ? [
+              { id: 'menu', label: 'DropdownMenu', source: { path, exportName } },
+              { id: 'trigger', label: 'Trigger', parentId: 'menu', source: { path, exportName: 'DropdownMenuTrigger' } },
+              { id: 'content', label: 'Content', parentId: 'menu', source: { path, exportName: 'DropdownMenuContent' },
+                editor: background ? { choices: [], colors: { Background: background }, primitives } : undefined },
+              { id: 'item', label: 'Item', parentId: 'content', source: { path, exportName: 'DropdownMenuItem' }, editor: border && { ...border, primitives } },
+            ] : undefined
+            return send(res, 200, { previewModule: `/${path}?${query}`, border: border && { ...border, primitives }, layers })
           }
           if (action === 'keep') return send(res, 200, keep(root, String(payload.slug ?? '')))
           if (action === 'toss') return send(res, 200, toss(root, String(payload.slug ?? ''), typeof payload.reason === 'string' ? payload.reason : undefined))
@@ -188,8 +199,7 @@ export function labApi(root: string): Plugin {
             const connection = payload.connection as RepositoryConnection
             const approved = repository.getApprovedDesignSystem(connection.id)
             if (!approved) throw new Error('Approve the connected design system before listing components')
-            const discovered = await repository.discoverComponents(connection)
-            const components = discovered.filter((component) => approved.manifest.components.some((root) => component.source.path === root || component.source.path.startsWith(`${root}/`)))
+            const components = await repository.discoverComponents(connection, approved.manifest.components)
             return send(res, 200, { components })
           }
           if (action === 'draft/create') {
