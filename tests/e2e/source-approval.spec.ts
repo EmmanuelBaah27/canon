@@ -33,11 +33,16 @@ test('requires approval before applying a connected component edit to shared sou
     const { manifest } = await (await post('draft/create', { connection, componentId })).json()
     const identity = { draftId: componentId + '-test', draftRevision: 2 }
     const response = await post('draft/review-source', {
-      ...identity, connection, componentId, commit: manifest.source.commit, part: 'Notice',
-      values: { borderWidth: '2', tryBackgroundColor: 'gray-500', backgroundProposal: { primitive: 'gray-500' } },
+      ...identity, connection, componentId, commit: manifest.source.commit,
+      targets: [
+        { part: 'Notice', choices: {}, values: { borderWidth: '2' } },
+        { part: 'Notice', choices: {}, values: { tryBackgroundColor: 'gray-500', backgroundProposal: { primitive: 'gray-500' } } },
+      ],
     })
     await expect(response).toBeOK()
     const review = await response.json()
+    expect(review.files).toHaveLength(2)
+    expect(review.files[0].diff).toContain('border-2 border-line bg-notice-background')
     expect(await readFile(join(root, path), 'utf8')).toBe(before)
     const approval = { ...identity, proposalId: review.id }
     expect((await post('draft/apply-source', approval)).status()).toBe(400)

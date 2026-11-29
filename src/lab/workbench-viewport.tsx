@@ -11,9 +11,10 @@ const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 const point = (event: { clientX: number; clientY: number }) => ({ x: event.clientX, y: event.clientY })
 const difference = (next: Point, previous: Point) => ({ x: next.x - previous.x, y: next.y - previous.y })
 
-export function WorkbenchViewport({ width, height, padding, className, overlay, zoomHost, children }: {
-  width: number; height: number; padding: number; className?: string; overlay?: ReactNode; zoomHost?: HTMLElement | null; children: ReactNode
+export function WorkbenchViewport({ width, height, padding, className, overlay, zoomHost, onEmptyClick, children }: {
+  width: number; height: number; padding: number; className?: string; overlay?: ReactNode; zoomHost?: HTMLElement | null; onEmptyClick?: () => void; children: ReactNode
 }) {
+  const world = useRef<HTMLDivElement>(null)
   const surface = useRef<HTMLDivElement>(null)
   const fitted = useRef(true)
   const fitScale = useRef(1)
@@ -93,7 +94,7 @@ export function WorkbenchViewport({ width, height, padding, className, overlay, 
     const active = pointers.current
     if (event.pointerType === 'mouse' && (!space || event.button !== 0)) {
       if (!active.size) moved.current = false
-      if (!target.closest(interactive)) event.currentTarget.focus({ preventScroll: true })
+      if (!target.closest(interactive)) event.currentTarget.blur()
       return
     }
     if (active.size >= 2 || (event.pointerType !== 'mouse' && target.closest(interactive))) return
@@ -174,12 +175,17 @@ export function WorkbenchViewport({ width, height, padding, className, overlay, 
         onPointerLeave={() => { hovered.current = false }}
         onPointerDown={start} onPointerMove={move} onPointerUp={stop} onPointerCancel={stop} onLostPointerCapture={(event) => { if (event.target === event.currentTarget) stop(event) }}
         onClickCapture={(event) => {
-          if (!moved.current || !(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return
-          moved.current = false
-          event.preventDefault()
-          event.stopPropagation()
+          const target = event.target
+          if (!(target instanceof Element) || !event.currentTarget.contains(target)) return
+          if (moved.current) {
+            moved.current = false
+            event.preventDefault()
+            event.stopPropagation()
+            return
+          }
+          if (target === surface.current || target === world.current || target.hasAttribute('data-specimen')) onEmptyClick?.()
         }}>
-        <div className="absolute top-1/2 left-1/2"
+        <div ref={world} className="absolute top-1/2 left-1/2"
           style={{ width, height, transform: `translate(-50%, -50%) translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})`,
             visibility: camera.scale ? undefined : 'hidden' }}>
           {children}

@@ -5,7 +5,7 @@ import { kindOrder, kinds, type Kind } from '@/specimens/kinds'
 import { cn } from '@/lib/utils'
 import { FitFrame } from './fit-frame'
 import { ThemeToggle } from './chrome'
-import { DraftVerdict } from './draft-verdict'
+import { DraftMenu } from './draft-menu'
 import { KindMenu, type KindFilter } from './kind-menu'
 import { RepositoryActions } from '@/canon/repository-actions'
 import { TasteReviewPrompt } from './taste-review'
@@ -46,14 +46,14 @@ function Tile({ specimen }: { specimen: Specimen }) {
             <Component />
           </FitFrame>
         </div>
-        <div className="flex min-h-12 items-center justify-between gap-2 px-2 pt-2 has-[form]:[&>div:first-child]:hidden">
+        <div className="flex min-h-12 items-center justify-between gap-2 px-2 pt-2">
           <div className="flex min-w-0 flex-col">
             <span className="truncate text-[14px] font-medium">{specimen.name}</span>
             <span className="truncate text-[12px] text-muted-foreground">{kinds[specimen.kind].label.replace(/s$/, '')}</span>
           </div>
           {draft ? (
-            <span className="relative z-20 has-[form]:flex-1">
-              <DraftVerdict specimen={specimen} />
+            <span className="relative z-20">
+              <DraftMenu specimen={specimen} />
             </span>
           ) : (
             <span className="grid h-8 shrink-0 place-items-center">
@@ -100,7 +100,7 @@ function Empty() {
       <div className="flex w-[400px] flex-col gap-4 rounded-[24px] bg-card p-6 shadow-floating">
         <div className="flex flex-col gap-2">
           <h2 className="text-[14px] font-medium">Nothing in the lab yet</h2>
-          <p className="text-[14px] text-muted-foreground">Ask your agent for a component. It scaffolds a draft, builds it, and it shows up here to keep or toss.</p>
+          <p className="text-sm text-muted-foreground">Ask your agent for a component. It scaffolds a draft, builds it, and it shows up here.</p>
         </div>
         <pre className="rounded-[8px] bg-background px-4 py-2 font-mono text-[12px] leading-6 text-muted-foreground shadow-inset">
           <span className="text-foreground">pnpm lab new</span> copy-button
@@ -136,7 +136,7 @@ export function Gallery() {
         <TasteReviewPrompt />
         {everything.length ? (
           <>
-            <Group title="To judge" note="keep or toss" items={pending} />
+            <Group title="Drafts" note="in the lab" items={pending} />
             <Group title="Kept" note="in the lab" items={kept} />
           </>
         ) : (

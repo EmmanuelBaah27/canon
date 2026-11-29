@@ -43,7 +43,7 @@ function LayerHighlight({ element, viewport }: { element: HTMLElement; viewport?
   if (!bounds) return null
   const { rect, clip } = bounds
   return createPortal(
-    <div aria-hidden="true" className="pointer-events-none fixed z-50 overflow-hidden"
+    <div aria-hidden="true" data-workbench-selection-outline className="pointer-events-none fixed z-50 overflow-hidden"
       style={{ top: clip?.top ?? 0, left: clip?.left ?? 0, width: clip?.width ?? window.innerWidth, height: clip?.height ?? window.innerHeight }}>
       <div className="absolute outline-2 outline-ring outline-offset-2"
         style={{ top: rect.top - (clip?.top ?? 0), left: rect.left - (clip?.left ?? 0), width: rect.width, height: rect.height }} />
@@ -52,13 +52,14 @@ function LayerHighlight({ element, viewport }: { element: HTMLElement; viewport?
   )
 }
 
-export function ConnectedPreview({ draftId, border, previewModule, frame, previewProps, partProps, valueScope, toolbarControls, layer, layers, onSelectLayer, onRenderedLayers, revisionError }: {
+export function ConnectedPreview({ draftId, border, previewModule, frame, previewProps, partProps, valueScope, toolbarControls, layer, showOutline = true, layers, onSelectLayer, onRenderedLayers, revisionError }: {
   draftId: string; border?: BorderEvidence; previewModule?: string; frame?: FramePreview; revisionError?: string
   previewProps?: Record<string, string | boolean>
   partProps?: Record<string, Record<string, string | boolean>>
   valueScope?: string
   toolbarControls?: ReadonlySet<string>
   layer?: WorkbenchLayer
+  showOutline?: boolean
   layers?: WorkbenchLayer[]
   onRenderedLayers?: (layers: RenderedLayer[]) => void
   onSelectLayer?: (id: string) => void
@@ -181,7 +182,7 @@ export function ConnectedPreview({ draftId, border, previewModule, frame, previe
   })
   return (
     <div ref={attachViewport} data-source-repository={draft.repositoryId} data-source-commit={draft.designSystemCommit} className="flex w-full flex-col items-center gap-4">
-      {menu && highlightedElement && <LayerHighlight element={highlightedElement} viewport={viewport} />}
+      {showOutline && menu && highlightedElement && <LayerHighlight element={highlightedElement} viewport={viewport} />}
       {frame ? <>
         <ExternalPreviewFrame frame={frame} onRenderedLayers={onRenderedLayers} gestures={Boolean(viewport)} props={{ ...content.props, ...overrides, ...previewProps,
           style: { ...style, borderWidth: values.borderVisible === false && border?.original ? 0 : style.borderWidth } }} />

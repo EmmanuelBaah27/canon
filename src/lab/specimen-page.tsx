@@ -55,6 +55,7 @@ const subscribeToDialPanels = (listener: () => void) => DialStore.subscribeGloba
 const registeredDialPanels = () => DialStore.getPanels('panel').length
 
 export function SpecimenPage({ specimen }: { specimen: Specimen }) {
+  const [outlineVisible, setOutlineVisible] = useState(true)
   const [zoomHost, setZoomHost] = useState<HTMLDivElement | null>(null)
   const [mode, setMode] = useState<AnatomyMode>('ui')
   const { dark } = useTheme()
@@ -133,10 +134,8 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
       } }
     })
   }, [localEditorKey])
-  async function copyLocalCode() {
+  async function copyLocalCode(patch: string) {
     try {
-      const patch = localWorkbench?.copyCode?.(localValues)
-      if (!patch) { setCopyStatus('No source edits to copy for this configuration.'); return }
       await navigator.clipboard.writeText(patch)
       setCopyStatus('Code copied.')
     } catch {
@@ -237,6 +236,7 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
       const parentId = parent
       parent = allLayers.find((entry) => entry.id === parentId)?.parentId
     }
+    setOutlineVisible(true)
     setSelectedLayer({ draftId: workbenchId, path })
   }
   const layerId = layer?.id
@@ -296,16 +296,13 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
     redo: localRevisions && localCursor >= 0 && localCursor < localRevisions.ids.length - 1
       ? { label: localRevisions.label, run: () => moveLocalRevision(localCursor + 1) } : undefined,
   }
-  const sourceAction = source && (layer || revision) ? {
-    kind: 'review' as const,
-    review: { draft: source, part: layer?.source?.exportName ?? source.manifest.source.exportName,
-      choices: toolbarChoices, sourceRevision: revision, dark, medium,
-      values: layerId === 'content' ? workbenchValues(workbenchValues(source.values, scope), 'workbenchContent') : workbenchValues(source.values, scope) },
-  } : localWorkbench?.copyCode ? { kind: 'copy' as const, run: () => void copyLocalCode() } : undefined
+  const sourceReview = source ? { draft: source, sourceRevision: revision } : undefined
+  const localPatch = source ? undefined : localWorkbench?.copyCode?.(localValues)
 
   return (
     <WorkbenchShell specimen={specimen} dark={dark} index={index} count={specimens.length} mode={mode} onMode={setMode}
-      history={historyActions} sourceAction={sourceAction} layersOpen={layersOpen} setZoomHost={setZoomHost}
+      history={historyActions} sourceReview={sourceReview}
+      copyCode={localPatch ? () => void copyLocalCode(localPatch) : undefined} layersOpen={layersOpen} setZoomHost={setZoomHost}
       status={localWorkbench ? copyStatus : undefined}>
       {source && layer && (layer.editor || layer.id === 'root' && (activeEditors?.visualControls?.length || dialControls.length)) && !configurationPending && !activeEditors?.error &&
         <SourceDialkit key={`${source.id}:${layer.id}:${scope ?? ''}`}
@@ -318,7 +315,7 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
         selectableLayers={localWorkbench?.layers ?? selectableLayers} selectedId={localLayer?.id ?? layer?.id}
         onSelect={localWorkbench ? selectLocalLayer : selectLayer} issues={issues}
         dark={dark} open={layersOpen} onOpenChange={(open) => setLayersOpen((previous) => ({ ...previous, [layout]: open }))} />
-      <WorkbenchViewport key={`canvas:${workbenchId}`} zoomHost={zoomHost}
+      <WorkbenchViewport key={`canvas:${workbenchId}`} zoomHost={zoomHost} onEmptyClick={() => setOutlineVisible(false)}
         overlay={<WorkbenchToolbar axes={toolbarAxes} choices={toolbarChoices} onChoose={chooseLayerAxis} />}
         width={specimen.width}
         height={specimen.height}
@@ -327,7 +324,7 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
       >
         <AnatomyOverlay key={specimen.slug} mode={mode}>
           {source ? <ConnectedPreview key={source.id} draftId={source.id} border={border} previewModule={activeEditors?.previewModule} frame={activeEditors?.frame}
-            previewProps={previewProps} partProps={partProps} valueScope={scope} toolbarControls={toolbarControls} layer={layer} onSelectLayer={selectLayer} onRenderedLayers={updateRenderedLayers} layers={layers} revisionError={activeEditors?.error}
+            previewProps={previewProps} partProps={partProps} valueScope={scope} toolbarControls={toolbarControls} layer={layer} showOutline={outlineVisible} onSelectLayer={selectLayer} onRenderedLayers={updateRenderedLayers} layers={layers} revisionError={activeEditors?.error}
             /> : LocalPreview && localLayer
               ? <LocalPreview layerId={localLayer.id} revision={localRevision} onSelectLayer={selectLocalLayer} onRenderedLayers={updateRenderedLayers} choices={localChoiceSet} values={localValues} />
               : <RenderedLayerBoundary onLayers={updateRenderedLayers}><Component {...rootProps} /></RenderedLayerBoundary>}

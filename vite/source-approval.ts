@@ -125,16 +125,17 @@ export function previewVisualDraft(source: string, css: string, configuration: C
   return { controls, source: applySpans(source, spans) }
 }
 
-export function planSourceEdits(input: {
-  root: string; commit: string; path: string; source: string; editedSource: string; tokenPaths: string[]
+type SourceTarget = {
   name: string; values: Record<string, unknown>; configuration: Config; range?: { start: number; end: number }
-}) {
-  const { root, commit, path, source, editedSource, values, configuration, range, name } = input
-  const themes = input.tokenPaths.filter((file) => file.endsWith('.css')).map((file) => ({ path: file, before: pinnedText(root, commit, file) }))
-  const theme = themes.map(({ before }) => before).join('\n')
+}
+
+function collectSourceEdits(editedSource: string, theme: string, { values, configuration, range, name }: SourceTarget) {
   const part = range ? editedSource.slice(range.start, range.end) : editedSource
   const slots = discoverColorSlots(part, theme, configuration)
-  const spans: Span[] = visualDraft(editedSource, theme, configuration, values.visualSlots, range).spans
+  const spans: Span[] = values.visualSlots
+    ? [false, true].flatMap((dark) => [false, true].flatMap((medium) =>
+      visualDraft(editedSource, theme, { ...configuration, dark, medium }, values.visualSlots, range).spans))
+    : []
   const definitions = new Map<string, string>()
   const add = (offset: number, before: string, after: string) => {
     if (before === after) return
@@ -143,8 +144,7 @@ export function planSourceEdits(input: {
   }
   const border = slots.border
   const width = values.borderVisible === false ? '0' : values.borderWidth
-  if (typeof width === 'string' && /^(?:0|1|2|4|8)$/.test(width) && width !== String(border?.borderWidth)) {
-    if (!border) throw new Error('This border width has no exact source binding.')
+  if (border && typeof width === 'string' && /^(?:0|1|2|4|8)$/.test(width) && width !== String(border.borderWidth)) {
     const start = part.lastIndexOf('"', border.offset)
     const end = part.indexOf('"', border.offset)
     const snippet = part.slice(start + 1, end)
@@ -167,10 +167,10 @@ export function planSourceEdits(input: {
   ] as const) {
     const trial = values[`try${property}Color`]
     if (typeof trial !== 'string' || trial === 'current') continue
-    if (property === 'Border' && values.borderVisible === false) continue
+    if (property === 'Border' && (!border || values.borderVisible === false)) continue
     const proposal = values[property.toLowerCase() + 'Proposal']
     if (!proposal || typeof proposal !== 'object' || !('primitive' in proposal) || proposal.primitive !== trial) {
-      throw new Error(`Propose a semantic token for the ${property.toLowerCase()} color before review.`)
+      continue
     }
     if (!/^[a-z]+(?:-\d+)?$/.test(trial)) throw new Error('The trial does not identify a supported primitive.')
     const primitive = `--color-${trial}`
@@ -192,8 +192,34 @@ export function planSourceEdits(input: {
       add(match.index, match[0], match[0].replace(/text-[\w-]+$/, 'text-' + token.slice(8)))
     } else throw new Error(`This ${property.toLowerCase()} color has no exact source binding.`)
   }
+  return { spans, definitions }
+}
+
+type SourcePlan = { root: string; commit: string; path: string; source: string; editedSource: string; tokenPaths: string[] }
+
+export function planDraftSourceEdits({ root, commit, path, source, editedSource, tokenPaths }: SourcePlan, targets: SourceTarget[]) {
+  const themes = tokenPaths.filter((file) => file.endsWith('.css')).map((file) => ({ path: file, before: pinnedText(root, commit, file) }))
+  const theme = themes.map(({ before }) => before).join('\n')
+  const spans = new Map<number, Span>()
+  const definitions = new Map<string, string>()
+  for (const target of targets) {
+    const edits = collectSourceEdits(editedSource, theme, target)
+    for (const span of edits.spans) {
+      const previous = spans.get(span.offset)
+      if (previous && (previous.before !== span.before || previous.after !== span.after)) {
+        throw new Error('Two draft edits change the same source value differently.')
+      }
+      spans.set(span.offset, span)
+    }
+    for (const [token, value] of edits.definitions) {
+      if (definitions.has(token) && definitions.get(token) !== value) {
+        throw new Error(`Two draft edits propose different values for ${token}.`)
+      }
+      definitions.set(token, value)
+    }
+  }
   // A color trial previews an opaque primitive, so its source replacement does not copy an old opacity suffix.
-  const after = applySpans(editedSource, spans)
+  const after = applySpans(editedSource, [...spans.values()])
   const changes: Change[] = source === after ? [] : [{ path, before: source, after }]
   if (definitions.size) {
     const owners = themes.filter(({ before }) => /@theme(?:\s+inline)?\s*\{/.test(before))
@@ -205,4 +231,8 @@ export function planSourceEdits(input: {
     changes.push({ ...owner, after: owner.before.slice(0, offset) + text + owner.before.slice(offset) })
   }
   return changes
+}
+
+export function planSourceEdits(input: SourcePlan & SourceTarget) {
+  return planDraftSourceEdits(input, [input])
 }

@@ -14,7 +14,7 @@ import { markTasteReviewed, tasteReviewStatus } from '../scripts/taste-review.mj
 import type { PreviewAxis } from '../packages/runtime/src/preview-axis.ts'
 import { discoverColorEditors } from '../src/canon/visual-source.ts'
 import { applyImportHistory, importHistory, type ImportedRevision } from '../src/canon/import-revision-history.ts'
-import { checkoutCommit, pinnedText, planSourceEdits, previewVisualDraft, sourceApprovals } from './source-approval.ts'
+import { checkoutCommit, pinnedText, planDraftSourceEdits, previewVisualDraft, sourceApprovals } from './source-approval.ts'
 import { externalPreview, type ExternalSource } from './external-preview.ts'
 
 function deriveBorderEditor(source: string, css: string, exportName: string, config: Parameters<typeof discoverColorEditors>[2]) {
@@ -200,25 +200,27 @@ export function labApi(root: string): Plugin {
               ? applyImportHistory(source, importHistory(revisions, { repositoryId: connection.id, path, exportName, commit, draftId }), revision)
               : source
             const runtime = await server.ssrLoadModule('/packages/runtime/src/index.ts') as RuntimeApi
-            const part = payload.part
-            if (typeof part !== 'string' || (part !== exportName && !(exportName === 'DropdownMenu'
-              && ['DropdownMenuContent', 'DropdownMenuItem'].includes(part)))) {
-              return send(res, 400, { error: 'The edit does not match a source-owned layer.' })
-            }
-            const range = runtime.componentBodyRange(editedSource, part)
-            if (!range && editedSource === source) return send(res, 409, { error: 'Canon cannot locate this source definition.' })
-            const axes = runtime.extractPreviewAxes(editedSource, part)
-            const choices = payload.choices as Record<string, unknown> | undefined
-            const selected = (id: PreviewAxis['id']) => {
-              const axis = axes.find((entry) => entry.id === id)
-              return axis?.options.find((option) => option.id === choices?.[id])?.id ?? axis?.defaultId
-            }
-            const values = payload.values && typeof payload.values === 'object' ? payload.values as Record<string, unknown> : {}
-            const changes = planSourceEdits({
-              root: destination, commit, path, source, editedSource, tokenPaths: approved.manifest.tokens, name: part, values, range,
-              configuration: { variant: selected('variant'), size: selected('size'), state: selected('state'), dark: payload.dark === true, medium: payload.medium === true },
+            // Older draft clients send one target. The workbench sends all reviewable targets together.
+            const requested = Array.isArray(payload.targets) ? payload.targets : [payload]
+            const targets = requested.map(({ part, choices, values }) => {
+              if (typeof part !== 'string' || (part !== exportName && !(exportName === 'DropdownMenu'
+                && ['DropdownMenuContent', 'DropdownMenuItem'].includes(part)))) {
+                throw new Error('The edit does not match a source-owned layer.')
+              }
+              const range = runtime.componentBodyRange(editedSource, part)
+              if (!range) throw new Error('Canon cannot locate this source definition.')
+              const axes = runtime.extractPreviewAxes(editedSource, part)
+              const selected = (id: PreviewAxis['id']) => {
+                const axis = axes.find((entry) => entry.id === id)
+                return axis?.options.find((option) => option.id === choices?.[id])?.id ?? axis?.defaultId
+              }
+              return { range, name: part, values: values && typeof values === 'object' ? values : {},
+                configuration: { variant: selected('variant'), size: selected('size'), state: selected('state') } }
             })
-            return send(res, 200, approvals.prepare(destination, draftId, draftRevision, changes))
+            const changes = planDraftSourceEdits({
+              root: destination, commit, path, source, editedSource, tokenPaths: approved.manifest.tokens,
+            }, targets)
+            return send(res, 200, changes.length ? approvals.prepare(destination, draftId, draftRevision, changes) : { files: [] })
           }
           if (action === 'draft/preview-module') {
             const { extractPreviewAxes, componentBodyRange } = await server.ssrLoadModule('/packages/runtime/src/index.ts') as RuntimeApi

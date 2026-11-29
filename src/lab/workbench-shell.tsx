@@ -5,20 +5,16 @@ import { Separator } from '@/components/ui/separator'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { SourceApproval } from '@/canon/source-approval'
 import { cn } from '@/lib/utils'
-import { isDraft, type Specimen } from '@/specimens'
+import type { Specimen } from '@/specimens'
 import type { AnatomyMode } from './anatomy-overlay'
 import { Hint, ThemeToggle } from './chrome'
-import { DraftVerdict } from './draft-verdict'
+import { DraftMenu } from './draft-menu'
 
 export const anatomyModes: AnatomyMode[] = ['ui', 'skeleton', 'guides']
 const modeLabels: Record<AnatomyMode, string> = { ui: 'UI', skeleton: 'Skeleton', guides: 'Guides' }
 
 type RevisionAction = { label: string; run: () => void }
-type SourceAction =
-  | { kind: 'copy'; run: () => void }
-  | { kind: 'review'; review: ComponentProps<typeof SourceApproval> }
-
-export function WorkbenchShell({ specimen, dark, index, count, mode, onMode, history, sourceAction,
+export function WorkbenchShell({ specimen, dark, index, count, mode, onMode, history, sourceReview, copyCode,
   layersOpen, setZoomHost, status, children }: {
   specimen: Specimen
   dark: boolean
@@ -27,13 +23,13 @@ export function WorkbenchShell({ specimen, dark, index, count, mode, onMode, his
   mode: AnatomyMode
   onMode: (mode: AnatomyMode) => void
   history: { undo?: RevisionAction; redo?: RevisionAction; pending: boolean }
-  sourceAction?: SourceAction
+  sourceReview?: ComponentProps<typeof SourceApproval>
+  copyCode?: () => void
   layersOpen: boolean
   setZoomHost: (host: HTMLDivElement | null) => void
   status?: string
   children: ReactNode
 }) {
-  const canJudge = isDraft(specimen) && (import.meta.env.DEV || Boolean(specimen.sourceDraft))
   return (
     <div className="grid h-dvh grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden">
       <header className="flex min-h-14 flex-wrap items-center gap-2 px-4 py-2">
@@ -68,9 +64,8 @@ export function WorkbenchShell({ specimen, dark, index, count, mode, onMode, his
           ))}
           {history.undo && <Button size="sm" variant="outline" disabled={history.pending} onClick={history.undo.run}>Undo {history.undo.label}</Button>}
           {history.redo && <Button size="sm" variant="outline" disabled={history.pending} onClick={history.redo.run}>Redo {history.redo.label}</Button>}
-          {sourceAction?.kind === 'copy' && <Button size="sm" variant="outline" onClick={sourceAction.run}>Copy code</Button>}
-          {sourceAction?.kind === 'review' && <SourceApproval key={`source-review:${sourceAction.review.draft.id}`} {...sourceAction.review} />}
-          {canJudge && <DraftVerdict key={`verdict:${specimen.sourceDraft?.id ?? specimen.slug}`} specimen={specimen} />}
+          {sourceReview && <SourceApproval key={`source-review:${sourceReview.draft.id}`} {...sourceReview} />}
+          <DraftMenu key={specimen.slug} specimen={specimen} copyCode={copyCode} />
           <ThemeToggle />
         </div>
       </header>
