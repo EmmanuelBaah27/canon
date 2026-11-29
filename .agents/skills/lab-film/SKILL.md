@@ -57,6 +57,6 @@ Preview live with `pnpm dev` at `/film.html?film=<film>` (T toggles theme, Esc r
 
 ## 4. Turn notes into rules
 
-When the owner gives a note ("cursor is too slow"), fix it, then add one line to `TASTE.md` that would have prevented it.
+If the owner gives feedback about the film, apply it to the film.
 
 </workflow>

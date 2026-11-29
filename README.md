@@ -107,7 +107,7 @@ Ask your agent to change any of it. A few places to start:
 
 The files that hold it all:
 
-- **`TASTE.md`** is your rules. It starts with sensible defaults; replace them as you judge work.
+- **`TASTE.md`** holds approved guidance for Canon’s own interface and explains how to show its effect in a review.
 - **`GRID.md`** sets the spacing, radius, and type limits that `pnpm lab grid` checks.
 - **`DESIGN_SYSTEM.md`** defines Canon's internal components, tokens, enforcement rules, and the preview namespace boundary.
 - **`canon.design-system.json`** is the machine-readable internal design-system manifest.

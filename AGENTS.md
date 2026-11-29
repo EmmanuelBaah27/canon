@@ -7,16 +7,16 @@ A design lab you build with an agent. It holds:
 - **Specimens** (`src/specimens/<slug>`): kept components, one idea each, shown in the gallery at `/` with a workbench at `#/s/<slug>`.
 - **Drafts** (`src/drafts/<slug>`): new work waiting for a keep or toss. They show under "To judge" in the gallery.
 - **Films** (`film.ts` next to a specimen, or `src/films/<slug>/storyboard.ts`): code-defined videos that drive the real component, rendered frame by frame to mp4.
-- **Taste** (`TASTE.md`, `GRID.md`): Mande's approved reusable rules. Raw verdicts stay in `LEDGER.md` until the owner promotes a lesson into taste.
+- **Taste** (`TASTE.md`): Owner-approved guidance for Canon’s own interface.
 
 </context>
 
 <instructions>
 
-- MUST read `TASTE.md`, `GRID.md`, `DESIGN_SYSTEM.md`, and `canon.design-system.json` before building or reviewing anything. They define the owner's taste, measurable constraints, component/token contract, and authoritative sources.
+- Read `GRID.md`, `DESIGN_SYSTEM.md`, and `canon.design-system.json` before building or reviewing. For Canon interface changes, apply `TASTE.md` before design and during review.
 - Create work with `pnpm lab new <slug>`. MUST NOT hand-create a draft folder: the command writes the registry entry, component, and film in the shape the lab and renderer expect.
 - New work starts as a draft. Only the owner keeps or tosses it, in the gallery or by asking you to run `pnpm lab keep` / `pnpm lab toss`. MUST NOT judge for them.
-- Record keep/toss history in `LEDGER.md`. Never add a raw toss reason directly to `TASTE.md`; after five unreviewed judgments, propose reusable Mande rules and add only those the owner approves.
+- Record draft decisions in `LEDGER.md`. Propose taste rules only from feedback about Canon’s own interface. Add a rule only after the owner approves it.
 - Use `--json` when you need to read a command's result.
 - `pnpm lab grid <slug>` MUST pass before handing work over.
 - Films MUST stay deterministic: state comes from `useFilmFrame()` and the timeline, never `Math.random`, timers, or wall-clock time. `pnpm lab check <film>` MUST pass before a render is called done.

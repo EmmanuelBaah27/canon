@@ -7,13 +7,13 @@ description: Propose new component ideas for a canon design lab, weighted by the
 
 <context>
 
-Ideas are cheap and builds are expensive, so propose widely and build one deeply. `LEDGER.md` holds every keep and toss with its reason; `TASTE.md` holds the rules those reasons became.
+Ideas are cheap and builds are expensive, so propose widely and build one deeply. `LEDGER.md` holds every keep and toss with its reason.
 
 </context>
 
 <workflow>
 
-1. **Learn.** Read `TASTE.md` and `LEDGER.md`. Turn every line under "Toss notes, not yet rules" in `TASTE.md` into a rule with its reason, then delete the note.
+1. **Learn.** Read `LEDGER.md` for prior draft decisions. If the idea changes Canon’s own interface, read `TASTE.md`.
 2. **Propose four to six.** A strong idea borrows a mechanism from a physical or historical interface and puts it inside everyday product UI: billing, search, uploads, permissions, notifications, deploy status. Write each as:
 
    ```

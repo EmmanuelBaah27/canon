@@ -1,6 +1,6 @@
 # Canon Design System
 
-This is the binding interface system for Canon. `canon.design-system.json` identifies its sources; `TASTE.md` defines qualitative judgment; `GRID.md` defines measurable layout rules. Agents must read all four before changing product UI.
+This is the binding interface system for Canon. `canon.design-system.json` identifies its sources; `TASTE.md` records approved preferences for Canon’s own interface; `GRID.md` defines measurable layout rules. Agents must read all four before changing product UI.
 
 ## Namespace boundary
 
@@ -49,6 +49,6 @@ All reusable product controls live in `src/components/ui`. Use an existing compo
 3. Consume tokens from `src/index.css`; do not create feature-local palettes, spacing scales, radii, shadows, or motion constants.
 4. Define variants, sizes, default/hover/active/focus/disabled/error states, keyboard behavior, and screen-reader naming.
 5. Test the real component and inspect light and dark themes.
-6. Record a new system rule here, in `TASTE.md`, or in `GRID.md` according to whether it is an API contract, qualitative preference, or measurable constraint.
+6. Record API contracts here and measurable layout rules in `GRID.md`. If the owner approves a Canon interface preference, record it in `TASTE.md`.
 
 Owner-approved draft deviations do not alter this system. Adding or changing a token or component is a separate design-system change with its own review.

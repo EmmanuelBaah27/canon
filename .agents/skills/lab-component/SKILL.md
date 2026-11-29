@@ -7,7 +7,7 @@ description: Build or refine a component in a canon design lab, from scaffold to
 
 <context>
 
-A component here is one idea worth showing: an interaction, a material, a state change. It is the whole deliverable. The owner judges it by hand in the lab, then films it. Read `TASTE.md` and `GRID.md` first; they override anything below.
+A component here is one idea worth showing: an interaction, a material, a state change. It is the whole deliverable. The owner judges it by hand in the lab, then films it. Read `GRID.md` first. If the component is part of Canon’s interface, also read `TASTE.md`.
 
 </context>
 

@@ -9,7 +9,7 @@ Use this workflow for repository connection, component import, source-based rede
 
 ## Establish authority
 
-Read `AGENTS.md`, `TASTE.md`, `GRID.md`, `DESIGN_SYSTEM.md`, and `canon.design-system.json` before changing code. After connection approval, also read the connected manifest and the source evidence for the selected component.
+Read `AGENTS.md`, `GRID.md`, `DESIGN_SYSTEM.md`, and `canon.design-system.json` before changing code. If you change Canon’s interface, also read `TASTE.md`. After connection approval, also read the connected manifest and the source evidence for the selected component.
 
 Keep the namespaces separate:
 

@@ -23,7 +23,7 @@ The owner may have never used the lab. Walk them through one real loop instead o
    - They ask you for a component.
    - You build it as a draft, and it shows up under "To judge".
    - They try it, then keep it or toss it with a one-line reason.
-   - Toss reasons become rules in `TASTE.md`, so the next draft is better.
+   - Find past draft decisions and their reasons in `LEDGER.md`.
 4. **Ask what they want to make first.** If they have no idea, offer three small, practical ones (a copy button that shows what it copied, a seat stepper whose total updates, an invite link with a visible expiry) and let them pick.
 5. **Build it** with the `lab-component` skill and send the link.
 6. **Teach the note on their first verdict.** If they toss with something vague like "looks bad", ask which part and what's wrong with it, then run `pnpm lab toss` with their sharper words. Point them at `docs/judging.md` once, not every time.

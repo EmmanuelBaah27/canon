@@ -12,7 +12,7 @@ type TasteReviewStatus = {
 
 const loadStatus = async () => {
   const response = await fetch('/__lab/taste-review')
-  if (!response.ok) throw new Error('Could not load Mande taste review status.')
+  if (!response.ok) throw new Error('Could not load draft judgments.')
   return response.json() as Promise<TasteReviewStatus>
 }
 
@@ -30,8 +30,8 @@ export function TasteReviewPrompt() {
   const prompt = useMemo(() => {
     if (!status) return ''
     return [
-      'Review these recent Mande design judgments.',
-      'Propose only reusable taste rules supported by the evidence.',
+      'Review these draft judgments for explicit feedback about Canon’s own interface.',
+      'For each proposed rule, cite the feedback and name a Canon interface decision it could change. If the judgments only concern draft content, propose no rules.',
       'Do not edit TASTE.md until I approve each rule.',
       '',
       ...status.entries,
@@ -63,9 +63,9 @@ export function TasteReviewPrompt() {
       <div className="flex items-start gap-4">
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <h2 id="taste-review-title" className="text-[14px] font-medium">
-            {status.pending} new Mande judgments
+            {status.pending} new draft judgments
           </h2>
-          <p className="text-[12px] text-muted-foreground">Review the evidence and promote only reusable rules into Mande’s taste guide.</p>
+          <p className="text-[12px] text-muted-foreground">Look for feedback about Canon’s own interface.</p>
         </div>
         <Button type="button" variant="ghost" size="icon" onClick={() => setHidden(true)} aria-label="Review later">
           <XIcon />
@@ -73,7 +73,7 @@ export function TasteReviewPrompt() {
       </div>
 
       <div className="mt-4 flex gap-2">
-        <Button type="button" onClick={() => setOpen((value) => !value)}>{open ? 'Hide judgments' : 'Review taste'}</Button>
+        <Button type="button" onClick={() => setOpen((value) => !value)}>{open ? 'Hide judgments' : 'Review judgments'}</Button>
         <Button type="button" variant="outline" onClick={() => setHidden(true)}>Later</Button>
       </div>
 
@@ -89,7 +89,7 @@ export function TasteReviewPrompt() {
             </Button>
             <Button type="button" variant="ghost" onClick={markReviewed}>Mark reviewed</Button>
           </div>
-          <p className="text-[12px] text-muted-foreground">Paste the prompt into your agent chat. Mande’s TASTE.md changes only after you approve a proposed rule.</p>
+          <p className="text-[12px] text-muted-foreground">Paste the prompt into your agent chat. Approve each proposed rule before it goes into TASTE.md.</p>
         </div>
       )}
 
