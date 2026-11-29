@@ -1,4 +1,4 @@
-import { ArrowRightIcon } from 'lucide-react'
+import { ArrowRightIcon } from '@/components/ui/icons'
 import { useState } from 'react'
 import { isDraft, useEverything, type Specimen } from '@/specimens'
 import { kindOrder, kinds, type Kind } from '@/specimens/kinds'

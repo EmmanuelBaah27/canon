@@ -19,7 +19,7 @@ The tokens and components here govern Canon chrome: the gallery, specimen shell,
 | Elevation | `hairline`, `raised`, `raised-hover`, `floating`, `window`, and `inset` |
 | Motion | Named product durations and easings; product motion remains under 300ms and respects reduced motion |
 | Layer | Named stacking roles; component-local stacking may use the documented Tailwind scale |
-| Icons | Lucide, using the component's named size and inherited stroke |
+| Icons | Central Icons, using the component’s named size and inherited color |
 
 Hardcoded visual values require a design-system issue and owner approval. Structural CSS values and computed runtime geometry are allowed when they do not encode a visual decision. Unknown behavioral values create non-blocking notices when no system rule exists.
 
