@@ -129,12 +129,22 @@ test('moves only the preview and floats both panels on narrower screens', async 
   const panel = page.locator('.dialkit-panel')
   await expect(preview).toBeVisible()
   await expect(tuning.locator('.dialkit-panel')).toHaveAttribute('data-mode', 'inline')
+  const footer = page.getByRole('contentinfo')
+  const zoom = footer.getByRole('group', { name: 'Canvas zoom' })
+  await expect(zoom).toBeVisible()
+  await expect(zoom).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(zoom.getByRole('button', { name: 'Fit preview' })).toHaveCSS('border-top-width', '0px')
+  await expect(canvas.getByRole('group', { name: 'Canvas zoom' })).toHaveCount(0)
+  await expect(canvas.getByRole('button', { name: 'Variant: Default' })).toBeVisible()
   const left = await layers.boundingBox()
   const right = await panel.boundingBox()
   const area = (await canvas.boundingBox())!
   const initial = (await preview.boundingBox())!
   expect(left!.x + left!.width).toBeLessThanOrEqual(area.x)
   expect(right!.x).toBeGreaterThanOrEqual(area.x + area.width)
+  const tuningBounds = (await tuning.boundingBox())!
+  expect(tuningBounds.y).toBe(left!.y)
+  expect(tuningBounds.height).toBe(left!.height)
 
   const x = area.x + area.width * 0.8
   const y = area.y + area.height * 0.7
@@ -185,6 +195,12 @@ test('moves only the preview and floats both panels on narrower screens', async 
   await page.setViewportSize({ width: 800, height: 800 })
   await expect(panel).toHaveAttribute('data-mode', 'popover')
   await expect(layers).toHaveCSS('position', 'absolute')
+  await expect.poll(async () => {
+    const workbench = (await layers.boundingBox())!
+    const dialkit = (await panel.boundingBox())!
+    return workbench.y + workbench.height - dialkit.y - dialkit.height
+  }).toBeCloseTo(0, 0)
+  await expect(canvas.getByRole('button', { name: 'Variant: Default' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Show layers' })).toBeVisible()
   await page.getByRole('button', { name: 'Show layers' }).click()
   await expect(layers.getByRole('button', { name: 'Button', exact: true })).toBeVisible()

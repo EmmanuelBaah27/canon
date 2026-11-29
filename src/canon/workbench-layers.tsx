@@ -28,13 +28,13 @@ export function WorkbenchLayers({ layers, selectableLayers, selectedId, onSelect
   const panelId = useId()
   return (
     <aside aria-label="Workbench"
-      className="workbench-layer-panel absolute top-24 left-4 z-60 flex max-h-48 min-h-0 min-w-0 flex-col rounded-(--radius-shell) bg-card shadow-floating sm:top-auto sm:bottom-4 lg:relative lg:bottom-auto lg:left-auto lg:max-h-none">
-      <div className={cn('flex gap-2', open ? 'items-center px-4 py-2' : 'justify-center p-1')}>
+      className="workbench-layer-panel absolute bottom-4 left-4 z-60 flex max-h-48 min-h-0 min-w-0 flex-col rounded-(--radius-shell) bg-card shadow-floating lg:relative lg:bottom-auto lg:left-auto lg:max-h-none">
+      <div className={cn('flex gap-2', open ? 'items-center px-2 py-2 sm:px-4' : 'justify-center p-1')}>
         {open && <>
           <Button size="sm" variant={showIssues ? 'ghost' : 'secondary'} aria-pressed={!showIssues} onClick={() => setShowIssues(false)}>Layers</Button>
           <Button size="sm" variant={showIssues ? 'secondary' : 'ghost'} aria-pressed={showIssues} onClick={() => setShowIssues(true)}>Issues · {issues.length}</Button>
         </>}
-        <Button size="icon-sm" variant="ghost" className={open ? 'ml-auto' : undefined} aria-expanded={open}
+        <Button size="icon-sm" variant="ghost" className={open ? 'order-first sm:order-none sm:ml-auto' : undefined} aria-expanded={open}
           aria-controls={panelId} aria-label={open ? 'Hide layers' : 'Show layers'} onClick={() => onOpenChange(!open)}>
           {open ? <PanelLeftCloseIcon /> : <PanelLeftOpenIcon />}
         </Button>

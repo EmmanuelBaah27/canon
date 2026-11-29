@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { fitCamera, panCamera, zoomCamera, workbenchCameraChange, workbenchFramePointer, type FramePointer, type Camera, type Point } from './workbench-camera'
@@ -10,8 +11,8 @@ const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 const point = (event: { clientX: number; clientY: number }) => ({ x: event.clientX, y: event.clientY })
 const difference = (next: Point, previous: Point) => ({ x: next.x - previous.x, y: next.y - previous.y })
 
-export function WorkbenchViewport({ width, height, padding, className, overlay, children }: {
-  width: number; height: number; padding: number; className?: string; overlay?: ReactNode; children: ReactNode
+export function WorkbenchViewport({ width, height, padding, className, overlay, zoomHost, children }: {
+  width: number; height: number; padding: number; className?: string; overlay?: ReactNode; zoomHost?: HTMLElement | null; children: ReactNode
 }) {
   const surface = useRef<HTMLDivElement>(null)
   const fitted = useRef(true)
@@ -184,15 +185,20 @@ export function WorkbenchViewport({ width, height, padding, className, overlay, 
           {children}
         </div>
       </div>
-      <div className="pointer-events-none absolute inset-x-0 top-4 z-20 flex flex-wrap items-center justify-center gap-2 px-2">
-        {overlay}
-        <div role="group" aria-label="Canvas zoom" className="pointer-events-auto flex items-center gap-2 rounded-lg bg-card p-2 shadow-floating">
-          <Button size="icon-sm" variant="ghost" aria-label="Zoom out" onClick={() => zoomBy(-0.1)}>−</Button>
-          <output className="font-mono text-xs tabular-nums">{Math.round(camera.scale * 100)}%</output>
-          <Button size="icon-sm" variant="ghost" aria-label="Zoom in" onClick={() => zoomBy(0.1)}>+</Button>
-          <Button size="sm" variant="ghost" aria-label="Fit preview" onClick={() => { fitted.current = true; fit() }}>Fit</Button>
+      {overlay && (
+        <div className="pointer-events-none absolute inset-x-0 top-4 z-20 flex justify-center px-2">
+          {overlay}
         </div>
-      </div>
+      )}
+      {zoomHost && createPortal(
+        <div role="group" aria-label="Canvas zoom" className="flex items-center gap-2">
+          <Button size="icon-sm" variant="ghost" className="border-0 shadow-none" aria-label="Zoom out" onClick={() => zoomBy(-0.1)}>−</Button>
+          <output className="text-center text-xs tabular-nums">{Math.round(camera.scale * 100)}%</output>
+          <Button size="icon-sm" variant="ghost" className="border-0 shadow-none" aria-label="Zoom in" onClick={() => zoomBy(0.1)}>+</Button>
+          <Button size="sm" variant="ghost" className="border-0 shadow-none" aria-label="Fit preview" onClick={() => { fitted.current = true; fit() }}>Fit</Button>
+        </div>,
+        zoomHost,
+      )}
     </section>
   )
 }

@@ -49,6 +49,7 @@ const modes: AnatomyMode[] = ['ui', 'skeleton', 'guides']
 const modeLabels: Record<AnatomyMode, string> = { ui: 'UI', skeleton: 'Skeleton', guides: 'Guides' }
 
 export function SpecimenPage({ specimen }: { specimen: Specimen }) {
+  const [zoomHost, setZoomHost] = useState<HTMLDivElement | null>(null)
   const [mode, setMode] = useState<AnatomyMode>('ui')
   const { dark } = useTheme()
   const docked = useSyncExternalStore(subscribeToDockedLayout, isDockedLayout, () => true)
@@ -215,7 +216,7 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
             controls={dialControls} border={layer.editor} onChange={updateSourceValues} />}
         {source && <WorkbenchLayers key={source.id} layers={layers} selectableLayers={selectableLayers} selectedId={layer?.id} onSelect={selectLayer} issues={issues}
           open={layersOpen} onOpenChange={(open) => setLayersOpen((previous) => ({ ...previous, [layout]: open }))} />}
-        <Frame key={`canvas:${sourceId ?? specimen.slug}`}
+        <Frame key={`canvas:${sourceId ?? specimen.slug}`} {...(source ? { zoomHost } : {})}
           overlay={sourceId && <WorkbenchToolbar axes={axes} choices={choices} onChoose={(axis, value) =>
             setConfiguration({ draftId: sourceId, choices: { ...choices, [axis]: value } })} />}
           width={specimen.width}
@@ -239,9 +240,10 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
         )}
       </main>
       {!source && <DialRoot position="bottom-right" theme={dark ? 'dark' : 'light'} />}
-      <footer className="flex h-11 items-center px-5 font-mono text-[11px] text-muted-foreground tabular">
-        {index + 1} of {specimens.length}, {specimen.name.toLowerCase()}{specimen.kind === 'breakdown' ? `, ${modeLabels[mode].toLowerCase()}` : ''}
-        <span className="ml-auto">← → specimens{specimen.kind === 'breakdown' ? ' · G anatomy' : ''} · T theme</span>
+      <footer className="grid h-11 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 bg-background px-4 font-mono text-xs text-muted-foreground tabular">
+        <span className="truncate">{index + 1} of {specimens.length}, {specimen.name.toLowerCase()}{specimen.kind === 'breakdown' ? `, ${modeLabels[mode].toLowerCase()}` : ''}</span>
+        <div ref={setZoomHost} />
+        <span className="truncate text-right">← → specimens{specimen.kind === 'breakdown' ? ' · G anatomy' : ''} · T theme</span>
       </footer>
     </div>
   )

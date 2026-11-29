@@ -1,4 +1,9 @@
 .workbench-layer-panel,
 body:has([data-workbench-panels]) > .dialkit-root[data-mode="popover"] :is(.dialkit-panel, .dialkit-panel-inner) {
-  max-inline-size: min(var(--spacing-issue-rail), calc(100vi - var(--spacing-control)));
+  max-inline-size: min(var(--spacing-issue-rail), calc(100vi - var(--spacing-control) - var(--spacing-issue-rail-collapsed) - var(--spacing) * 2));
+}
+
+/* The floating Layers panel sits one spacing step above the workbench footer. */
+body:has([data-workbench-panels]) > .dialkit-root[data-mode="popover"] .dialkit-panel[data-position="bottom-right"] {
+  inset-block-end: calc(var(--spacing) * 15);
 }
