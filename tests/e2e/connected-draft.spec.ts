@@ -14,6 +14,7 @@ test('renders the imported Kbd exactly and rederives DialKit on chat undo', asyn
   const key = page.locator('kbd[data-slot=kbd]')
   const width = page.getByRole('button', { name: /^Border Width/i })
   await expect(key).toHaveText('Esc')
+  await expect(page.getByRole('group', { name: 'Component layers' }).getByText('Text', { exact: true })).toBeVisible()
   await expect(key).toHaveCSS('border-top-width', '1px')
   await expect(width).toBeVisible()
   await expect(page.getByRole('group', { name: 'Preview configuration' })).toHaveCount(0)

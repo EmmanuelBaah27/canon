@@ -30,17 +30,29 @@ body:has([data-workbench-panels]) > .dialkit-root[data-mode="popover"] .dialkit-
 
 .workbench-layer-header {
   flex: none;
+  min-block-size: calc(var(--spacing-issue-rail-collapsed) + var(--spacing) / 2);
+  padding-inline: calc(var(--spacing) / 2);
   gap: var(--dial-row-gap);
 }
 
-.workbench-layer-panel[data-open="true"] .workbench-layer-header,
+.workbench-layer-tabs {
+  gap: var(--dial-row-gap);
+}
+
+.workbench-layer-toggle {
+  margin-inline-start: auto;
+  color: var(--dial-text-label);
+}
+
+.workbench-layer-toggle,
+.workbench-layer-toggle:hover,
+.workbench-layer-toggle:active {
+  background: transparent;
+}
+
 .workbench-layer-list {
   padding-block: calc(var(--dial-row-gap) + var(--spacing));
   padding-inline: calc(var(--dial-row-gap) * 2);
-}
-
-.workbench-layer-panel[data-open="false"] .workbench-layer-header {
-  padding-block: var(--spacing);
 }
 
 .workbench-layer-list {
@@ -52,9 +64,16 @@ body:has([data-workbench-panels]) > .dialkit-root[data-mode="popover"] .dialkit-
   border-radius: var(--dial-radius);
 }
 
-.workbench-layer-row[aria-pressed="true"] {
+.workbench-layer-action[aria-pressed="true"] {
   background: var(--dial-surface-active);
   color: var(--dial-text-root);
+}
+
+@media (hover: hover) {
+  .workbench-layer-action:hover {
+    background: var(--dial-surface-hover);
+    color: var(--dial-text-root);
+  }
 }
 
 .workbench-layer-divider {
@@ -75,11 +94,6 @@ body:has([data-workbench-panels]) > .dialkit-root[data-mode="popover"] .dialkit-
 
   .workbench-layer-panel[data-open="true"] {
     inline-size: var(--spacing-issue-rail);
-  }
-
-  .workbench-layer-panel[data-open="false"] .workbench-layer-header {
-    block-size: calc(var(--spacing-issue-rail-collapsed) + var(--spacing) / 2);
-    align-items: center;
   }
 
   .workbench-layer-panel[data-open="false"] .workbench-layer-surface {

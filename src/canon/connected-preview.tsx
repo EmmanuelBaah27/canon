@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Trash2Icon } from 'lucide-react'
 import { resolveCanonPreviewExample } from '@/design-system/preview-examples'
 import { workbenchValues } from './workbench-selection'
+import { collectRenderedLayers, type RenderedLayer } from './rendered-layers'
 import type { WorkbenchLayer } from './workbench-layers'
 import { workspaceInputProps } from './workspace-input'
 import { sourceDraftStore } from './source-draft'
@@ -51,13 +52,14 @@ function LayerHighlight({ element, viewport }: { element: HTMLElement; viewport?
   )
 }
 
-export function ConnectedPreview({ draftId, border, previewModule, frame, previewProps, valueScope, toolbarControls, layer, layers, onSelectLayer, revisionError, undo, redo, revisionPending }: {
+export function ConnectedPreview({ draftId, border, previewModule, frame, previewProps, valueScope, toolbarControls, layer, layers, onSelectLayer, onRenderedLayers, revisionError, undo, redo, revisionPending }: {
   draftId: string; border?: BorderEvidence; previewModule?: string; frame?: FramePreview; revisionError?: string
   previewProps?: Record<string, string | boolean>
   valueScope?: string
   toolbarControls?: ReadonlySet<string>
   layer?: WorkbenchLayer
   layers?: WorkbenchLayer[]
+  onRenderedLayers?: (layers: RenderedLayer[]) => void
   onSelectLayer?: (id: string) => void
   undo?: { label: string; run: () => void }
   redo?: { label: string; run: () => void }
@@ -69,6 +71,13 @@ export function ConnectedPreview({ draftId, border, previewModule, frame, previe
   const [openUsage, setOpenUsage] = useState(false)
   const [highlightedElement, setHighlightedElement] = useState<HTMLElement | null>(null)
   const [viewport, setViewport] = useState<HTMLElement>()
+  const [renderedHost, setRenderedHost] = useState<HTMLElement | null>(null)
+  const [menuItem, setMenuItem] = useState<HTMLElement | null>(null)
+  const itemSelected = layer?.id === 'item'
+  const attachMenuItem = useCallback((element: HTMLElement | null) => {
+    setMenuItem(element)
+    if (itemSelected) setHighlightedElement(element)
+  }, [itemSelected])
   const [portalZoom, setPortalZoom] = useState(1)
   const attachViewport = useCallback((element: HTMLDivElement | null) => {
     setViewport(element?.closest<HTMLElement>('[data-workbench-viewport]') ?? undefined)
@@ -106,6 +115,28 @@ export function ConnectedPreview({ draftId, border, previewModule, frame, previe
     void load().then((result) => { if (active) setLoaded(result) }, () => { if (active) setLoaded({ key }) })
     return () => { active = false }
   }, [key, url, exportName, repositoryId, path, commit, frame])
+
+  useLayoutEffect(() => {
+    if (!onRenderedLayers || frame) return
+    const host = menuItem ?? renderedHost
+    if (!host) {
+      onRenderedLayers([])
+      return
+    }
+    const publish = () => onRenderedLayers(collectRenderedLayers(
+      menuItem ? [menuItem] : Array.from(host.children), menuItem ? 'item' : 'root',
+      (element) => getComputedStyle(element).display !== 'none',
+    ))
+    publish()
+    const observer = new MutationObserver(publish)
+    observer.observe(host, { subtree: true, childList: true, characterData: true, attributes: true })
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+    window.addEventListener('resize', publish)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', publish)
+    }
+  }, [frame, menuItem, renderedHost, onRenderedLayers])
 
   if (!draft) return null
   const values = workbenchValues(draft.values, valueScope)
@@ -154,7 +185,7 @@ export function ConnectedPreview({ draftId, border, previewModule, frame, previe
     <div ref={attachViewport} data-source-repository={draft.repositoryId} data-source-commit={draft.designSystemCommit} className="flex w-full flex-col items-center gap-4">
       {menu && highlightedElement && <LayerHighlight element={highlightedElement} viewport={viewport} />}
       {frame ? <>
-        <ExternalPreviewFrame frame={frame} gestures={Boolean(viewport)} props={{ ...content.props, ...overrides, ...previewProps,
+        <ExternalPreviewFrame frame={frame} onRenderedLayers={onRenderedLayers} gestures={Boolean(viewport)} props={{ ...content.props, ...overrides, ...previewProps,
           style: { ...style, borderWidth: values.borderVisible === false && border?.original ? 0 : style.borderWidth } }} />
         <span className="font-mono text-xs text-muted-foreground">{content.kind} · Isolated source component</span>
         {proposals.map(({ property, primitive }) => <p key={property} role="status" className="text-xs text-muted-foreground">Proposed token: {borderProposalName(draft.manifest.name, property)} → {primitive}</p>)}
@@ -168,7 +199,7 @@ export function ConnectedPreview({ draftId, border, previewModule, frame, previe
               style={{ backgroundColor: contentBackground, zoom: portalZoom }}
               onClick={() => onSelectLayer?.('content')}>
               <menu.Item variant="destructive" style={style}
-                ref={selectedRef('item')}
+                ref={attachMenuItem}
                 onSelect={(event: Event) => event.preventDefault()}
                 onClick={(event: React.MouseEvent) => {
                   event.stopPropagation()
@@ -178,7 +209,9 @@ export function ConnectedPreview({ draftId, border, previewModule, frame, previe
                 <span className="whitespace-nowrap">Delete workspace</span>
               </menu.Item>
             </menu.Content>
-          </SourceComponent> : <SourceComponent key={content.kind} {...renderedProps} {...(borderOverride ? { className: borderOverride } : {})} style={style} />}
+          </SourceComponent> : <div ref={onRenderedLayers ? setRenderedHost : undefined} className="contents">
+            <SourceComponent key={content.kind} {...renderedProps} {...(borderOverride ? { className: borderOverride } : {})} style={style} />
+          </div>}
         </div>
         {hasWorkspaceUsage && <Button variant="outline" onClick={() => setOpenUsage(!openUsage)}>
           {openUsage ? 'Close workspace form usage' : 'Open workspace form usage'}

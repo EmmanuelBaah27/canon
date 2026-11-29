@@ -16,6 +16,7 @@ import { useEverything, type Specimen } from '@/specimens'
 import type { PreviewAxis } from '../../packages/runtime/src/preview-axis'
 import { workbenchValues } from '@/canon/workbench-selection'
 import { WorkbenchToolbar } from '@/canon/workbench-toolbar'
+import type { RenderedLayer } from '@/canon/rendered-layers'
 import { WorkbenchLayers, type WorkbenchLayer } from '@/canon/workbench-layers'
 import { hasDialControls } from '@/canon/dialkit-model'
 import { SourceDialkit } from '@/canon/dialkit'
@@ -116,8 +117,18 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
   const dialControls = source?.controls.filter(({ id }) => !toolbarControls.has(id)) ?? []
   const border = activeEditors?.border
   const allLayers = activeEditors?.layers ?? (source ? [{ id: 'root', label: source.manifest.name, source: source.manifest.source, editor: border }] : [])
-  const layers = activeEditors?.layers && previewProps.open === false
+  const visibleLayers = activeEditors?.layers && previewProps.open === false
     ? allLayers.filter(({ id }) => id === 'menu' || id === 'trigger') : allLayers
+  const [rendered, setRendered] = useState<{ draftId?: string; layers: RenderedLayer[] }>()
+  const updateRenderedLayers = useCallback((children: RenderedLayer[]) => {
+    setRendered((current) => current && current.draftId === sourceId && JSON.stringify(current.layers) === JSON.stringify(children)
+      ? current : { draftId: sourceId, layers: children })
+  }, [sourceId])
+  const renderedChildren = rendered?.draftId === sourceId ? rendered?.layers ?? [] : []
+  const layers: WorkbenchLayer[] = source ? visibleLayers.flatMap((layer) => {
+    const children = renderedChildren.filter(({ id, parentId }) => parentId === layer.id || id.startsWith(`rendered:${layer.id}/`))
+    return [layer, ...children.map((child) => ({ ...child, source: layer.source }))]
+  }) : visibleLayers
   const [selectedLayer, setSelectedLayer] = useState<{ draftId: string; path: string[] }>()
   const selectableLayers = activeEditors
     ? layers.filter(({ id, editor }) => hasDialControls(id === 'root' ? dialControls : [], editor))
@@ -226,7 +237,7 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
         >
           <AnatomyOverlay key={specimen.slug} mode={mode}>
             {source ? <ConnectedPreview key={source.id} draftId={source.id} border={border} previewModule={activeEditors?.previewModule} frame={activeEditors?.frame}
-              previewProps={previewProps} valueScope={scope} toolbarControls={toolbarControls} layer={layer} onSelectLayer={selectLayer} layers={layers} revisionError={activeEditors?.error}
+              previewProps={previewProps} valueScope={scope} toolbarControls={toolbarControls} layer={layer} onSelectLayer={selectLayer} onRenderedLayers={updateRenderedLayers} layers={layers} revisionError={activeEditors?.error}
               undo={history[cursor] ? { label: history[cursor].label, run: () => moveRevision(cursor - 1) } : undefined}
               redo={history[cursor + 1] ? { label: history[cursor + 1].label, run: () => moveRevision(cursor + 1) } : undefined}
               revisionPending={revisionPending} /> : <Component />}

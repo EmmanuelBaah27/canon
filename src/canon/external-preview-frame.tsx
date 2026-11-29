@@ -1,22 +1,32 @@
 import { useEffect, useRef } from 'react'
 import { workbenchFramePointer, type FramePointer } from '@/lab/workbench-camera'
+import type { RenderedLayer } from './rendered-layers'
 import { useTheme } from '@/lab/hooks'
 
 export type FramePreview = { html: string; channel: string }
 
-export function ExternalPreviewFrame({ frame, props, gestures = false }: { frame: FramePreview; props: Record<string, unknown>; gestures?: boolean }) {
+export function ExternalPreviewFrame({ frame, props, gestures = false, onRenderedLayers }: { frame: FramePreview; props: Record<string, unknown>; gestures?: boolean; onRenderedLayers?: (layers: RenderedLayer[]) => void }) {
   const node = useRef<HTMLIFrameElement>(null)
   const { dark } = useTheme()
   const publish = () => {
-    node.current?.contentWindow?.postMessage({ channel: frame.channel, type: 'canon-props', dark, props, gestures }, '*')
+    node.current?.contentWindow?.postMessage({ channel: frame.channel, type: 'canon-props', dark, props, gestures, describeLayers: Boolean(onRenderedLayers) }, '*')
   }
-  useEffect(publish, [frame.channel, dark, props, gestures])
+  useEffect(publish, [frame.channel, dark, props, gestures, onRenderedLayers])
   useEffect(() => {
-    if (!gestures) return
+    if (!gestures && !onRenderedLayers) return
     const relay = ({ source, data }: MessageEvent) => {
       const iframe = node.current
       if (!iframe || source !== iframe.contentWindow || data?.channel !== frame.channel) return
-      if (!Number.isFinite(data.x) || !Number.isFinite(data.y)) return
+      if (data.type === 'canon-rendered-layers' && Array.isArray(data.layers)) {
+        onRenderedLayers?.(data.layers.slice(0, 100).filter((layer: unknown): layer is RenderedLayer => {
+          if (!layer || typeof layer !== 'object') return false
+          const { id, label, parentId } = layer as Partial<RenderedLayer>
+          return typeof id === 'string' && id.startsWith('rendered:root/') && typeof label === 'string' && label.length <= 80
+            && typeof parentId === 'string' && (parentId === 'root' || parentId.startsWith('rendered:root/'))
+        }))
+        return
+      }
+      if (!gestures || !Number.isFinite(data.x) || !Number.isFinite(data.y)) return
       const rect = iframe.getBoundingClientRect()
       const x = rect.left + data.x * rect.width / Math.max(1, iframe.clientWidth)
       const y = rect.top + data.y * rect.height / Math.max(1, iframe.clientHeight)
@@ -35,7 +45,7 @@ export function ExternalPreviewFrame({ frame, props, gestures = false }: { frame
     }
     window.addEventListener('message', relay)
     return () => window.removeEventListener('message', relay)
-  }, [frame.channel, gestures])
+  }, [frame.channel, gestures, onRenderedLayers])
   return <iframe ref={node} title="Imported component preview" sandbox="allow-scripts"
     srcDoc={frame.html} onLoad={publish} className="h-24 w-full border-0" />
 }

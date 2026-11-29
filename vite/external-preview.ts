@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, posix, resolve } from 'node:path'
 import { compile } from 'tailwindcss'
 import { build } from 'vite'
+import { collectRenderedLayers } from '../src/canon/rendered-layers.ts'
 import { discoverColorEditors } from '../src/canon/visual-source.ts'
 
 export type ExternalSource = {
@@ -69,7 +70,18 @@ export async function externalPreview(snapshot: ExternalSource, source: string) 
           import { createRoot } from 'react-dom/client';
           import { ${exportName} as Component } from ${JSON.stringify(modulePath)};
           const channel = ${JSON.stringify(channel)};
-          const root = createRoot(document.getElementById('preview'));
+          const target = document.getElementById('preview');
+          const root = createRoot(target);
+          const collectLayers = (${collectRenderedLayers.toString()});
+          let describeLayers = false;
+          const publishLayers = () => {
+            if (describeLayers) parent.postMessage({ type: 'canon-rendered-layers', channel,
+              layers: collectLayers(Array.from(target.children), 'root', (node) => getComputedStyle(node).display !== 'none') }, '*');
+          };
+          const layerObserver = new MutationObserver(publishLayers);
+          layerObserver.observe(target, { subtree: true, childList: true, characterData: true, attributes: true });
+          layerObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+          addEventListener('resize', publishLayers);
           let gestures = false;
           let space = false;
           let dragged = false;
@@ -125,6 +137,7 @@ export async function externalPreview(snapshot: ExternalSource, source: string) 
             if(source !== parent || data?.channel !== channel || data?.type !== 'canon-props') return;
             document.documentElement.classList.toggle('dark', Boolean(data.dark));
             gestures = Boolean(data.gestures);
+            describeLayers = Boolean(data.describeLayers);
             document.documentElement.style.touchAction = gestures ? 'none' : '';
             root.render(createElement(Component, data.props));
           });
