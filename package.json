@@ -8,9 +8,10 @@
   ],
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "pnpm verify:design --before-build && tsc -b && vite build",
     "lint": "oxlint",
     "typecheck": "tsc -b",
+    "verify:design": "node scripts/verify-design.mjs",
     "lab": "node scripts/lab.mjs",
     "render": "node scripts/render.mjs",
     "test": "node --test scripts/*.test.mjs && vitest run --dir src",
