@@ -22,16 +22,20 @@ test('keeps gallery chrome compact and primary actions legible in dark mode', as
   }))
   expect(colors.foreground).not.toBe(colors.background)
 
-  const header = page.locator('header')
+  const header = page.getByRole('banner').filter({
+    has: page.getByRole('heading', { name: 'Lab', exact: true }),
+  })
   const headerBox = await header.boundingBox()
   expect(headerBox?.height).toBe(64)
   expect(headerBox?.x).toBe(0)
   expect(headerBox?.width).toBe(await page.evaluate(() => innerWidth))
 
-  const main = page.locator('main')
-  const empty = main.locator('section')
+  const main = page.getByRole('main')
+  const sections = main.locator(':scope > section')
   const mainBox = await main.boundingBox()
   expect(mainBox?.x).toBe(0)
   expect(mainBox?.width).toBe(await page.evaluate(() => innerWidth))
-  expect(mainBox?.height).toBe((await empty.boundingBox())?.height)
+  const lastSectionBox = await sections.last().boundingBox()
+  if (!mainBox || !lastSectionBox) throw new Error('Expected visible gallery content')
+  expect(mainBox.y + mainBox.height).toBeCloseTo(lastSectionBox.y + lastSectionBox.height)
 })
