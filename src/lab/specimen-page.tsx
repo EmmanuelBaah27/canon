@@ -2,6 +2,7 @@ import { ArrowLeftIcon, ClapperboardIcon } from 'lucide-react'
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { DialRoot } from 'dialkit'
 import 'dialkit/styles.css'
+import './workbench-panels.css'
 import { Button } from '@/components/ui/button'
 import { ConnectedPreview } from '@/canon/connected-preview'
 import type { BorderEvidence } from '@/canon/visual-editors'
@@ -51,6 +52,9 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
   const [mode, setMode] = useState<AnatomyMode>('ui')
   const { dark } = useTheme()
   const docked = useSyncExternalStore(subscribeToDockedLayout, isDockedLayout, () => true)
+  const [layerVisibility, setLayersOpen] = useState({ docked: true, floating: false })
+  const layout = docked ? 'docked' : 'floating'
+  const layersOpen = layerVisibility[layout]
   const specimens = useEverything()
   const index = specimens.findIndex((item) => item.slug === specimen.slug)
   const { Component } = specimen
@@ -200,13 +204,17 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
         </div>
       </header>
 
-      <main className={cn('relative grid min-h-0', source && 'gap-2 px-2 lg:grid-cols-[var(--spacing-issue-rail)_minmax(0,1fr)_var(--spacing-issue-rail)]')}>
+      <main data-workbench-panels={source ? '' : undefined} className={cn('relative grid min-h-0', source && 'gap-2 px-2',
+        source && (layersOpen
+          ? 'lg:grid-cols-[var(--spacing-issue-rail)_minmax(0,1fr)_var(--spacing-issue-rail)]'
+          : 'lg:grid-cols-[var(--spacing-issue-rail-collapsed)_minmax(0,1fr)_var(--spacing-issue-rail)]'))}>
         {source && layer && !configurationPending && !activeEditors?.error &&
           <SourceDialkit key={`${source.id}:${layer.id}:${scope ?? ''}`}
             draftId={[source.id, layer.id === 'content' ? 'content' : undefined, scope].filter(Boolean).join('-')}
             name={layer.id === 'content' ? layer.source.exportName : source.manifest.name} title={layer.id === 'root' ? undefined : layer.label}
             controls={dialControls} border={layer.editor} onChange={updateSourceValues} />}
-        {source && <WorkbenchLayers key={source.id} layers={layers} selectableLayers={selectableLayers} selectedId={layer?.id} onSelect={selectLayer} issues={issues} />}
+        {source && <WorkbenchLayers key={source.id} layers={layers} selectableLayers={selectableLayers} selectedId={layer?.id} onSelect={selectLayer} issues={issues}
+          open={layersOpen} onOpenChange={(open) => setLayersOpen((previous) => ({ ...previous, [layout]: open }))} />}
         <Frame key={`canvas:${sourceId ?? specimen.slug}`}
           overlay={sourceId && <WorkbenchToolbar axes={axes} choices={choices} onChoose={(axis, value) =>
             setConfiguration({ draftId: sourceId, choices: { ...choices, [axis]: value } })} />}
@@ -224,7 +232,7 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
           </AnatomyOverlay>
         </Frame>
         {source && (
-          <aside aria-label="Tuning" className="relative z-60 hidden min-h-0 overflow-y-auto overscroll-contain rounded-(--radius-shell) bg-card shadow-floating lg:block">
+          <aside aria-label="Tuning" className="relative z-60 hidden min-h-0 min-w-0 max-w-(--spacing-issue-rail) overflow-y-auto overscroll-contain rounded-(--radius-shell) bg-card shadow-floating lg:block">
             <DialRoot key={docked ? 'docked' : 'floating'} mode={docked ? 'inline' : 'popover'}
               defaultOpen={docked} position="bottom-right" theme={dark ? 'dark' : 'light'} />
           </aside>

@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
+import { PanelLeftCloseIcon, PanelLeftOpenIcon } from 'lucide-react'
 import { Separator } from '@/components/ui/separator'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -14,25 +15,31 @@ export type WorkbenchLayer = {
   editor?: BorderEvidence
 }
 
-export function WorkbenchLayers({ layers, selectableLayers, selectedId, onSelect, issues }: {
+export function WorkbenchLayers({ layers, selectableLayers, selectedId, onSelect, issues, open, onOpenChange }: {
   layers: WorkbenchLayer[]
   selectableLayers: WorkbenchLayer[]
   selectedId?: string
   onSelect: (id: string) => void
   issues: Issue[]
+  open: boolean
+  onOpenChange: (open: boolean) => void
 }) {
   const [showIssues, setShowIssues] = useState(false)
-  const [floatingOpen, setFloatingOpen] = useState(false)
+  const panelId = useId()
   return (
     <aside aria-label="Workbench"
-      className="absolute top-24 left-4 z-60 flex max-h-48 min-h-0 flex-col rounded-(--radius-shell) bg-card shadow-floating sm:top-auto sm:bottom-4 lg:relative lg:bottom-auto lg:left-auto lg:max-h-none">
-      <Button size="sm" variant="ghost" className="lg:hidden" aria-expanded={floatingOpen}
-        aria-label={floatingOpen ? 'Hide layers' : 'Show layers'} onClick={() => setFloatingOpen(!floatingOpen)}>Layers</Button>
-      <div className={cn('min-h-0 flex-col overflow-hidden', floatingOpen ? 'flex' : 'hidden lg:flex')}>
-        <div className="flex gap-2 px-4 py-2">
+      className="workbench-layer-panel absolute top-24 left-4 z-60 flex max-h-48 min-h-0 min-w-0 flex-col rounded-(--radius-shell) bg-card shadow-floating sm:top-auto sm:bottom-4 lg:relative lg:bottom-auto lg:left-auto lg:max-h-none">
+      <div className={cn('flex gap-2', open ? 'items-center px-4 py-2' : 'justify-center p-1')}>
+        {open && <>
           <Button size="sm" variant={showIssues ? 'ghost' : 'secondary'} aria-pressed={!showIssues} onClick={() => setShowIssues(false)}>Layers</Button>
           <Button size="sm" variant={showIssues ? 'secondary' : 'ghost'} aria-pressed={showIssues} onClick={() => setShowIssues(true)}>Issues · {issues.length}</Button>
-        </div>
+        </>}
+        <Button size="icon-sm" variant="ghost" className={open ? 'ml-auto' : undefined} aria-expanded={open}
+          aria-controls={panelId} aria-label={open ? 'Hide layers' : 'Show layers'} onClick={() => onOpenChange(!open)}>
+          {open ? <PanelLeftCloseIcon /> : <PanelLeftOpenIcon />}
+        </Button>
+      </div>
+      <div id={panelId} hidden={!open} className={cn('min-h-0 flex-col overflow-hidden', open && 'flex')}>
         <Separator />
         {showIssues ? <IssuesRail issues={issues} embedded /> : (
           <div role="group" aria-label="Component layers" className="flex flex-col gap-2 overflow-y-auto overscroll-contain p-4">
