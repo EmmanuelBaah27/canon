@@ -1,17 +1,13 @@
-import { ArrowLeftIcon, ClapperboardIcon } from 'lucide-react'
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { DialRoot, DialStore } from 'dialkit'
 import 'dialkit/styles.css'
 import './workbench-panels.css'
-import { Button } from '@/components/ui/button'
 import { ConnectedPreview } from '@/canon/connected-preview'
 import type { BorderEvidence } from '@/canon/visual-editors'
 import type { FramePreview } from '@/canon/external-preview-frame'
 import importRevisions from '@/canon/import-revisions.json'
 import { importHistory } from '@/canon/import-revision-history'
 import { cn } from '@/lib/utils'
-import { Separator } from '@/components/ui/separator'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useEverything, type Specimen } from '@/specimens'
 import type { PreviewAxis } from '../../packages/runtime/src/preview-axis'
 import { workbenchValues } from '@/canon/workbench-selection'
@@ -22,12 +18,10 @@ import { WorkbenchLayers, type WorkbenchLayer } from '@/canon/workbench-layers'
 import { hasDialControls } from '@/canon/dialkit-model'
 import type { LocalWorkbenchChoices, LocalWorkbenchValues } from '@/canon/local-workbench'
 import type { VisualControl } from '@/canon/visual-source'
-import { SourceApproval } from '@/canon/source-approval'
 import { SourceDialkit } from '@/canon/dialkit'
 import { sourceDraftStore } from '@/canon/source-draft'
-import { DraftVerdict } from './draft-verdict'
 import { AnatomyOverlay, type AnatomyMode } from './anatomy-overlay'
-import { Hint, Label, ThemeToggle } from './chrome'
+import { anatomyModes, WorkbenchShell } from './workbench-shell'
 import { WorkbenchViewport } from './workbench-viewport'
 import { isTypingTarget, useTheme } from './hooks'
 
@@ -59,9 +53,6 @@ function subscribeToMedium(listener: () => void) {
 
 const subscribeToDialPanels = (listener: () => void) => DialStore.subscribeGlobal(listener)
 const registeredDialPanels = () => DialStore.getPanels('panel').length
-
-const modes: AnatomyMode[] = ['ui', 'skeleton', 'guides']
-const modeLabels: Record<AnatomyMode, string> = { ui: 'UI', skeleton: 'Skeleton', guides: 'Guides' }
 
 export function SpecimenPage({ specimen }: { specimen: Specimen }) {
   const [zoomHost, setZoomHost] = useState<HTMLDivElement | null>(null)
@@ -287,7 +278,7 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
       if (event.key === 'ArrowRight') step(1)
       else if (event.key === 'ArrowLeft') step(-1)
       else if (event.key === 'Escape') location.hash = ''
-      else if (key === 'g' && specimen.kind === 'breakdown') setMode((current) => modes[(modes.indexOf(current) + 1) % modes.length])
+      else if (key === 'g' && specimen.kind === 'breakdown') setMode((current) => anatomyModes[(anatomyModes.indexOf(current) + 1) % anatomyModes.length])
       else return
       event.preventDefault()
     }
@@ -295,101 +286,57 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
     return () => removeEventListener('keydown', onKey)
   }, [index, specimen.kind, specimens])
 
-  return (
-    <div className="grid h-dvh grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden">
-      <header className="flex h-14 items-center gap-3 px-4">
-        <Hint label="Back to the lab" keys="Esc">
-          <Button variant="ghost" size="sm" asChild>
-            <a href="#/">
-              <ArrowLeftIcon data-icon="inline-start" />
-              Lab
-            </a>
-          </Button>
-        </Hint>
-        <Separator orientation="vertical" className="h-4!" />
-        <h1>
-          <Label>{specimen.name}</Label>
-        </h1>
-        <span className="truncate text-[13px] text-muted-foreground">{specimen.idea}</span>
-        <div className="ml-auto flex items-center gap-2">
-          {specimen.kind === 'breakdown' && (
-          <Hint label="Cycle anatomy" keys="G">
-            <ToggleGroup type="single" variant="segmented" size="sm" spacing={0} value={mode} onValueChange={(value) => value && setMode(value as AnatomyMode)} aria-label="Anatomy view">
-              {modes.map((value) => (
-                <ToggleGroupItem key={value} value={value} className="px-3">
-                  {modeLabels[value]}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-          </Hint>
-          )}
-          {specimen.films.map((film) => (
-            <Button key={film} variant="outline" size="sm" asChild>
-              <a href={`/film.html?film=${film}&theme=${dark ? 'dark' : 'light'}&from=${specimen.slug}`}>
-                <ClapperboardIcon data-icon="inline-start" />
-                Film
-              </a>
-            </Button>
-          ))}
-          {(history[cursor] || (localRevisions && localCursor > 0)) && <Button size="sm" variant="outline"
-            disabled={Boolean(source && revisionPending)} onClick={() => source ? moveRevision(cursor - 1) : moveLocalRevision(localCursor - 1)}>
-            Undo {history[cursor]?.label ?? localRevisions?.label}
-          </Button>}
-          {(history[cursor + 1] || (localRevisions && localCursor >= 0 && localCursor < localRevisions.ids.length - 1)) && <Button size="sm" variant="outline"
-            disabled={Boolean(source && revisionPending)} onClick={() => source ? moveRevision(cursor + 1) : moveLocalRevision(localCursor + 1)}>
-            Redo {history[cursor + 1]?.label ?? localRevisions?.label}
-          </Button>}
-          {localWorkbench?.copyCode && <Button size="sm" variant="outline" onClick={() => void copyLocalCode()}>Copy code</Button>}
-          {source && (layer || revision) && <SourceApproval key={source.id}
-            draft={source} part={layer?.source?.exportName ?? source.manifest.source.exportName}
-            choices={toolbarChoices} sourceRevision={revision} dark={dark} medium={medium}
-            values={layerId === 'content' ? workbenchValues(workbenchValues(source.values, scope), 'workbenchContent') : workbenchValues(source.values, scope)} />}
-          {specimen.sourceDraft?.status === 'temporary' && <DraftVerdict specimen={specimen} />}
-          <ThemeToggle />
-        </div>
-      </header>
+  const historyActions = source ? {
+    pending: revisionPending,
+    undo: history[cursor] && { label: history[cursor].label, run: () => moveRevision(cursor - 1) },
+    redo: history[cursor + 1] && { label: history[cursor + 1].label, run: () => moveRevision(cursor + 1) },
+  } : {
+    pending: false,
+    undo: localRevisions && localCursor > 0 ? { label: localRevisions.label, run: () => moveLocalRevision(localCursor - 1) } : undefined,
+    redo: localRevisions && localCursor >= 0 && localCursor < localRevisions.ids.length - 1
+      ? { label: localRevisions.label, run: () => moveLocalRevision(localCursor + 1) } : undefined,
+  }
+  const sourceAction = source && (layer || revision) ? {
+    kind: 'review' as const,
+    review: { draft: source, part: layer?.source?.exportName ?? source.manifest.source.exportName,
+      choices: toolbarChoices, sourceRevision: revision, dark, medium,
+      values: layerId === 'content' ? workbenchValues(workbenchValues(source.values, scope), 'workbenchContent') : workbenchValues(source.values, scope) },
+  } : localWorkbench?.copyCode ? { kind: 'copy' as const, run: () => void copyLocalCode() } : undefined
 
-      <main data-workbench-panels className={cn('relative grid min-h-0 workbench-panel-grid gap-2 px-2',
-        layersOpen
-          ? 'lg:grid-cols-[var(--spacing-issue-rail)_minmax(0,1fr)_var(--spacing-issue-rail)]'
-          : 'lg:grid-cols-[var(--spacing-issue-rail-collapsed)_minmax(0,1fr)_var(--spacing-issue-rail)]')}>
-        {source && layer && (layer.editor || layer.id === 'root' && (activeEditors?.visualControls?.length || dialControls.length)) && !configurationPending && !activeEditors?.error &&
-          <SourceDialkit key={`${source.id}:${layer.id}:${scope ?? ''}`}
-            draftId={[source.id, layer.id === 'content' ? 'content' : undefined, scope].filter(Boolean).join('-')}
-            name={layer.id === 'content' ? layer.source?.exportName ?? source.manifest.name : source.manifest.name} title={layer.id === 'root' ? undefined : layer.label}
-            controls={dialControls} border={layer.editor} visualControls={layer.id === 'root' ? activeEditors?.visualControls : undefined} onChange={updateSourceValues} />}
-        {localLayer && localEditor && <SourceDialkit key={localEditorKey} draftId={localRevision ? specimen.slug + '-' + localRevision : localEditorKey} name={localLayer.label}
-          controls={[]} border={localEditor.editor} visualControls={localEditor.properties} onChange={updateLocalValues} />}
-        <WorkbenchLayers key={workbenchId} layers={layers}
-          selectableLayers={localWorkbench?.layers ?? selectableLayers} selectedId={localLayer?.id ?? layer?.id}
-          onSelect={localWorkbench ? selectLocalLayer : selectLayer} issues={issues}
-          dark={dark} open={layersOpen} onOpenChange={(open) => setLayersOpen((previous) => ({ ...previous, [layout]: open }))} />
-        <WorkbenchViewport key={`canvas:${workbenchId}`} zoomHost={zoomHost}
-          overlay={<WorkbenchToolbar axes={toolbarAxes} choices={toolbarChoices} onChoose={chooseLayerAxis} />}
-          width={specimen.width}
-          height={specimen.height}
-          padding={specimen.bleed ? 0 : 48}
-          className={cn('mx-3 rounded-[20px] shadow-inset', specimen.bleed ? 'bg-background' : 'bg-canvas dot-field')}
-        >
-          <AnatomyOverlay key={specimen.slug} mode={mode}>
-            {source ? <ConnectedPreview key={source.id} draftId={source.id} border={border} previewModule={activeEditors?.previewModule} frame={activeEditors?.frame}
-              previewProps={previewProps} partProps={partProps} valueScope={scope} toolbarControls={toolbarControls} layer={layer} onSelectLayer={selectLayer} onRenderedLayers={updateRenderedLayers} layers={layers} revisionError={activeEditors?.error}
-              /> : LocalPreview && localLayer
-                ? <LocalPreview layerId={localLayer.id} revision={localRevision} onSelectLayer={selectLocalLayer} onRenderedLayers={updateRenderedLayers} choices={localChoiceSet} values={localValues} />
-                : <RenderedLayerBoundary onLayers={updateRenderedLayers}><Component {...rootProps} /></RenderedLayerBoundary>}
-          </AnatomyOverlay>
-        </WorkbenchViewport>
-        <aside aria-label="Tuning" className="workbench-tuning relative z-60 hidden min-h-0 min-w-0 max-w-(--spacing-issue-rail) lg:block">
-          <DialRoot key={docked ? 'docked' : 'floating'} mode={docked ? 'inline' : 'popover'}
-            defaultOpen={docked} position="bottom-right" theme={dark ? 'dark' : 'light'} />
-        </aside>
-      </main>
-      <footer className="grid h-11 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 bg-background px-4 font-mono text-xs text-muted-foreground tabular">
-        <span className="truncate">{index + 1} of {specimens.length}, {specimen.name.toLowerCase()}{specimen.kind === 'breakdown' ? `, ${modeLabels[mode].toLowerCase()}` : ''}</span>
-        <div ref={setZoomHost} />
-        {copyStatus && localWorkbench && <span role="status" className="sr-only">{copyStatus}</span>}
-        <span className="truncate text-right">← → specimens{specimen.kind === 'breakdown' ? ' · G anatomy' : ''} · T theme</span>
-      </footer>
-    </div>
+  return (
+    <WorkbenchShell specimen={specimen} dark={dark} index={index} count={specimens.length} mode={mode} onMode={setMode}
+      history={historyActions} sourceAction={sourceAction} layersOpen={layersOpen} setZoomHost={setZoomHost}
+      status={localWorkbench ? copyStatus : undefined}>
+      {source && layer && (layer.editor || layer.id === 'root' && (activeEditors?.visualControls?.length || dialControls.length)) && !configurationPending && !activeEditors?.error &&
+        <SourceDialkit key={`${source.id}:${layer.id}:${scope ?? ''}`}
+          draftId={[source.id, layer.id === 'content' ? 'content' : undefined, scope].filter(Boolean).join('-')}
+          name={layer.id === 'content' ? layer.source?.exportName ?? source.manifest.name : source.manifest.name} title={layer.id === 'root' ? undefined : layer.label}
+          controls={dialControls} border={layer.editor} visualControls={layer.id === 'root' ? activeEditors?.visualControls : undefined} onChange={updateSourceValues} />}
+      {localLayer && localEditor && <SourceDialkit key={localEditorKey} draftId={localRevision ? specimen.slug + '-' + localRevision : localEditorKey} name={localLayer.label}
+        controls={[]} border={localEditor.editor} visualControls={localEditor.properties} onChange={updateLocalValues} />}
+      <WorkbenchLayers key={workbenchId} layers={layers}
+        selectableLayers={localWorkbench?.layers ?? selectableLayers} selectedId={localLayer?.id ?? layer?.id}
+        onSelect={localWorkbench ? selectLocalLayer : selectLayer} issues={issues}
+        dark={dark} open={layersOpen} onOpenChange={(open) => setLayersOpen((previous) => ({ ...previous, [layout]: open }))} />
+      <WorkbenchViewport key={`canvas:${workbenchId}`} zoomHost={zoomHost}
+        overlay={<WorkbenchToolbar axes={toolbarAxes} choices={toolbarChoices} onChoose={chooseLayerAxis} />}
+        width={specimen.width}
+        height={specimen.height}
+        padding={specimen.bleed ? 0 : 48}
+        className={cn('mx-3 rounded-(--radius-shell) shadow-inset', specimen.bleed ? 'bg-background' : 'bg-canvas dot-field')}
+      >
+        <AnatomyOverlay key={specimen.slug} mode={mode}>
+          {source ? <ConnectedPreview key={source.id} draftId={source.id} border={border} previewModule={activeEditors?.previewModule} frame={activeEditors?.frame}
+            previewProps={previewProps} partProps={partProps} valueScope={scope} toolbarControls={toolbarControls} layer={layer} onSelectLayer={selectLayer} onRenderedLayers={updateRenderedLayers} layers={layers} revisionError={activeEditors?.error}
+            /> : LocalPreview && localLayer
+              ? <LocalPreview layerId={localLayer.id} revision={localRevision} onSelectLayer={selectLocalLayer} onRenderedLayers={updateRenderedLayers} choices={localChoiceSet} values={localValues} />
+              : <RenderedLayerBoundary onLayers={updateRenderedLayers}><Component {...rootProps} /></RenderedLayerBoundary>}
+        </AnatomyOverlay>
+      </WorkbenchViewport>
+      <aside aria-label="Tuning" className="workbench-tuning relative z-60 hidden min-h-0 min-w-0 max-w-(--spacing-issue-rail) lg:block">
+        <DialRoot key={docked ? 'docked' : 'floating'} mode={docked ? 'inline' : 'popover'}
+          defaultOpen={docked} position="bottom-right" theme={dark ? 'dark' : 'light'} />
+      </aside>
+    </WorkbenchShell>
   )
 }

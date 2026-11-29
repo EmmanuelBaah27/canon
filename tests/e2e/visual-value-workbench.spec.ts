@@ -2,6 +2,11 @@ import { expect, test } from 'playwright/test'
 
 test('opens the visual-value demo in the shared workbench and edits its real preview', async ({ page }) => {
   await page.goto('/#/s/visual-value-controls')
+  const header = page.getByRole('banner')
+  await expect(header.getByRole('heading')).toHaveText('Visual value controls')
+  await expect(header.getByText('Tune the source values', { exact: false })).toHaveCount(0)
+  await expect(header.getByRole('link')).toHaveText(['Lab', 'Film'])
+  await expect(header.getByRole('button')).toHaveText(['Copy code', 'Toss', 'Keep', ''])
   const layers = page.getByRole('group', { name: 'Component layers' })
   const canvas = page.getByRole('region', { name: 'Preview canvas' })
   const dialkit = page.getByRole('complementary', { name: 'Tuning' })

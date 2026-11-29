@@ -6,6 +6,8 @@ This spec defines the first release. A user selects a component layer, edits its
 
 ## Canvas controls
 
+Use the shared workbench header, canvas, and footer for every draft. Show the plain draft name beside the Lab link. Order header actions by purpose. Show Anatomy, Film, Undo and Redo, the source action, Toss and Keep, and Theme in that order when available. Use the draft status to decide when Keep and Toss appear.
+
 The left panel has Layers and Issues tabs. Layers shows nested parts. Issues replaces the floating `IssuesRail`. It lists render mismatches, values without tokens, values without controls, and design findings.
 
 The controls panel groups controls under Layout, Appearance, and Behavior. It shows values for the active variant and labels each control with its target file. Each control has a changed dot, Reset, and a lock toggle. The panel shows controls without explanatory copy.

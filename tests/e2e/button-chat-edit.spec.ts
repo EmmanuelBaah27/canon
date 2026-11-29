@@ -2,6 +2,9 @@ import { expect, test } from 'playwright/test'
 
 test('updates Button editors from the selected workspace revision', async ({ page }) => {
   await page.goto('/#/s/button-chat-edit')
+  const header = page.getByRole('banner')
+  await expect(header.getByRole('heading')).toHaveText('Button chat edit')
+  await expect(header.getByRole('button')).toHaveText(['Undo background', 'Toss', 'Keep', ''])
   const layers = page.getByRole('group', { name: 'Component layers' })
   await expect(layers.getByRole('button', { name: 'Button', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('region', { name: 'Preview canvas' })).toBeVisible()
