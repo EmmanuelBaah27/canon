@@ -8,11 +8,15 @@ import type { LocalWorkbenchDefinition, LocalWorkbenchValues } from '@/canon/loc
 import type { PreviewAxis } from '../../../packages/runtime/src/preview-axis'
 import { borderClass, borderProposalName, borderWidthOverride, primitiveBorderTrial, type BorderEvidence } from '@/canon/visual-editors'
 import { codeDiff, discover, discoverColorEditors, draftPath, paths, replaceValues, variantBranches, visualControls, visualState, type Layer } from '@/canon/visual-source'
+import { RenderedLayerBoundary } from '@/canon/rendered-layer-boundary'
 import { workbenchValues } from '@/canon/workbench-selection'
 import { VisualValueControls } from './visual-value-controls'
 
+const demoPath = import.meta.url.includes('/src/specimens/') ? draftPath.replace('/drafts/', '/specimens/') : draftPath
+const definitionPaths = { ...paths, Card: demoPath }
 const sources = { Button: buttonSource, Input: inputSource, Card: cardSource }
-const ids = Object.keys(sources) as Layer[]
+const ids: Layer[] = ['Card', 'Input', 'Button']
+const layerTargets = { Card: 'form', Input: '[data-slot="input"]', Button: '[data-slot="trigger"]' }
 const primitives = Object.fromEntries([...palette.matchAll(/--color-([a-z]+-\d+|black|white):\s*(oklch\([^;]+\)|#[\da-f]+);/g)]
   .map((match) => [match[1], match[2]]))
 const definitions = Object.fromEntries(ids.map((id) => [id, discover(sources[id], theme)]))
@@ -47,14 +51,15 @@ function axesFor(id: Layer): PreviewAxis[] {
 }
 
 export const localWorkbench: LocalWorkbenchDefinition = {
-  layers: ids.map((id) => ({ id, label: id, source: { path: paths[id], exportName: id } })),
+  rootId: 'Card',
+  layers: ids.map((id) => ({ id, label: id, parentId: id === 'Card' ? undefined : 'Card', source: { path: definitionPaths[id], exportName: id } })),
   describe(id, choices, context) {
     return isLayer(id) ? {
       axes: axesFor(id), editor: editorFor(id, choices),
       properties: visualControls(sources[id], theme, { ...choices, ...context }),
     } : { axes: [], properties: [] }
   },
-  Preview({ layerId, choices, values, onSelectLayer }) {
+  Preview({ layerId, choices, values, onSelectLayer, onRenderedLayers }) {
     const [snapshot, setSnapshot] = useState<{ query: string; Component: typeof VisualValueControls }>()
     const visual = new URLSearchParams({ visual: '1' })
     for (const id of ids) {
@@ -65,7 +70,7 @@ export const localWorkbench: LocalWorkbenchDefinition = {
     useEffect(() => {
       if (!query) return
       let active = true
-      void import(/* @vite-ignore */ `/${draftPath}?${query}`).then((module) => {
+      void import(/* @vite-ignore */ `/${demoPath}?${query}`).then((module) => {
         if (active) {
           setSnapshot({ query, Component: module.VisualValueControls })
           setError('')
@@ -92,11 +97,13 @@ export const localWorkbench: LocalWorkbenchDefinition = {
         else if (event.target.closest('[data-slot="input"]')) onSelectLayer('Input')
         else if (event.target.closest('form')) onSelectLayer('Card')
       }}>
-        <Preview variant={choices.Button?.variant as NonNullable<Parameters<typeof VisualValueControls>[0]>['variant']}
-          size={choices.Button?.size as NonNullable<Parameters<typeof VisualValueControls>[0]>['size']}
-          target={isLayer(layerId) ? layerId : undefined}
-          state={choices[layerId]?.state === 'invalid' ? 'aria-invalid' : choices[layerId]?.state}
-          appearance={appearance} />
+        <RenderedLayerBoundary onLayers={onRenderedLayers} targets={layerTargets}>
+          <Preview variant={choices.Button?.variant as NonNullable<Parameters<typeof VisualValueControls>[0]>['variant']}
+            size={choices.Button?.size as NonNullable<Parameters<typeof VisualValueControls>[0]>['size']}
+            target={isLayer(layerId) ? layerId : undefined}
+            state={choices[layerId]?.state === 'invalid' ? 'aria-invalid' : choices[layerId]?.state}
+            appearance={appearance} />
+        </RenderedLayerBoundary>
       </div>
       {error && query && <p role="status">{error}</p>}
       {ids.flatMap((id) => ['Border', 'Background', 'Text'].flatMap((property) => {
@@ -107,7 +114,7 @@ export const localWorkbench: LocalWorkbenchDefinition = {
     </>
   },
   copyCode(values) {
-    return ids.map((id) => codeDiff(paths[id], sources[id], replaceValues(sources[id], theme, editsFor(id, values))))
+    return ids.map((id) => codeDiff(definitionPaths[id], sources[id], replaceValues(sources[id], theme, editsFor(id, values))))
       .filter(Boolean).join('\n')
   },
 }

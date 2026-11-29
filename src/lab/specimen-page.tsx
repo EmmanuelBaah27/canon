@@ -1,6 +1,6 @@
 import { ArrowLeftIcon, ClapperboardIcon } from 'lucide-react'
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
-import { DialRoot } from 'dialkit'
+import { DialRoot, DialStore } from 'dialkit'
 import 'dialkit/styles.css'
 import './workbench-panels.css'
 import { Button } from '@/components/ui/button'
@@ -16,6 +16,7 @@ import { useEverything, type Specimen } from '@/specimens'
 import type { PreviewAxis } from '../../packages/runtime/src/preview-axis'
 import { workbenchValues } from '@/canon/workbench-selection'
 import { WorkbenchToolbar } from '@/canon/workbench-toolbar'
+import { RenderedLayerBoundary } from '@/canon/rendered-layer-boundary'
 import type { RenderedLayer } from '@/canon/rendered-layers'
 import { WorkbenchLayers, type WorkbenchLayer } from '@/canon/workbench-layers'
 import { hasDialControls } from '@/canon/dialkit-model'
@@ -27,7 +28,6 @@ import { sourceDraftStore } from '@/canon/source-draft'
 import { DraftVerdict } from './draft-verdict'
 import { AnatomyOverlay, type AnatomyMode } from './anatomy-overlay'
 import { Hint, Label, ThemeToggle } from './chrome'
-import { FitFrame } from './fit-frame'
 import { WorkbenchViewport } from './workbench-viewport'
 import { isTypingTarget, useTheme } from './hooks'
 
@@ -57,6 +57,9 @@ function subscribeToMedium(listener: () => void) {
   return () => query.removeEventListener('change', listener)
 }
 
+const subscribeToDialPanels = (listener: () => void) => DialStore.subscribeGlobal(listener)
+const registeredDialPanels = () => DialStore.getPanels('panel').length
+
 const modes: AnatomyMode[] = ['ui', 'skeleton', 'guides']
 const modeLabels: Record<AnatomyMode, string> = { ui: 'UI', skeleton: 'Skeleton', guides: 'Guides' }
 
@@ -64,6 +67,7 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
   const [zoomHost, setZoomHost] = useState<HTMLDivElement | null>(null)
   const [mode, setMode] = useState<AnatomyMode>('ui')
   const { dark } = useTheme()
+  const dialPanelCount = useSyncExternalStore(subscribeToDialPanels, registeredDialPanels, () => 0)
   const medium = useSyncExternalStore(subscribeToMedium, isMedium, () => false)
   const docked = useSyncExternalStore(subscribeToDockedLayout, isDockedLayout, () => true)
   const [layerVisibility, setLayersOpen] = useState({ docked: true, floating: false })
@@ -75,19 +79,62 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
   const source = specimen.sourceDraft
   const sourceId = source?.id
   const localWorkbench = import.meta.env.DEV ? specimen.workbench : undefined
-  const hasWorkbench = Boolean(source || localWorkbench)
-  const Frame = hasWorkbench ? WorkbenchViewport : FitFrame
-  const [localSelection, setLocalSelection] = useState<string>()
-  const [localChoices, setLocalChoices] = useState<LocalWorkbenchChoices>({})
+  const workbenchId = sourceId ?? specimen.slug
+  const [localSelection, setLocalSelection] = useState<{ slug: string; id: string }>()
+  const [localChoices, setLocalChoices] = useState<Record<string, LocalWorkbenchChoices>>({})
   const [localValuesByContext, setLocalValues] = useState<LocalWorkbenchValues>({})
   const [copyStatus, setCopyStatus] = useState('')
-  const localLayer = localWorkbench?.layers.find(({ id }) => id === localSelection) ?? localWorkbench?.layers[0]
-  const localOptions = localLayer ? localChoices[localLayer.id] ?? {} : {}
-  const localEditor = localLayer && localWorkbench?.describe(localLayer.id, localOptions, { dark, medium })
-  const localKey = (id: string) => JSON.stringify([specimen.slug, id, localChoices[id] ?? {}])
+  const [localRevisionSelection, setLocalRevision] = useState<{ slug: string; head: string; id: string }>()
+  const localRevisions = localWorkbench?.revisions
+  const localHead = localRevisions?.ids.at(-1)
+  const requestedRevision = localRevisionSelection?.slug === specimen.slug && localRevisionSelection.head === localHead
+    ? localRevisionSelection.id : localHead
+  const localCursor = requestedRevision ? localRevisions?.ids.indexOf(requestedRevision) ?? -1 : -1
+  const localRevision = localRevisions?.ids[localCursor] ?? localHead
+  const localSelected = localSelection?.slug === specimen.slug ? localSelection.id : undefined
+  const localRoot = localWorkbench?.layers.find(({ id }) => id === localWorkbench.rootId)
+  const localLayer = localWorkbench?.layers.find(({ id }) => id === localSelected) ?? localRoot
+  const localChoiceSet = localChoices[specimen.slug] ?? {}
+  const localRootOptions = localRoot ? localChoiceSet[localRoot.id] ?? {} : {}
+  const localContext = { dark, medium, revision: localRevision }
+  const localEditor = localLayer && localWorkbench?.describe(localLayer.id, localChoiceSet[localLayer.id] ?? {}, localContext)
+  const localAxes = localRoot ? localWorkbench?.describe(localRoot.id, localRootOptions, localContext).axes ?? [] : []
+  const localKey = (id: string) => JSON.stringify([specimen.slug, localRevision, id, localChoiceSet[id] ?? {}])
   const localEditorKey = localLayer ? localKey(localLayer.id) : ''
   const localValues = Object.fromEntries((localWorkbench?.layers ?? []).map(({ id }) => [id, localValuesByContext[localKey(id)] ?? {}]))
   const LocalPreview = localWorkbench?.Preview
+  const [rootDefinition, setRootDefinition] = useState<{ slug: string; axes: PreviewAxis[] }>()
+  const rootAxes = rootDefinition?.slug === specimen.slug ? rootDefinition.axes : []
+  const rootOptions = localChoiceSet.root ?? {}
+  const rootProps = Object.assign({}, ...rootAxes.map((axis) =>
+    (axis.options.find(({ id }) => id === rootOptions[axis.id]) ?? axis.options.find(({ id }) => id === axis.defaultId))?.props))
+  useEffect(() => {
+    if (source || localWorkbench || !import.meta.env.DEV) return
+    const controller = new AbortController()
+    void fetch('/__lab/workbench/root-axes', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, signal: controller.signal,
+      body: JSON.stringify({ slug: specimen.slug, exportName: Component.name }),
+    }).then((response) => response.ok ? response.json() : { axes: [] }).then(({ axes }: { axes: PreviewAxis[] }) => {
+      if (!controller.signal.aborted) setRootDefinition({ slug: specimen.slug, axes })
+    }).catch(() => {})
+    return () => controller.abort()
+  }, [source, localWorkbench, specimen.slug, Component])
+
+  function chooseLocalRoot(id: string, axis: string, value: string) {
+    setLocalChoices((current) => ({ ...current, [specimen.slug]: {
+      ...current[specimen.slug], [id]: { ...current[specimen.slug]?.[id], [axis]: value },
+    } }))
+  }
+
+  function selectLocalLayer(id: string) {
+    setLocalSelection({ slug: specimen.slug, id })
+  }
+
+  function moveLocalRevision(index: number) {
+    const id = localRevisions?.ids[index]
+    if (id && localHead) setLocalRevision({ slug: specimen.slug, head: localHead, id })
+  }
+
   const updateLocalValues = useCallback((values: Record<string, unknown>) => {
     setLocalValues((previous) => {
       const current = previous[localEditorKey] ?? {}
@@ -161,28 +208,29 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
   const dialControls = source?.controls.filter(({ id }) => !toolbarControls.has(id)) ?? []
   const border = activeEditors?.border
   const allLayers = activeEditors?.layers ?? (source ? [{ id: 'root', label: source.manifest.name, source: source.manifest.source, editor: border }] : [])
+  const renderedBase = localWorkbench?.layers ?? (source ? allLayers : [{ id: 'root', label: specimen.name }])
   const visibleLayers = activeEditors?.layers && previewProps.open === false
-    ? allLayers.filter(({ id }) => id === 'menu' || id === 'trigger') : allLayers
-  const [rendered, setRendered] = useState<{ draftId?: string; layers: RenderedLayer[] }>()
+    ? renderedBase.filter(({ id }) => id === 'menu' || id === 'trigger') : renderedBase
+  const [rendered, setRendered] = useState<{ draftId: string; layers: RenderedLayer[] }>()
   const updateRenderedLayers = useCallback((children: RenderedLayer[]) => {
-    setRendered((current) => current && current.draftId === sourceId && JSON.stringify(current.layers) === JSON.stringify(children)
-      ? current : { draftId: sourceId, layers: children })
-  }, [sourceId])
-  const renderedChildren = rendered?.draftId === sourceId ? rendered?.layers ?? [] : []
-  const layers: WorkbenchLayer[] = source ? visibleLayers.flatMap((layer) => {
+    setRendered((current) => current && current.draftId === workbenchId && JSON.stringify(current.layers) === JSON.stringify(children)
+      ? current : { draftId: workbenchId, layers: children })
+  }, [workbenchId])
+  const renderedChildren = rendered?.draftId === workbenchId ? rendered.layers : []
+  const layers: WorkbenchLayer[] = visibleLayers.flatMap((layer) => {
     const children = renderedChildren.filter(({ id, parentId }) => parentId === layer.id || id.startsWith(`rendered:${layer.id}/`))
     return [layer, ...children.map((child) => ({ ...child, source: layer.source }))]
-  }) : visibleLayers
+  })
   const [selectedLayer, setSelectedLayer] = useState<{ draftId: string; path: string[] }>()
   const selectableLayers = activeEditors
     ? layers.filter(({ id, editor }) => (id === 'root' && Boolean(activeEditors.visualControls?.length))
       || hasDialControls(id === 'root' ? dialControls : [], editor))
-    : []
-  const selectionPath = selectedLayer?.draftId === sourceId ? selectedLayer?.path ?? [] : []
+    : !source && !localWorkbench && dialPanelCount ? layers.filter(({ id }) => id === 'root') : []
+  const selectionPath = selectedLayer?.draftId === workbenchId ? selectedLayer?.path ?? [] : []
   const layer = selectionPath.map((id) => selectableLayers.find((entry) => entry.id === id)).find(Boolean)
     ?? (selectionPath.length ? undefined : selectableLayers.at(-1))
   function selectLayer(id: string) {
-    if (!sourceId || !selectableLayers.some((entry) => entry.id === id)) return
+    if (!selectableLayers.some((entry) => entry.id === id)) return
     const path = [id]
     let parent = allLayers.find((entry) => entry.id === id)?.parentId
     while (parent && !path.includes(parent)) {
@@ -190,7 +238,7 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
       const parentId = parent
       parent = allLayers.find((entry) => entry.id === parentId)?.parentId
     }
-    setSelectedLayer({ draftId: sourceId, path })
+    setSelectedLayer({ draftId: workbenchId, path })
   }
   const layerId = layer?.id
   const updateSourceValues = useCallback((values: Record<string, unknown>) => {
@@ -259,9 +307,17 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
               </a>
             </Button>
           ))}
+          {(history[cursor] || (localRevisions && localCursor > 0)) && <Button size="sm" variant="outline"
+            disabled={Boolean(source && revisionPending)} onClick={() => source ? moveRevision(cursor - 1) : moveLocalRevision(localCursor - 1)}>
+            Undo {history[cursor]?.label ?? localRevisions?.label}
+          </Button>}
+          {(history[cursor + 1] || (localRevisions && localCursor >= 0 && localCursor < localRevisions.ids.length - 1)) && <Button size="sm" variant="outline"
+            disabled={Boolean(source && revisionPending)} onClick={() => source ? moveRevision(cursor + 1) : moveLocalRevision(localCursor + 1)}>
+            Redo {history[cursor + 1]?.label ?? localRevisions?.label}
+          </Button>}
           {localWorkbench?.copyCode && <Button size="sm" variant="outline" onClick={() => void copyLocalCode()}>Copy code</Button>}
           {source && (layer || revision) && <SourceApproval key={source.id}
-            draft={source} part={layer?.source.exportName ?? source.manifest.source.exportName}
+            draft={source} part={layer?.source?.exportName ?? source.manifest.source.exportName}
             choices={choices} sourceRevision={revision} dark={dark} medium={medium}
             values={layerId === 'content' ? workbenchValues(workbenchValues(source.values, scope), 'workbenchContent') : workbenchValues(source.values, scope)} />}
           {specimen.sourceDraft?.status === 'temporary' && <DraftVerdict specimen={specimen} />}
@@ -269,27 +325,27 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
         </div>
       </header>
 
-      <main data-workbench-panels={hasWorkbench ? '' : undefined} className={cn('relative grid min-h-0', hasWorkbench && 'workbench-panel-grid gap-2 px-2',
-        hasWorkbench && (layersOpen
+      <main data-workbench-panels className={cn('relative grid min-h-0 workbench-panel-grid gap-2 px-2',
+        layersOpen
           ? 'lg:grid-cols-[var(--spacing-issue-rail)_minmax(0,1fr)_var(--spacing-issue-rail)]'
-          : 'lg:grid-cols-[var(--spacing-issue-rail-collapsed)_minmax(0,1fr)_var(--spacing-issue-rail)]'))}>
+          : 'lg:grid-cols-[var(--spacing-issue-rail-collapsed)_minmax(0,1fr)_var(--spacing-issue-rail)]')}>
         {source && layer && !configurationPending && !activeEditors?.error &&
           <SourceDialkit key={`${source.id}:${layer.id}:${scope ?? ''}`}
             draftId={[source.id, layer.id === 'content' ? 'content' : undefined, scope].filter(Boolean).join('-')}
-            name={layer.id === 'content' ? layer.source.exportName : source.manifest.name} title={layer.id === 'root' ? undefined : layer.label}
+            name={layer.id === 'content' ? layer.source?.exportName ?? source.manifest.name : source.manifest.name} title={layer.id === 'root' ? undefined : layer.label}
             controls={dialControls} border={layer.editor} visualControls={layer.id === 'root' ? activeEditors?.visualControls : undefined} onChange={updateSourceValues} />}
-        {localLayer && localEditor && <SourceDialkit key={localEditorKey} draftId={localEditorKey} name={localLayer.label}
+        {localLayer && localEditor && <SourceDialkit key={localEditorKey} draftId={localRevision ? specimen.slug + '-' + localRevision : localEditorKey} name={localLayer.label}
           controls={[]} border={localEditor.editor} visualControls={localEditor.properties} onChange={updateLocalValues} />}
-        {hasWorkbench && <WorkbenchLayers key={sourceId ?? specimen.slug} layers={localWorkbench?.layers ?? layers}
+        <WorkbenchLayers key={workbenchId} layers={layers}
           selectableLayers={localWorkbench?.layers ?? selectableLayers} selectedId={localLayer?.id ?? layer?.id}
-          onSelect={localWorkbench ? setLocalSelection : selectLayer} issues={issues}
-          dark={dark} open={layersOpen} onOpenChange={(open) => setLayersOpen((previous) => ({ ...previous, [layout]: open }))} />}
-        <Frame key={`canvas:${sourceId ?? specimen.slug}`} {...(hasWorkbench ? { zoomHost } : {})}
-          overlay={localLayer && localEditor
-            ? <WorkbenchToolbar axes={localEditor.axes} choices={localOptions} onChoose={(axis, value) =>
-              setLocalChoices((current) => ({ ...current, [localLayer.id]: { ...current[localLayer.id], [axis]: value } }))} />
-            : sourceId && <WorkbenchToolbar axes={axes} choices={choices} onChoose={(axis, value) =>
-              setConfiguration({ draftId: sourceId, choices: { ...choices, [axis]: value } })} />}
+          onSelect={localWorkbench ? selectLocalLayer : selectLayer} issues={issues}
+          dark={dark} open={layersOpen} onOpenChange={(open) => setLayersOpen((previous) => ({ ...previous, [layout]: open }))} />
+        <WorkbenchViewport key={`canvas:${workbenchId}`} zoomHost={zoomHost}
+          overlay={sourceId
+            ? <WorkbenchToolbar axes={axes} choices={choices} onChoose={(axis, value) =>
+              setConfiguration({ draftId: sourceId, choices: { ...choices, [axis]: value } })} />
+            : <WorkbenchToolbar axes={localRoot ? localAxes : rootAxes} choices={localRoot ? localRootOptions : rootOptions}
+              onChoose={(axis, value) => chooseLocalRoot(localRoot?.id ?? 'root', axis, value)} />}
           width={specimen.width}
           height={specimen.height}
           padding={specimen.bleed ? 0 : 48}
@@ -298,21 +354,16 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
           <AnatomyOverlay key={specimen.slug} mode={mode}>
             {source ? <ConnectedPreview key={source.id} draftId={source.id} border={border} previewModule={activeEditors?.previewModule} frame={activeEditors?.frame}
               previewProps={previewProps} valueScope={scope} toolbarControls={toolbarControls} layer={layer} onSelectLayer={selectLayer} onRenderedLayers={updateRenderedLayers} layers={layers} revisionError={activeEditors?.error}
-              undo={history[cursor] ? { label: history[cursor].label, run: () => moveRevision(cursor - 1) } : undefined}
-              redo={history[cursor + 1] ? { label: history[cursor + 1].label, run: () => moveRevision(cursor + 1) } : undefined}
-              revisionPending={revisionPending} /> : LocalPreview && localLayer
-                ? <LocalPreview layerId={localLayer.id} onSelectLayer={setLocalSelection} choices={localChoices} values={localValues} />
-                : <Component />}
+              /> : LocalPreview && localLayer
+                ? <LocalPreview layerId={localLayer.id} revision={localRevision} onSelectLayer={selectLocalLayer} onRenderedLayers={updateRenderedLayers} choices={localChoiceSet} values={localValues} />
+                : <RenderedLayerBoundary onLayers={updateRenderedLayers}><Component {...rootProps} /></RenderedLayerBoundary>}
           </AnatomyOverlay>
-        </Frame>
-        {hasWorkbench && (
-          <aside aria-label="Tuning" className="workbench-tuning relative z-60 hidden min-h-0 min-w-0 max-w-(--spacing-issue-rail) lg:block">
-            <DialRoot key={docked ? 'docked' : 'floating'} mode={docked ? 'inline' : 'popover'}
-              defaultOpen={docked} position="bottom-right" theme={dark ? 'dark' : 'light'} />
-          </aside>
-        )}
+        </WorkbenchViewport>
+        <aside aria-label="Tuning" className="workbench-tuning relative z-60 hidden min-h-0 min-w-0 max-w-(--spacing-issue-rail) lg:block">
+          <DialRoot key={docked ? 'docked' : 'floating'} mode={docked ? 'inline' : 'popover'}
+            defaultOpen={docked} position="bottom-right" theme={dark ? 'dark' : 'light'} />
+        </aside>
       </main>
-      {!hasWorkbench && <DialRoot position="bottom-right" theme={dark ? 'dark' : 'light'} />}
       <footer className="grid h-11 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 bg-background px-4 font-mono text-xs text-muted-foreground tabular">
         <span className="truncate">{index + 1} of {specimens.length}, {specimen.name.toLowerCase()}{specimen.kind === 'breakdown' ? `, ${modeLabels[mode].toLowerCase()}` : ''}</span>
         <div ref={setZoomHost} />

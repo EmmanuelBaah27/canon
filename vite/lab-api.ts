@@ -1,7 +1,7 @@
 import type { ServerResponse } from 'node:http'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import type { Plugin } from 'vite'
 import type {
   ApprovedDesignSystem,
@@ -147,6 +147,17 @@ export function labApi(root: string): Plugin {
           let body = ''
           for await (const chunk of req) body += chunk
           const payload = JSON.parse(body || '{}') as Record<string, unknown>
+          if (action === 'workbench/root-axes') {
+            const { slug, exportName } = payload
+            if (typeof slug !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)
+              || typeof exportName !== 'string' || !/^[$A-Z_a-z][$\w]*$/.test(exportName)) {
+              return send(res, 400, { error: 'Expected a local specimen export.' })
+            }
+            const entry = ['drafts', 'specimens'].map((folder) => `${root}/src/${folder}/${slug}/${slug}.tsx`)
+              .find((file) => existsSync(file) && realpathSync(file) === file)
+            const runtime = await server.ssrLoadModule('/packages/runtime/src/index.ts') as RuntimeApi
+            return send(res, 200, { axes: entry ? runtime.extractPreviewAxes(readFileSync(entry, 'utf8'), exportName) : [] })
+          }
           if (action === 'draft/review-source' || action === 'draft/apply-source') {
             const host = req.headers.host ?? ''
             if (!/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(host) || req.headers.origin !== `http://${host}`) {

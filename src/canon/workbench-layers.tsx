@@ -12,7 +12,7 @@ export type WorkbenchLayer = {
   id: string
   label: string
   parentId?: string
-  source: { path: string; exportName: string }
+  source?: { path: string; exportName: string }
   editor?: BorderEvidence
 }
 

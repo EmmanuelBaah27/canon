@@ -52,7 +52,7 @@ function LayerHighlight({ element, viewport }: { element: HTMLElement; viewport?
   )
 }
 
-export function ConnectedPreview({ draftId, border, previewModule, frame, previewProps, valueScope, toolbarControls, layer, layers, onSelectLayer, onRenderedLayers, revisionError, undo, redo, revisionPending }: {
+export function ConnectedPreview({ draftId, border, previewModule, frame, previewProps, valueScope, toolbarControls, layer, layers, onSelectLayer, onRenderedLayers, revisionError }: {
   draftId: string; border?: BorderEvidence; previewModule?: string; frame?: FramePreview; revisionError?: string
   previewProps?: Record<string, string | boolean>
   valueScope?: string
@@ -61,9 +61,6 @@ export function ConnectedPreview({ draftId, border, previewModule, frame, previe
   layers?: WorkbenchLayer[]
   onRenderedLayers?: (layers: RenderedLayer[]) => void
   onSelectLayer?: (id: string) => void
-  undo?: { label: string; run: () => void }
-  redo?: { label: string; run: () => void }
-  revisionPending?: boolean
 }) {
   const drafts = useSyncExternalStore(sourceDraftStore.subscribe, sourceDraftStore.snapshot, sourceDraftStore.snapshot)
   const draft = drafts.find((item) => item.id === draftId)
@@ -219,7 +216,7 @@ export function ConnectedPreview({ draftId, border, previewModule, frame, previe
         {!menu && <span className="font-mono text-xs text-muted-foreground">{content.kind} · Source component</span>}
         {proposals.map(({ property, primitive }) => <p key={property} role="status" className="text-xs text-muted-foreground">Proposed token: {borderProposalName(draft.manifest.name, property)} → {primitive}</p>)}
         {contentLayer && proposedBackground &&
-          <p role="status" className="text-xs text-muted-foreground">Proposed token: {borderProposalName(contentLayer.source.exportName, 'Background')} → {proposedBackground}</p>}
+          <p role="status" className="text-xs text-muted-foreground">Proposed token: {borderProposalName(contentLayer.source?.exportName ?? draft.manifest.name, 'Background')} → {proposedBackground}</p>}
         {layer?.id === 'content' && typeof contentValues.colorProposalMessage === 'string' && contentValues.colorProposalMessage &&
           <p role="status" className="text-xs text-muted-foreground">{contentValues.colorProposalMessage}</p>}
         {typeof values.colorProposalMessage === 'string' && values.colorProposalMessage &&
@@ -227,10 +224,6 @@ export function ConnectedPreview({ draftId, border, previewModule, frame, previe
       </> : <p role="status">{loaded?.key !== key ? 'Loading source component…' : 'Preview unavailable for this source snapshot.'}</p>}
       {content.conflict && <p role="status">Multiple preview examples matched. Canon used the next available source.</p>}
       {revisionError && <p role="status" className="text-xs text-destructive">{revisionError}</p>}
-      {(undo || redo) && <div className="flex gap-2">
-        {undo && <Button variant="outline" disabled={revisionPending} onClick={undo.run}>Undo {undo.label}</Button>}
-        {redo && <Button variant="outline" disabled={revisionPending} onClick={redo.run}>Redo {redo.label}</Button>}
-      </div>}
       {!menu && <span className="font-mono text-xs text-muted-foreground">Source draft · {draft.manifest.source.path}</span>}
     </div>
   )

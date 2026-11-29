@@ -10,9 +10,13 @@ export function visualCheckpoint(): Plugin {
     enforce: 'pre',
     transform(source, id) {
       const [path, query] = id.split('?')
+      const keptPath = draftPath.replace('/drafts/', '/specimens/')
+      const previewPath = path.endsWith('/' + keptPath) || (path.endsWith('/src/index.css') && !existsSync(resolve(import.meta.dirname, '..', draftPath)))
+        ? keptPath : draftPath
+      const definitions = { ...paths, Card: previewPath }
       if (path.endsWith('/src/index.css') && !query) {
         const candidates = new Set<string>()
-        for (const file of Object.values(paths)) {
+        for (const file of Object.values(definitions)) {
           const definition = resolve(import.meta.dirname, '..', file)
           if (!existsSync(definition)) continue
           this.addWatchFile(definition)
@@ -28,7 +32,7 @@ export function visualCheckpoint(): Plugin {
       }
       const params = new URLSearchParams(query)
       if (!params.has('visual')) return
-      for (const [layer, file] of Object.entries(paths)) {
+      for (const [layer, file] of Object.entries(definitions)) {
         if (!path.endsWith('/' + file)) continue
         const layerEdits = Object.fromEntries([...params].flatMap(([key, value]) =>
           key.startsWith(layer + '/') ? [[key.slice(layer.length + 1), value]] : []))
@@ -37,7 +41,7 @@ export function visualCheckpoint(): Plugin {
           source = replaceValues(source, css, layerEdits)
         }
       }
-      if (path.endsWith('/' + draftPath)) {
+      if (path.endsWith('/' + previewPath)) {
         const suffix = '?' + params.toString()
         source = source
           .replace('@/components/ui/button', '/src/components/ui/button.tsx' + suffix)

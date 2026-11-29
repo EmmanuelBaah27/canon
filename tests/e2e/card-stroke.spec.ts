@@ -2,6 +2,12 @@ import { expect, test } from 'playwright/test'
 
 test('registers Border for a Card source edit and unregisters it on undo', async ({ page }) => {
   await page.goto('/#/s/card-stroke')
+  const layers = page.getByRole('group', { name: 'Component layers' })
+  await expect(layers.getByRole('button', { name: 'Card', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('region', { name: 'Preview canvas' })).toBeVisible()
+  await expect(page.getByRole('complementary', { name: 'Tuning' }).locator('.dialkit-panel')).toHaveCount(1)
+  await expect(page.getByRole('contentinfo').getByRole('button', { name: 'Fit preview' })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Preview configuration' })).toHaveCount(0)
   const card = page.locator('[data-card-stroke]')
   const shade = page.getByRole('button', { name: /^Shade/i })
   await expect(card).toHaveCSS('border-top-width', '1px')
@@ -12,7 +18,7 @@ test('registers Border for a Card source edit and unregisters it on undo', async
   await shade.click()
   await page.getByRole('option', { name: /^gray[ -]500$/i }).click()
   await expect(card).toHaveCSS('border-top-color', 'oklch(0.551 0.027 264.364)')
-  await page.getByRole('button', { name: 'Undo stroke' }).click()
+  await page.getByRole('banner').getByRole('button', { name: 'Undo stroke' }).click()
   await expect(card).toHaveCSS('border-top-width', '0px')
   await expect(shade).toHaveCount(0)
   await expect(page.getByRole('button', { name: /^Border Width/i })).toHaveCount(0)
