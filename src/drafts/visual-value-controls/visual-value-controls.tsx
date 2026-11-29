@@ -1,16 +1,18 @@
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useFilmFrame } from '@/film/frame'
-import { useState, type ComponentProps } from 'react'
+import { useState, type ComponentProps, type CSSProperties } from 'react'
 import { resolveCanonPreviewExample } from '@/design-system/preview-examples'
+import { cn } from '@/lib/utils'
 import { workspaceInputProps } from '@/canon/workspace-input'
 
 type PreviewProps = Pick<ComponentProps<typeof Button>, 'variant' | 'size'> & {
   state?: string
   target?: 'Button' | 'Input' | 'Card'
+  appearance?: Partial<Record<'Button' | 'Input' | 'Card', { style?: CSSProperties; className?: string }>>
 }
 
-export function VisualValueControls({ variant, size, state, target }: PreviewProps = {}) {
+export function VisualValueControls({ variant, size, state, target, appearance }: PreviewProps = {}) {
   const film = useFilmFrame()
   const [saved, setSaved] = useState(false)
   const isSaved = film ? (film.values.progress ?? 0) > 0.5 : saved
@@ -20,7 +22,8 @@ export function VisualValueControls({ variant, size, state, target }: PreviewPro
   return (
     <div className="grid h-full w-full place-items-center">
       <form
-        className="grid w-80 gap-4 rounded-[calc(var(--spacing)*6)] bg-card p-6 text-card-foreground shadow-floating"
+        className={cn("grid w-80 gap-4 rounded-[calc(var(--spacing)*6)] bg-card p-6 text-card-foreground shadow-floating", appearance?.Card?.className)}
+        style={appearance?.Card?.style}
         onSubmit={(event) => {
           event.preventDefault()
           setSaved((value) => !value)
@@ -32,12 +35,12 @@ export function VisualValueControls({ variant, size, state, target }: PreviewPro
         </header>
         <div className="grid gap-2">
           <label htmlFor="visual-controls-workspace" className="text-xs font-medium">Workspace name</label>
-          <Input {...workspaceInputProps}
+          <Input {...workspaceInputProps} {...appearance?.Input}
             disabled={target === 'Input' && state === 'disabled'}
             aria-invalid={target === 'Input' && state === 'aria-invalid'} />
         </div>
         <footer className="flex justify-end">
-          <Button data-slot="trigger" type="submit" variant={variant} size={size}
+          <Button {...appearance?.Button} data-slot="trigger" type="submit" variant={variant} size={size}
             aria-label={example?.accessibleLabel}
             disabled={target === 'Button' && state === 'disabled'}
             aria-invalid={target === 'Button' && state === 'aria-invalid'}>

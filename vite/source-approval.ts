@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { discoverColorSlots } from '../src/canon/visual-source.ts'
+import { discoverColorSlots, visualChanges, visualControls } from '../src/canon/visual-source.ts'
 import { borderProposalName } from '../src/canon/semantic-token-name.ts'
 
-type Config = Parameters<typeof discoverColorSlots>[2]
+type Config = Parameters<typeof visualControls>[2]
 type Change = { path: string; before: string; after: string }
 type Span = { offset: number; before: string; after: string }
 
@@ -95,6 +95,36 @@ export function sourceApprovals() {
   }
 }
 
+export function visualDraft(source: string, css: string, configuration: Config, raw: unknown, range?: { start: number; end: number }) {
+  const part = range ? source.slice(range.start, range.end) : ''
+  const controls = visualControls(part, css, configuration)
+  const values = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {}
+  const edits = Object.fromEntries(controls.flatMap(({ id, choices, original }) => {
+    const value = values[id]
+    return typeof value === 'string' && value !== original && choices.includes(value) ? [[id, value]] : []
+  }))
+  const spans = visualChanges(part, css, edits).map(({ offset, original, value }) =>
+    ({ offset: offset + (range?.start ?? 0), before: original, after: value }))
+  return { controls, spans }
+}
+
+function applySpans(source: string, spans: Span[]) {
+  let previous = source.length
+  for (const span of [...spans].sort((a, b) => b.offset - a.offset)) {
+    if (span.offset + span.before.length > previous || source.slice(span.offset, span.offset + span.before.length) !== span.before) {
+      throw new Error('The changes do not identify separate, exact source locations.')
+    }
+    source = source.slice(0, span.offset) + span.after + source.slice(span.offset + span.before.length)
+    previous = span.offset
+  }
+  return source
+}
+
+export function previewVisualDraft(source: string, css: string, configuration: Config, raw: unknown, range?: { start: number; end: number }) {
+  const { controls, spans } = visualDraft(source, css, configuration, raw, range)
+  return { controls, source: applySpans(source, spans) }
+}
+
 export function planSourceEdits(input: {
   root: string; commit: string; path: string; source: string; editedSource: string; tokenPaths: string[]
   name: string; values: Record<string, unknown>; configuration: Config; range?: { start: number; end: number }
@@ -104,7 +134,7 @@ export function planSourceEdits(input: {
   const theme = themes.map(({ before }) => before).join('\n')
   const part = range ? editedSource.slice(range.start, range.end) : editedSource
   const slots = discoverColorSlots(part, theme, configuration)
-  const spans: Span[] = []
+  const spans: Span[] = visualDraft(editedSource, theme, configuration, values.visualSlots, range).spans
   const definitions = new Map<string, string>()
   const add = (offset: number, before: string, after: string) => {
     if (before === after) return
@@ -163,13 +193,7 @@ export function planSourceEdits(input: {
     } else throw new Error(`This ${property.toLowerCase()} color has no exact source binding.`)
   }
   // A color trial previews an opaque primitive, so its source replacement does not copy an old opacity suffix.
-  let after = editedSource
-  let previous = after.length
-  for (const span of spans.sort((a, b) => b.offset - a.offset)) {
-    if (span.offset + span.before.length > previous) throw new Error('Two changes target the same source location. Review them separately.')
-    after = after.slice(0, span.offset) + span.after + after.slice(span.offset + span.before.length)
-    previous = span.offset
-  }
+  const after = applySpans(editedSource, spans)
   const changes: Change[] = source === after ? [] : [{ path, before: source, after }]
   if (definitions.size) {
     const owners = themes.filter(({ before }) => /@theme(?:\s+inline)?\s*\{/.test(before))

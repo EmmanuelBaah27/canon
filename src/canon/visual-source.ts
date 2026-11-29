@@ -22,7 +22,7 @@ export function variantBranches(source: string, axis: 'variant' | 'size') {
 export function discover(source: string, css: string) {
   const theme = [...css.matchAll(/@theme[^{}]*\{([^}]+)\}/g)].map((match) => match[1]).join('\n')
   const tokens = (kind: string) => [...new Set([...theme.matchAll(new RegExp(`--${kind}-([\\w-]+)\\s*:`, 'g'))].map((match) => match[1]))]
-  const spacing = ['1', '2', '3', '4', '6', '8']
+  const spacing = ['0', '0.5', '1', '1.5', '2', '2.5', '3', '3.5', '4', '6', '8']
   const types = ['xs', 'sm', 'base', ...tokens('text')]
   const colors = tokens('color')
   const shadows = tokens('shadow')
@@ -50,7 +50,7 @@ export function discover(source: string, css: string) {
     const size = sizes.find((branch) => branch.start === start)?.name
     for (const word of literal[1].matchAll(/\S+/g)) {
       const original = word[0]
-      const parsed = /^((?:(?:dark|hover|focus-visible|active|disabled|aria-invalid|md):)*)([\w-]+?)(?:\/(\d+))?$/.exec(original)
+      const parsed = /^((?:(?:dark|hover|focus-visible|active|disabled|aria-invalid|md):)*)([\w.-]+?)(?:\/(\d+))?$/.exec(original)
       if (!parsed) continue
       const [, context, utility, alpha] = parsed
       const rule = [
@@ -85,6 +85,48 @@ export function discover(source: string, css: string) {
   return slots
 }
 
+export type VisualSlot = ReturnType<typeof discover>[number]
+
+export const visualState = (context: string) => context.split(':')
+  .filter((part) => part && part !== 'dark' && part !== 'md').join(':')
+
+export function scopeVisualSlots(slots: VisualSlot[], {
+  variant = 'default', size = 'default', dark = false, medium = false,
+}: { variant?: string; size?: string; dark?: boolean; medium?: boolean } = {}) {
+  return slots.filter((slot) => (!slot.variant || slot.variant === variant) && (!slot.size || slot.size === size)
+    && (dark || !slot.context.includes('dark:')) && (medium || !slot.context.includes('md:')))
+}
+
+export function selectVisualProperties(slots: VisualSlot[], state = '') {
+  const properties = new Map<string, VisualSlot>()
+  const rank = (slot: VisualSlot) =>
+    Number(Boolean(visualState(slot.context))) * 8 + Number(slot.context.includes('dark:')) * 4
+    + Number(Boolean(slot.variant)) * 2 + Number(Boolean(slot.size)) + Number(slot.context.includes('md:')) * 4
+  for (const slot of slots) {
+    const context = visualState(slot.context)
+    if (context && context !== state) continue
+    const previous = properties.get(slot.label)
+    if (!previous || rank(slot) >= rank(previous)) properties.set(slot.label, slot)
+  }
+  return properties
+}
+
+const visualGroups: Record<string, 'Layout' | 'Typography' | 'Appearance'> = {
+  Padding: 'Layout', 'Horizontal padding': 'Layout', 'Vertical padding': 'Layout', Gap: 'Layout',
+  'Text size': 'Typography', Radius: 'Appearance', Elevation: 'Appearance',
+}
+
+export function visualControls(source: string, css: string, configuration: {
+  variant?: string; size?: string; state?: string; dark?: boolean; medium?: boolean
+} = {}) {
+  const state = configuration.state === 'invalid' ? 'aria-invalid' : configuration.state === 'default' ? '' : configuration.state ?? ''
+  return [...selectVisualProperties(scopeVisualSlots(discover(source, css), configuration), state).values()]
+    .filter((slot) => Object.hasOwn(visualGroups, slot.label) && (!state || visualState(slot.context) === state))
+    .map(({ id, label, original, choices }) => ({ id, label, original, choices, group: visualGroups[label] }))
+}
+
+export type VisualControl = ReturnType<typeof visualControls>[number]
+
 export function discoverColorSlots(source: string, css: string, { variant = 'default', size = 'default', state = 'default' } = {}) {
   const context = state === 'invalid' ? 'aria-invalid:' : state === 'disabled' ? 'disabled:' : ''
   const slots = discover(source, css).filter((slot) =>
@@ -111,9 +153,9 @@ export function discoverColorEditors(source: string, css: string, configuration?
   }
 }
 
-export function replaceValues(source: string, css: string, edits: Edits) {
+export function visualChanges(source: string, css: string, edits: Edits) {
   const slots = discover(source, css)
-  const changes = Object.entries(edits).map(([id, value]) => {
+  return Object.entries(edits).map(([id, value]) => {
     const slot = slots.find((entry) => entry.id === id)
     if (!slot) throw new Error('Visual source changed')
     const selected = slot.borderOff && value.endsWith(slot.borderOff) ? value.slice(0, -slot.borderOff.length) : value
@@ -123,6 +165,10 @@ export function replaceValues(source: string, css: string, edits: Edits) {
     if (selected !== slot.original && !slot.choices.includes(selected) && !validColor) throw new Error('Unsupported visual value')
     return { ...slot, value }
   })
+}
+
+export function replaceValues(source: string, css: string, edits: Edits) {
+  const changes = visualChanges(source, css, edits)
   for (const { offset, original, value } of changes.sort((a, b) => b.offset - a.offset)) {
     source = source.slice(0, offset) + value + source.slice(offset + original.length)
   }

@@ -14,7 +14,7 @@ import { markTasteReviewed, tasteReviewStatus } from '../scripts/taste-review.mj
 import type { PreviewAxis } from '../packages/runtime/src/preview-axis.ts'
 import { discoverColorEditors } from '../src/canon/visual-source.ts'
 import { applyImportHistory, importHistory, type ImportedRevision } from '../src/canon/import-revision-history.ts'
-import { checkoutCommit, pinnedText, planSourceEdits, sourceApprovals } from './source-approval.ts'
+import { checkoutCommit, pinnedText, planSourceEdits, previewVisualDraft, sourceApprovals } from './source-approval.ts'
 import { externalPreview, type ExternalSource } from './external-preview.ts'
 
 function deriveBorderEditor(source: string, css: string, exportName: string, config: Parameters<typeof discoverColorEditors>[2]) {
@@ -113,6 +113,7 @@ export function labApi(root: string): Plugin {
     return typeof path === 'string' && typeof commit === 'string' && localPreviewExports.has(path)
       && localPreviewExports.get(path) === exportName && matchesCheckout(repositoryId) && pinnedLocalPreview(root, commit)
   }
+  const draftModules = new Map<string, string>()
   const external = new Map<string, ExternalSource>()
   const bundles = new Map<string, ReturnType<typeof externalPreview>>()
   const snapshotKey = (...parts: unknown[]) => JSON.stringify(parts)
@@ -127,6 +128,12 @@ export function labApi(root: string): Plugin {
       const path = file.slice(root.length + 1)
       if (!file.startsWith(root + '/') || !localPreviewExports.has(path) || !pinnedLocalPreview(root, commit)) {
         this.error('The pinned local component is not available for preview.')
+      }
+      const visual = params.get('canon-visual')
+      if (visual) {
+        const source = draftModules.get(snapshotKey(commit, path, visual))
+        if (source === undefined) this.error('The editable preview expired. Reload the draft.')
+        return source
       }
       return importedRevisionSource(root, path, commit, params.get('canon-revision'), params.get('canon-draft') ?? undefined)
     },
@@ -198,19 +205,19 @@ export function labApi(root: string): Plugin {
             const values = payload.values && typeof payload.values === 'object' ? payload.values as Record<string, unknown> : {}
             const changes = planSourceEdits({
               root: destination, commit, path, source, editedSource, tokenPaths: approved.manifest.tokens, name: part, values, range,
-              configuration: { variant: selected('variant'), size: selected('size'), state: selected('state') },
+              configuration: { variant: selected('variant'), size: selected('size'), state: selected('state'), dark: payload.dark === true, medium: payload.medium === true },
             })
             return send(res, 200, approvals.prepare(destination, draftId, draftRevision, changes))
           }
           if (action === 'draft/preview-module') {
-            const { extractPreviewAxes } = await server.ssrLoadModule('/packages/runtime/src/index.ts') as RuntimeApi
+            const { extractPreviewAxes, componentBodyRange } = await server.ssrLoadModule('/packages/runtime/src/index.ts') as RuntimeApi
             const { repositoryId, commit, path, exportName, revision, draftId } = payload
             const previewConfig = (axes: PreviewAxis[]) => {
               const selected = (id: PreviewAxis['id']) => {
                 const axis = axes.find((entry) => entry.id === id)
                 return axis?.options.find((option) => option.id === payload[id])?.id ?? axis?.defaultId
               }
-              return { variant: selected('variant'), size: selected('size'), state: selected('state') }
+              return { variant: selected('variant'), size: selected('size'), state: selected('state'), dark: payload.dark === true, medium: payload.medium === true }
             }
             const snapshot = external.get(snapshotKey(repositoryId, commit, path, exportName))
             if (snapshot) {
@@ -220,16 +227,19 @@ export function labApi(root: string): Plugin {
                 repositoryId: String(repositoryId), path: snapshot.path, exportName: snapshot.exportName,
                 commit: snapshot.commit, draftId: typeof draftId === 'string' ? draftId : undefined,
               }), revision) : base
-              const key = snapshotKey(repositoryId, commit, path, exportName, next)
+              const axes = extractPreviewAxes(next, snapshot.exportName)
+              const theme = snapshot.tokens.filter((file) => file.endsWith('.css')).map((file) => pinnedText(snapshot.root, snapshot.commit, file)).join('\n')
+              const config = previewConfig(axes)
+              const visual = previewVisualDraft(next, theme, config, payload.visualSlots, componentBodyRange(next, snapshot.exportName))
+              const key = snapshotKey(repositoryId, commit, path, exportName, visual.source)
               let bundle = bundles.get(key)
               if (!bundle) {
-                bundle = externalPreview(snapshot, next)
+                bundle = externalPreview(snapshot, visual.source)
                 bundles.set(key, bundle)
               }
               try {
                 const { borderFor, ...frame } = await bundle
-                const axes = extractPreviewAxes(next, snapshot.exportName)
-                return send(res, 200, { frame, border: borderFor(previewConfig(axes)), axes })
+                return send(res, 200, { frame, border: borderFor(config), axes, visualControls: visual.controls })
               } catch (error) {
                 bundles.delete(key)
                 throw error
@@ -249,6 +259,16 @@ export function labApi(root: string): Plugin {
                 .matchAll(/--color-([a-z]+-\d+|black|white):\s*(oklch\([^;]+\)|#[\da-f]+);/g)].map((match) => [match[1], match[2]]))
               : undefined
             const query = new URLSearchParams({ 'canon-source': commit })
+            const visual = previewVisualDraft(source, css, previewConfig(axes), payload.visualSlots, componentBodyRange(source, exportName as string))
+            if (visual.source !== source) {
+              const version = createHash('sha256').update(visual.source).digest('hex')
+              draftModules.set(snapshotKey(commit, path, version), visual.source)
+              if (draftModules.size > 100) {
+                const oldest = draftModules.keys().next().value
+                if (oldest) draftModules.delete(oldest)
+              }
+              query.set('canon-visual', version)
+            }
             if (edit) {
               query.set('canon-revision', edit)
               if (targetDraftId) query.set('canon-draft', targetDraftId)
@@ -268,7 +288,7 @@ export function labApi(root: string): Plugin {
               id: 'state', defaultId: 'open',
               options: [{ id: 'open', props: { open: true } }, { id: 'closed', props: { open: false } }],
             })
-            return send(res, 200, { previewModule: `/${path}?${query}`, border: border && { ...border, primitives }, layers, axes })
+            return send(res, 200, { previewModule: `/${path}?${query}`, border: border && { ...border, primitives }, layers, axes, visualControls: visual.controls })
           }
           if (action === 'keep') return send(res, 200, keep(root, String(payload.slug ?? '')))
           if (action === 'toss') return send(res, 200, toss(root, String(payload.slug ?? ''), typeof payload.reason === 'string' ? payload.reason : undefined))

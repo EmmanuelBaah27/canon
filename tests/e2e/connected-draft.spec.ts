@@ -81,7 +81,7 @@ test('connects, creates a source draft in the original specimen shell, and wires
   await expect(page.getByRole('textbox', { name: 'Workspace name' })).toHaveValue('North Studio')
   await page.getByRole('button', { name: 'Close workspace form usage' }).click()
   await expect(page.getByText('Generated example · Source component')).toBeVisible()
-  await expect(page.locator('.dialkit-select-trigger .dialkit-select-label')).toHaveText(['Border Width', 'Color Family', 'Shade', 'Color Family', 'Background Shade'])
+  await expect(page.locator('.dialkit-select-trigger .dialkit-select-label').filter({ hasText: /^(?:Border Width|Color Family|Shade|Background Shade)$/ })).toHaveText(['Border Width', 'Color Family', 'Shade', 'Color Family', 'Background Shade'])
   await expect(page.locator('.dialkit-labeled-control')).toHaveCount(1)
   const importedInput = page.locator('input[data-slot=input][aria-label=Input]')
   const before = await importedInput.evaluate((input) => getComputedStyle(input).borderTopColor)

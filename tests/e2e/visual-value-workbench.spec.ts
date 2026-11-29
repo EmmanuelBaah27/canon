@@ -1,0 +1,35 @@
+import { expect, test } from 'playwright/test'
+
+test('opens the visual-value demo in the shared workbench and edits its real preview', async ({ page }) => {
+  await page.goto('/#/s/visual-value-controls')
+  const layers = page.getByRole('group', { name: 'Component layers' })
+  const canvas = page.getByRole('region', { name: 'Preview canvas' })
+  const dialkit = page.getByRole('complementary', { name: 'Tuning' })
+  await expect(layers.getByRole('button', { name: 'Button', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(layers.getByRole('button', { name: 'Input', exact: true })).toBeVisible()
+  await expect(layers.getByRole('button', { name: 'Card', exact: true })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Preview configuration' }).getByRole('button', { name: 'Variant: Default' })).toBeVisible()
+  await expect(page.getByRole('contentinfo').getByRole('button', { name: 'Fit preview' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Visual values' })).toHaveCount(0)
+
+  const button = canvas.locator('button[data-slot=trigger]')
+  await dialkit.getByRole('button', { name: /^Horizontal Padding/i }).click()
+  await page.getByRole('option', { name: /^px[ -]4$/i }).click()
+  await expect(button).toHaveClass(/\bpx-4\b/)
+  await expect(button).toHaveCSS('padding-left', '16px')
+
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.getByRole('button', { name: 'Copy code' }).click()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('+++ b/src/components/ui/button.tsx')
+
+  const input = canvas.getByRole('textbox', { name: 'Workspace name' })
+  await input.click()
+  await expect(layers.getByRole('button', { name: 'Input', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await dialkit.getByRole('button', { name: /^Shade/i }).click()
+  await page.getByRole('option', { name: /^gray[ -]500$/i }).click()
+  await expect(input).toHaveCSS('border-top-color', 'oklch(0.551 0.027 264.364)')
+  await expect(button).toHaveClass(/\bpx-4\b/)
+  await layers.getByRole('button', { name: 'Card', exact: true }).click()
+  await expect(dialkit.getByRole('button', { name: /^Background Shade/i })).toBeVisible()
+  await expect(dialkit.getByRole('button', { name: 'Border', exact: true })).toHaveCount(0)
+})

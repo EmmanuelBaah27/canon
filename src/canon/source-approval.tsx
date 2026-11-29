@@ -14,8 +14,8 @@ async function request<T>(action: string, payload: object): Promise<T> {
   return result as T
 }
 
-export function SourceApproval({ draft, part, choices, values, sourceRevision }: {
-  draft: SourceDraft; part: string; choices: Record<string, string>; values: Record<string, unknown>; sourceRevision?: string
+export function SourceApproval({ draft, part, choices, values, sourceRevision, dark, medium }: {
+  draft: SourceDraft; part: string; choices: Record<string, string>; values: Record<string, unknown>; sourceRevision?: string; dark: boolean; medium: boolean
 }) {
   const [open, setOpen] = useState(false)
   const [review, setReview] = useState<{ result: Review; fingerprint: string }>()
@@ -23,7 +23,7 @@ export function SourceApproval({ draft, part, choices, values, sourceRevision }:
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const identity = { draftId: draft.id, draftRevision: draft.revision }
-  const fingerprint = JSON.stringify([identity, part, choices, sourceRevision, values])
+  const fingerprint = JSON.stringify([identity, part, choices, sourceRevision, values, dark, medium])
   const currentReview = review?.fingerprint === fingerprint ? review.result : undefined
 
   async function prepare() {
@@ -36,7 +36,7 @@ export function SourceApproval({ draft, part, choices, values, sourceRevision }:
       if (stored?.connection?.id !== draft.repositoryId) throw new Error('Reconnect the design system for this draft before reviewing changes.')
       const result = await request<Review>('review-source', {
         ...identity, componentId: draft.manifest.id, commit: draft.designSystemCommit,
-        connection: stored.connection, part, choices, values, sourceRevision,
+        connection: stored.connection, part, choices, values, sourceRevision, dark, medium,
       })
       setReview({ result, fingerprint })
     } catch (cause) { setError((cause as Error).message) }
