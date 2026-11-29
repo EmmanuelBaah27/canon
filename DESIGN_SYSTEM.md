@@ -23,6 +23,10 @@ The tokens and components here govern Canon chrome: the gallery, specimen shell,
 
 Hardcoded visual values require a design-system issue and owner approval. Structural CSS values and computed runtime geometry are allowed when they do not encode a visual decision. Unknown behavioral values create non-blocking notices when no system rule exists.
 
+Run `pnpm verify:design` on changed Canon interface code. The check covers static Tailwind classes, literal inline styles, CSS declarations, and raw `button` or `input` elements outside their shared components. It does not inspect connected source or resolve every dynamic value. Run the grid check and review the real preview too.
+
+If the owner approves an exception, record the verifier's exact fingerprint and the approval reference in `scripts/design-policy.json`. GitHub Actions reads exceptions from the base commit, so the change under review cannot approve its own exception. The hosted check is `Design System Compliance`.
+
 ## Components
 
 All reusable product controls live in `src/components/ui`. Use an existing component before introducing another implementation.
