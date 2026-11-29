@@ -21,7 +21,7 @@ export function WorkbenchToolbar({ axes, choices, onChoose }: {
   if (!axes.length) return null
   return (
     <div role="group" aria-label="Preview configuration" data-preview-configuration
-      className="absolute inset-x-0 top-4 z-20 mx-auto flex w-fit max-w-full flex-wrap justify-center gap-2 rounded-lg bg-card p-2 shadow-floating">
+      className="pointer-events-auto flex w-fit max-w-full flex-wrap justify-center gap-2 rounded-lg bg-card p-2 shadow-floating">
       {axes.map((axis) => {
         const value = axis.options.find(({ id }) => id === choices[axis.id])?.id ?? axis.defaultId
         return (

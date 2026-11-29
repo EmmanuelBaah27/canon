@@ -35,7 +35,7 @@ export function SourceDialkit({ draftId, name, title = name, controls, border, o
   const panelId = `source-${draftId}${border?.primitives ? '-border-trials-v2' : border ? '-source-editors-v1' : ''}`
   const trials = useRef<Record<string, unknown>>({})
   const values = useDialKit(title, config, {
-    id: panelId, defaultCollapsed: false, persist: { storage: 'sessionStorage' },
+    id: panelId, persist: { storage: 'sessionStorage' },
     onAction: (action) => {
       const [property, command] = action.split('.')
       if (!border || command !== 'proposeToken' || !groups.some((group) => group.property === property)) return

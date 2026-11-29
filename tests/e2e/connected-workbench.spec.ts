@@ -52,6 +52,12 @@ test('selects real menu layers and tunes each layer independently', async ({ pag
   await expect(iconShade).toBeVisible()
   await expect(backgroundShade).toHaveCount(0)
 
+  const menuWidth = (await menu.boundingBox())!.width
+  await page.getByRole('button', { name: 'Zoom in' }).click()
+  await expect.poll(async () => (await menu.boundingBox())!.width).toBeGreaterThan(menuWidth)
+  await page.getByRole('button', { name: 'Fit preview' }).click()
+  await expect.poll(async () => (await menu.boundingBox())!.width).toBeCloseTo(menuWidth, 0)
+
   const toolbar = page.getByRole('group', { name: 'Preview configuration' })
   await expect(toolbar.getByRole('button')).toHaveCount(1)
   await toolbar.getByRole('button', { name: 'State: Open' }).click()
@@ -104,4 +110,71 @@ test('applies supported Button preview options and keeps its layer selected', as
   await page.getByRole('menuitemradio', { name: 'Disabled' }).click()
   await expect(button).toBeDisabled()
   await expect(layer).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('moves only the preview and floats both panels on narrower screens', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Connect design system' }).click()
+  await page.getByRole('textbox').fill(resolve('.'))
+  await page.getByRole('button', { name: 'Review repository' }).click()
+  await page.getByRole('button', { name: 'Approve design system' }).dispatchEvent('click')
+  await page.getByRole('button', { name: 'New component draft' }).click()
+  await page.getByRole('textbox', { name: 'Search components' }).fill('Button')
+  await page.getByRole('option', { name: /^Button / }).click()
+
+  const canvas = page.getByRole('region', { name: 'Preview canvas' })
+  const preview = canvas.locator('[data-source-commit] button[data-slot=button]')
+  const layers = page.getByRole('complementary', { name: 'Workbench' })
+  const tuning = page.getByRole('complementary', { name: 'Tuning' })
+  const panel = page.locator('.dialkit-panel')
+  await expect(preview).toBeVisible()
+  await expect(tuning.locator('.dialkit-panel')).toHaveAttribute('data-mode', 'inline')
+  const left = await layers.boundingBox()
+  const right = await panel.boundingBox()
+  const area = (await canvas.boundingBox())!
+  const initial = (await preview.boundingBox())!
+  expect(left!.x + left!.width).toBeLessThanOrEqual(area.x)
+  expect(right!.x).toBeGreaterThanOrEqual(area.x + area.width)
+
+  const x = area.x + area.width * 0.8
+  const y = area.y + area.height * 0.7
+  await page.mouse.move(x, y)
+  await page.mouse.wheel(35, 45)
+  await expect.poll(async () => Math.round((await preview.boundingBox())!.x - initial.x)).toBe(-35)
+  await page.keyboard.down('Space')
+  await page.mouse.down()
+  await page.mouse.move(x + 20, y + 20)
+  await page.mouse.up()
+  await page.keyboard.up('Space')
+  await expect.poll(async () => Math.round((await preview.boundingBox())!.x - initial.x)).toBe(-15)
+  await page.getByRole('button', { name: 'Zoom in' }).click()
+  await expect.poll(async () => (await preview.boundingBox())!.width).toBeGreaterThan(initial.width)
+  await page.getByRole('button', { name: 'Zoom out' }).click()
+  expect(await layers.boundingBox()).toEqual(left)
+  expect(await panel.boundingBox()).toEqual(right)
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+  await page.getByRole('button', { name: 'Fit preview' }).click()
+  await expect.poll(() => preview.boundingBox()).toEqual(initial)
+
+  const zoomPoint = { x: area.x + area.width * 0.68, y: area.y + area.height * 0.45 }
+  await page.mouse.move(zoomPoint.x, zoomPoint.y)
+  await page.keyboard.down('Control')
+  await page.mouse.wheel(0, -30)
+  await page.keyboard.up('Control')
+  await expect.poll(async () => (await preview.boundingBox())!.width).toBeGreaterThan(initial.width)
+  const zoomed = (await preview.boundingBox())!
+  expect((zoomPoint.x - zoomed.x) / zoomed.width).toBeCloseTo((zoomPoint.x - initial.x) / initial.width, 2)
+  expect(await layers.boundingBox()).toEqual(left)
+  await page.getByRole('button', { name: 'Fit preview' }).focus()
+  await page.keyboard.press('Enter')
+  await expect.poll(() => preview.boundingBox()).toEqual(initial)
+
+  await page.getByRole('button', { name: 'Switch to dark theme' }).click()
+  await expect(tuning.locator('.dialkit-root')).toHaveAttribute('data-theme', 'dark')
+  await page.setViewportSize({ width: 800, height: 800 })
+  await expect(panel).toHaveAttribute('data-mode', 'popover')
+  await expect(layers).toHaveCSS('position', 'absolute')
+  await expect(page.getByRole('button', { name: 'Show layers' })).toBeVisible()
+  await page.getByRole('button', { name: 'Show layers' }).click()
+  await expect(layers.getByRole('button', { name: 'Button', exact: true })).toBeVisible()
 })

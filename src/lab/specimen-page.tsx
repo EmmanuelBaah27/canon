@@ -1,5 +1,5 @@
 import { ArrowLeftIcon, ClapperboardIcon } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { DialRoot } from 'dialkit'
 import 'dialkit/styles.css'
 import { Button } from '@/components/ui/button'
@@ -23,6 +23,7 @@ import { DraftVerdict } from './draft-verdict'
 import { AnatomyOverlay, type AnatomyMode } from './anatomy-overlay'
 import { Hint, Label, ThemeToggle } from './chrome'
 import { FitFrame } from './fit-frame'
+import { WorkbenchViewport } from './workbench-viewport'
 import { isTypingTarget, useTheme } from './hooks'
 
 type PreviewEditors = {
@@ -34,17 +35,28 @@ type PreviewEditors = {
   error?: string
 }
 
+// Keep this media query aligned with the workbench's Tailwind lg layout.
+const dockedQuery = '(min-width: 64rem)'
+function subscribeToDockedLayout(listener: () => void) {
+  const query = window.matchMedia(dockedQuery)
+  query.addEventListener('change', listener)
+  return () => query.removeEventListener('change', listener)
+}
+const isDockedLayout = () => window.matchMedia(dockedQuery).matches
+
 const modes: AnatomyMode[] = ['ui', 'skeleton', 'guides']
 const modeLabels: Record<AnatomyMode, string> = { ui: 'UI', skeleton: 'Skeleton', guides: 'Guides' }
 
 export function SpecimenPage({ specimen }: { specimen: Specimen }) {
   const [mode, setMode] = useState<AnatomyMode>('ui')
   const { dark } = useTheme()
+  const docked = useSyncExternalStore(subscribeToDockedLayout, isDockedLayout, () => true)
   const specimens = useEverything()
   const index = specimens.findIndex((item) => item.slug === specimen.slug)
   const { Component } = specimen
   const source = specimen.sourceDraft
   const sourceId = source?.id
+  const Frame = source ? WorkbenchViewport : FitFrame
   const repositoryId = source?.repositoryId
   const commit = source?.designSystemCommit
   const path = source?.manifest.source.path
@@ -148,7 +160,7 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
   }, [index, specimen.kind, specimens])
 
   return (
-    <div className="grid h-dvh grid-rows-[auto_1fr_auto]">
+    <div className="grid h-dvh grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden">
       <header className="flex h-14 items-center gap-3 px-4">
         <Hint label="Back to the lab" keys="Esc">
           <Button variant="ghost" size="sm" asChild>
@@ -188,9 +200,14 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
         </div>
       </header>
 
-      <main className={cn('relative grid min-h-0', source && 'grid-rows-[auto_minmax(0,1fr)] gap-2 px-2 md:grid-cols-[var(--spacing-issue-rail)_minmax(0,1fr)] md:grid-rows-1')}>
+      <main className={cn('relative grid min-h-0', source && 'gap-2 px-2 lg:grid-cols-[var(--spacing-issue-rail)_minmax(0,1fr)_var(--spacing-issue-rail)]')}>
+        {source && layer && !configurationPending && !activeEditors?.error &&
+          <SourceDialkit key={`${source.id}:${layer.id}:${scope ?? ''}`}
+            draftId={[source.id, layer.id === 'content' ? 'content' : undefined, scope].filter(Boolean).join('-')}
+            name={layer.id === 'content' ? layer.source.exportName : source.manifest.name} title={layer.id === 'root' ? undefined : layer.label}
+            controls={dialControls} border={layer.editor} onChange={updateSourceValues} />}
         {source && <WorkbenchLayers key={source.id} layers={layers} selectableLayers={selectableLayers} selectedId={layer?.id} onSelect={selectLayer} issues={issues} />}
-        <FitFrame
+        <Frame key={`canvas:${sourceId ?? specimen.slug}`}
           overlay={sourceId && <WorkbenchToolbar axes={axes} choices={choices} onChoose={(axis, value) =>
             setConfiguration({ draftId: sourceId, choices: { ...choices, [axis]: value } })} />}
           width={specimen.width}
@@ -205,17 +222,15 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
               redo={history[cursor + 1] ? { label: history[cursor + 1].label, run: () => moveRevision(cursor + 1) } : undefined}
               revisionPending={revisionPending} /> : <Component />}
           </AnatomyOverlay>
-        </FitFrame>
+        </Frame>
+        {source && (
+          <aside aria-label="Tuning" className="relative z-60 hidden min-h-0 overflow-y-auto overscroll-contain rounded-(--radius-shell) bg-card shadow-floating lg:block">
+            <DialRoot key={docked ? 'docked' : 'floating'} mode={docked ? 'inline' : 'popover'}
+              defaultOpen={docked} position="bottom-right" theme={dark ? 'dark' : 'light'} />
+          </aside>
+        )}
       </main>
-
-      <aside aria-label="Tuning">
-        {source && layer && !configurationPending && !activeEditors?.error &&
-          <SourceDialkit key={`${source.id}:${layer.id}:${scope ?? ''}`}
-            draftId={[source.id, layer.id === 'content' ? 'content' : undefined, scope].filter(Boolean).join('-')}
-            name={layer.id === 'content' ? layer.source.exportName : source.manifest.name} title={layer.id === 'root' ? undefined : layer.label}
-            controls={dialControls} border={layer.editor} onChange={updateSourceValues} />}
-        <DialRoot position="bottom-right" theme={dark ? "dark" : "light"} />
-      </aside>
+      {!source && <DialRoot position="bottom-right" theme={dark ? 'dark' : 'light'} />}
       <footer className="flex h-11 items-center px-5 font-mono text-[11px] text-muted-foreground tabular">
         {index + 1} of {specimens.length}, {specimen.name.toLowerCase()}{specimen.kind === 'breakdown' ? `, ${modeLabels[mode].toLowerCase()}` : ''}
         <span className="ml-auto">← → specimens{specimen.kind === 'breakdown' ? ' · G anatomy' : ''} · T theme</span>

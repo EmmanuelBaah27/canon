@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ComponentType } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore, type ComponentType } from 'react'
+import { workbenchCameraChange } from '@/lab/workbench-camera'
 import { createPortal } from 'react-dom'
 import { Button } from '@/components/ui/button'
 import { Trash2Icon } from 'lucide-react'
@@ -14,24 +15,38 @@ import { borderClass, borderProposalName, borderWidthOverride, primitiveBorderTr
 type Loaded = { key: string; Component?: ComponentType<Record<string, unknown>>; menu?: { Item: PreviewPart; Trigger: PreviewPart; Content: PreviewPart } }
 type PreviewPart = ComponentType<Record<string, unknown>>
 
-function LayerHighlight({ element }: { element: HTMLElement }) {
-  const [rect, setRect] = useState<DOMRect>()
+function LayerHighlight({ element, viewport }: { element: HTMLElement; viewport?: HTMLElement }) {
+  const [bounds, setBounds] = useState<{ rect: DOMRect; clip?: DOMRect }>()
   useLayoutEffect(() => {
-    const measure = () => setRect(element.getBoundingClientRect())
+    const measure = () => setBounds({ rect: element.getBoundingClientRect(), clip: viewport?.getBoundingClientRect() })
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(element)
+    if (viewport) observer.observe(viewport)
+    let frame = 0
+    const trackCamera = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(measure)
+    }
+    window.addEventListener(workbenchCameraChange, trackCamera)
     window.addEventListener('resize', measure)
     window.addEventListener('scroll', measure, true)
     return () => {
+      cancelAnimationFrame(frame)
       observer.disconnect()
+      window.removeEventListener(workbenchCameraChange, trackCamera)
       window.removeEventListener('resize', measure)
       window.removeEventListener('scroll', measure, true)
     }
-  }, [element])
-  return rect && createPortal(
-    <div aria-hidden="true" className="pointer-events-none fixed z-50 outline-2 outline-ring outline-offset-2"
-      style={{ top: rect.top, left: rect.left, width: rect.width, height: rect.height }} />,
+  }, [element, viewport])
+  if (!bounds) return null
+  const { rect, clip } = bounds
+  return createPortal(
+    <div aria-hidden="true" className="pointer-events-none fixed z-50 overflow-hidden"
+      style={{ top: clip?.top ?? 0, left: clip?.left ?? 0, width: clip?.width ?? window.innerWidth, height: clip?.height ?? window.innerHeight }}>
+      <div className="absolute outline-2 outline-ring outline-offset-2"
+        style={{ top: rect.top - (clip?.top ?? 0), left: rect.left - (clip?.left ?? 0), width: rect.width, height: rect.height }} />
+    </div>,
     document.body,
   )
 }
@@ -53,6 +68,18 @@ export function ConnectedPreview({ draftId, border, previewModule, frame, previe
   const [loaded, setLoaded] = useState<Loaded & { url?: string }>()
   const [openUsage, setOpenUsage] = useState(false)
   const [highlightedElement, setHighlightedElement] = useState<HTMLElement | null>(null)
+  const [viewport, setViewport] = useState<HTMLElement>()
+  const [portalZoom, setPortalZoom] = useState(1)
+  const attachViewport = useCallback((element: HTMLDivElement | null) => {
+    setViewport(element?.closest<HTMLElement>('[data-workbench-viewport]') ?? undefined)
+  }, [])
+  useLayoutEffect(() => {
+    if (!viewport) return
+    const updateZoom = () => setPortalZoom(Number(viewport.dataset.zoom) || 1)
+    updateZoom()
+    window.addEventListener(workbenchCameraChange, updateZoom)
+    return () => window.removeEventListener(workbenchCameraChange, updateZoom)
+  }, [viewport])
   const url = previewModule ?? draft?.previewModule
   const exportName = draft?.manifest.source.exportName
   const repositoryId = draft?.repositoryId
@@ -124,10 +151,10 @@ export function ConnectedPreview({ draftId, border, previewModule, frame, previe
     return selected ? [{ property, ...selected }] : []
   })
   return (
-    <div ref={selectedRef('menu')} data-source-repository={draft.repositoryId} data-source-commit={draft.designSystemCommit} className="flex w-full flex-col items-center gap-4">
-      {menu && highlightedElement && <LayerHighlight element={highlightedElement} />}
+    <div ref={attachViewport} data-source-repository={draft.repositoryId} data-source-commit={draft.designSystemCommit} className="flex w-full flex-col items-center gap-4">
+      {menu && highlightedElement && <LayerHighlight element={highlightedElement} viewport={viewport} />}
       {frame ? <>
-        <ExternalPreviewFrame frame={frame} props={{ ...content.props, ...overrides, ...previewProps,
+        <ExternalPreviewFrame frame={frame} gestures={Boolean(viewport)} props={{ ...content.props, ...overrides, ...previewProps,
           style: { ...style, borderWidth: values.borderVisible === false && border?.original ? 0 : style.borderWidth } }} />
         <span className="font-mono text-xs text-muted-foreground">{content.kind} · Isolated source component</span>
         {proposals.map(({ property, primitive }) => <p key={property} role="status" className="text-xs text-muted-foreground">Proposed token: {borderProposalName(draft.manifest.name, property)} → {primitive}</p>)}
@@ -137,7 +164,8 @@ export function ConnectedPreview({ draftId, border, previewModule, frame, previe
             <menu.Trigger asChild ref={selectedRef('trigger')} onClick={() => onSelectLayer?.('trigger')}>
               <Button variant="outline">Workspace actions</Button>
             </menu.Trigger>
-            <menu.Content ref={selectedRef('content')} align="start" className="w-max" style={{ backgroundColor: contentBackground }}
+            <menu.Content ref={selectedRef('content')} align="start" className="w-max" collisionBoundary={viewport} hideWhenDetached={Boolean(viewport)}
+              style={{ backgroundColor: contentBackground, zoom: portalZoom }}
               onClick={() => onSelectLayer?.('content')}>
               <menu.Item variant="destructive" style={style}
                 ref={selectedRef('item')}

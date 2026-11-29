@@ -70,9 +70,62 @@ export async function externalPreview(snapshot: ExternalSource, source: string) 
           import { ${exportName} as Component } from ${JSON.stringify(modulePath)};
           const channel = ${JSON.stringify(channel)};
           const root = createRoot(document.getElementById('preview'));
+          let gestures = false;
+          let space = false;
+          let dragged = false;
+          const pointers = new Map();
+          const interactive = 'button, a, input, select, textarea, [contenteditable], [role="slider"], [role="menuitem"]';
+          const relayPointer = (event, phase) => parent.postMessage({
+            type: 'canon-camera-pointer', channel, phase, id: event.pointerId, x: event.clientX, y: event.clientY,
+          }, '*');
+          addEventListener('wheel', (event) => {
+            if (!gestures) return;
+            event.preventDefault();
+            parent.postMessage({ type: 'canon-camera-wheel', channel, x: event.clientX, y: event.clientY,
+              mode: event.deltaMode, dx: event.deltaX, dy: event.deltaY, zoom: event.ctrlKey || event.metaKey }, '*');
+          }, { passive: false });
+          addEventListener('keydown', (event) => {
+            if (!gestures || event.code !== 'Space' || event.altKey || event.ctrlKey || event.metaKey
+              || event.target?.closest?.(interactive)) return;
+            event.preventDefault();
+            space = true;
+          });
+          addEventListener('keyup', (event) => { if (event.code === 'Space') space = false; });
+          addEventListener('blur', () => { space = false; });
+          addEventListener('pointerdown', (event) => {
+            if (!pointers.size) dragged = false;
+            if (!gestures || pointers.size >= 2 || event.target?.closest?.(interactive)
+              || (event.pointerType === 'mouse' && (!space || event.button !== 0))) return;
+            pointers.set(event.pointerId, [event.clientX, event.clientY]);
+            if (event.pointerType === 'mouse') {
+              event.preventDefault();
+              document.documentElement.setPointerCapture(event.pointerId);
+            }
+            relayPointer(event, 'start');
+          });
+          addEventListener('pointermove', (event) => {
+            const origin = pointers.get(event.pointerId);
+            if (!origin) return;
+            if (!dragged && pointers.size === 1 && Math.hypot(event.clientX - origin[0], event.clientY - origin[1]) < 4) return;
+            dragged = true;
+            if (!document.documentElement.hasPointerCapture(event.pointerId)) document.documentElement.setPointerCapture(event.pointerId);
+            relayPointer(event, 'move');
+          });
+          const stop = (event) => { if (pointers.delete(event.pointerId)) relayPointer(event, 'stop'); };
+          addEventListener('pointerup', stop);
+          addEventListener('pointercancel', stop);
+          addEventListener('lostpointercapture', (event) => { if (event.target === document.documentElement) stop(event); });
+          addEventListener('click', (event) => {
+            if (!dragged) return;
+            dragged = false;
+            event.preventDefault();
+            event.stopPropagation();
+          }, true);
           addEventListener('message', ({source, data}) => {
             if(source !== parent || data?.channel !== channel || data?.type !== 'canon-props') return;
             document.documentElement.classList.toggle('dark', Boolean(data.dark));
+            gestures = Boolean(data.gestures);
+            document.documentElement.style.touchAction = gestures ? 'none' : '';
             root.render(createElement(Component, data.props));
           });
           parent.postMessage({ type: 'canon-ready', channel }, '*');

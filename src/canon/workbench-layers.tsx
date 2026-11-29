@@ -22,27 +22,33 @@ export function WorkbenchLayers({ layers, selectableLayers, selectedId, onSelect
   issues: Issue[]
 }) {
   const [showIssues, setShowIssues] = useState(false)
+  const [floatingOpen, setFloatingOpen] = useState(false)
   return (
-    <aside aria-label="Workbench" className="z-20 flex max-h-48 min-h-0 flex-col md:max-h-none rounded-(--radius-shell) bg-card shadow-floating">
-      <div className="flex gap-2 px-4 py-2">
-        <Button size="sm" variant={showIssues ? 'ghost' : 'secondary'} aria-pressed={!showIssues} onClick={() => setShowIssues(false)}>Layers</Button>
-        <Button size="sm" variant={showIssues ? 'secondary' : 'ghost'} aria-pressed={showIssues} onClick={() => setShowIssues(true)}>Issues · {issues.length}</Button>
-      </div>
-      <Separator />
-      {showIssues ? <IssuesRail issues={issues} embedded /> : (
-        <div role="group" aria-label="Component layers" className="flex flex-col gap-2 overflow-y-auto p-4">
-          {layers.map((layer) => {
-            const parent = layers.find((entry) => entry.id === layer.parentId)
-            const indent = parent?.parentId ? 'ml-8' : parent ? 'ml-4' : undefined
-            if (!selectableLayers.some(({ id }) => id === layer.id)) {
-              return <span key={layer.id} className={cn('flex h-(--spacing-control-sm) items-center px-3 text-sm text-muted-foreground', indent)}>{layer.label}</span>
-            }
-            return <Button key={layer.id} size="sm" variant={selectedId === layer.id ? 'secondary' : 'ghost'}
-              className={cn('justify-start', indent)}
-              aria-pressed={selectedId === layer.id} onClick={() => onSelect(layer.id)}>{layer.label}</Button>
-          })}
+    <aside aria-label="Workbench"
+      className="absolute top-24 left-4 z-60 flex max-h-48 min-h-0 flex-col rounded-(--radius-shell) bg-card shadow-floating sm:top-auto sm:bottom-4 lg:relative lg:bottom-auto lg:left-auto lg:max-h-none">
+      <Button size="sm" variant="ghost" className="lg:hidden" aria-expanded={floatingOpen}
+        aria-label={floatingOpen ? 'Hide layers' : 'Show layers'} onClick={() => setFloatingOpen(!floatingOpen)}>Layers</Button>
+      <div className={cn('min-h-0 flex-col overflow-hidden', floatingOpen ? 'flex' : 'hidden lg:flex')}>
+        <div className="flex gap-2 px-4 py-2">
+          <Button size="sm" variant={showIssues ? 'ghost' : 'secondary'} aria-pressed={!showIssues} onClick={() => setShowIssues(false)}>Layers</Button>
+          <Button size="sm" variant={showIssues ? 'secondary' : 'ghost'} aria-pressed={showIssues} onClick={() => setShowIssues(true)}>Issues · {issues.length}</Button>
         </div>
-      )}
+        <Separator />
+        {showIssues ? <IssuesRail issues={issues} embedded /> : (
+          <div role="group" aria-label="Component layers" className="flex flex-col gap-2 overflow-y-auto overscroll-contain p-4">
+            {layers.map((layer) => {
+              const parent = layers.find((entry) => entry.id === layer.parentId)
+              const indent = parent?.parentId ? 'ml-8' : parent ? 'ml-4' : undefined
+              if (!selectableLayers.some(({ id }) => id === layer.id)) {
+                return <span key={layer.id} className={cn('flex h-(--spacing-control-sm) items-center px-3 text-sm text-muted-foreground', indent)}>{layer.label}</span>
+              }
+              return <Button key={layer.id} size="sm" variant={selectedId === layer.id ? 'secondary' : 'ghost'}
+                className={cn('justify-start', indent)}
+                aria-pressed={selectedId === layer.id} onClick={() => onSelect(layer.id)}>{layer.label}</Button>
+            })}
+          </div>
+        )}
+      </div>
     </aside>
   )
 }
