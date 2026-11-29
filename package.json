@@ -8,7 +8,7 @@
   ],
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "pnpm verify:design --before-build && tsc -b && vite build",
     "lint": "oxlint",
     "typecheck": "tsc -b",
     "verify:design": "node scripts/verify-design.mjs",

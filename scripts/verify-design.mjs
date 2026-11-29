@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -157,7 +157,13 @@ function inspect(path, source, changed, theme, defaults) {
 }
 
 try {
-  const base = process.argv[2] ?? 'HEAD'
+  const argument = process.argv[2]
+  const mergeBase = argument === '--before-build'
+    ? spawnSync('git', ['merge-base', 'origin/main', 'HEAD'], { encoding: 'utf8' })
+    : undefined
+  const base = argument === '--before-build'
+    ? (mergeBase.status === 0 ? mergeBase.stdout.trim() : 'HEAD')
+    : (argument ?? 'HEAD')
   const ref = git('rev-parse', '--verify', `${base}^{commit}`).trim()
   const theme = names(readFileSync('src/index.css', 'utf8'))
   const defaults = names(readFileSync(createRequire(import.meta.url).resolve('tailwindcss/theme.css'), 'utf8'))

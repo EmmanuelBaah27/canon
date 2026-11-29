@@ -23,7 +23,11 @@ The tokens and components here govern Canon chrome: the gallery, specimen shell,
 
 Hardcoded visual values require a design-system issue and owner approval. Structural CSS values and computed runtime geometry are allowed when they do not encode a visual decision. Unknown behavioral values create non-blocking notices when no system rule exists.
 
-Run `pnpm verify:design` on changed Canon interface code. The check covers static Tailwind classes, literal inline styles, CSS declarations, and raw `button` or `input` elements outside their shared components. It does not inspect connected source or resolve every dynamic value. Run the grid check and review the real preview too.
+Before writing Canon interface code, find the shared components in `src/components/ui`. Match each visual choice to an existing token in `src/index.css`. If a token or shared component is missing, get owner approval for a design-system change before writing that part of the UI.
+
+Run `pnpm verify:design` after each interface edit. `pnpm build` runs the design check before TypeScript and Vite. It includes local edits and branch changes since the common commit with `origin/main`. If that commit is unavailable, it checks local edits against `HEAD`.
+
+The design check runs on changed Canon interface code. The check covers static Tailwind classes, literal inline styles, CSS declarations, and raw `button` or `input` elements outside their shared components. It does not inspect connected source or resolve every dynamic value. Run the grid check and review the real preview too.
 
 If the owner approves an exception, record the verifier's exact fingerprint and the approval reference in `scripts/design-policy.json`. GitHub Actions reads exceptions from the base commit, so the change under review cannot approve its own exception. The hosted check is `Design System Compliance`.
 
