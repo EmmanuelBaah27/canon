@@ -1,6 +1,6 @@
 # Visual value controls: grill notes
 
-Status: in progress (paused at rung 5). Input for the spec at
+Status: in progress. Opacity is decided. Input for the spec at
 `docs/superpowers/specs/2026-11-23-visual-value-controls-design.md`, which is not written yet.
 
 The feature turns the hardcoded visual values in a component's source (padding, gap, radius,
@@ -100,12 +100,15 @@ Each extracted value is a `VisualSlot`:
 - **Canvas phase:** a state switch on each component on the canvas, the layout of
   subcomponents on the canvas, and zoom.
 
-## Open (`?`)
+## Opacity (agreed)
 
-- `? opacity`: rung 5, not yet answered. Canon uses opacity modifiers such as `bg-primary/90`,
-  `bg-destructive/10` and `ring-ring/50`.
-  - Recommendation: a color token picker plus an opacity stepper in steps of 5 (0, 5 … 100).
-  - A value off that grid follows C2.
-  - `dark:` variants show up as a Light/Dark switch at the top of the controls, not as
-    duplicate controls.
-  - Alternative: allow only whole color tokens, so `bg-primary/90` would become a new token.
+Show the color token and its opacity in separate controls. For `bg-primary/90`, the
+color picker shows `primary` and the opacity control shows 90%. The opacity applies
+to the background color only.
+
+The opacity control moves from 0% to 100% in steps of 5 percentage points. A value
+off that scale follows C2. For `dark:` variants, use the Light/Dark switch to select
+which values to edit.
+
+Keep opacity separate from color in the data model. A later release can let users
+select named numeric opacity tokens, such as `--opacity-muted` with a value of `0.5`.

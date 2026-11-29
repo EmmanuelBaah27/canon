@@ -1,0 +1,31 @@
+[
+  {
+    "id": "input-text-color",
+    "path": "src/components/ui/input.tsx",
+    "exportName": "Input",
+    "label": "text color",
+    "patches": [
+      { "before": "border border-input bg-transparent", "after": "border border-input bg-transparent text-muted-foreground" }
+    ]
+  },
+  {
+    "id": "kbd-stroke",
+    "path": "src/components/ui/kbd.tsx",
+    "exportName": "Kbd",
+    "label": "stroke",
+    "patches": [
+      { "before": "rounded-sm bg-card", "after": "rounded-sm bg-card border border-ring" }
+    ]
+  },
+  {
+    "id": "mande-skeleton-stroke",
+    "repositoryId": "9af9aa317c898a3c81bf38d4",
+    "commit": "811583107061784c030075b761ff6ddedcd8a14a",
+    "path": "packages/ui/src/components/ui/skeleton.tsx",
+    "exportName": "Skeleton",
+    "label": "stroke",
+    "patches": [
+      { "before": "animate-pulse rounded-md bg-muted", "after": "animate-pulse rounded-md bg-muted border border-ring" }
+    ]
+  }
+]

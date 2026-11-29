@@ -25,6 +25,7 @@
 }
 
 @theme inline {
+  --visual-component-color-prefixes: sidebar;
   --font-heading: var(--font-sans);
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, monospace;
@@ -295,3 +296,4 @@
 @utility tabular {
   font-variant-numeric: tabular-nums;
 }
+@source inline("hover:bg-primary/{85,95} md:text-{xs,base}");

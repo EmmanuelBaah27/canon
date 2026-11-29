@@ -1,0 +1,128 @@
+export const draftPath = 'src/drafts/visual-value-controls/visual-value-controls.tsx'
+export const paths = {
+  Button: 'src/components/ui/button.tsx',
+  Input: 'src/components/ui/input.tsx',
+  Card: draftPath,
+} as const
+
+export type Layer = keyof typeof paths
+export type Edits = Record<string, string>
+
+export function variantBranches(source: string, axis: 'variant' | 'size') {
+  const block = new RegExp(`\\b${axis}:\\s*\\{([^{}]*)\\}`).exec(source)
+  if (!block) return []
+  const start = block.index + block[0].indexOf('{') + 1
+  return [...block[1].matchAll(/(?:^|,)\s*(?:"([\w-]+)"|([\w-]+)):\s*"([^"\n]*)"/g)].map((match) => ({
+    name: match[1] ?? match[2],
+    start: start + match.index + match[0].lastIndexOf('"') - match[3].length,
+    length: match[3].length,
+  }))
+}
+
+export function discover(source: string, css: string) {
+  const theme = [...css.matchAll(/@theme[^{}]*\{([^}]+)\}/g)].map((match) => match[1]).join('\n')
+  const tokens = (kind: string) => [...new Set([...theme.matchAll(new RegExp(`--${kind}-([\\w-]+)\\s*:`, 'g'))].map((match) => match[1]))]
+  const spacing = ['1', '2', '3', '4', '6', '8']
+  const types = ['xs', 'sm', 'base', ...tokens('text')]
+  const colors = tokens('color')
+  const shadows = tokens('shadow')
+  const radii = tokens('radius')
+  const slots = []
+  const variants = variantBranches(source, 'variant')
+  const sizes = variantBranches(source, 'size')
+  const literals = [...source.matchAll(/"([^"\n]*)"/g)]
+  const classWords = literals.flatMap((literal) => literal[1].split(/\s+/))
+  const borderWidth = classWords.includes('border') ? 1
+    : classWords.map((word) => /^border-([1-9]\d*)$/.exec(word)?.[1]).find(Boolean)
+  const hasBorder = borderWidth !== undefined
+  const borderColors = [...new Set(classWords.flatMap((word) => {
+    const token = /^(?:[\w-]+:)*border-([\w-]+)(?:\/\d+)?$/.exec(word)?.[1]
+    return token && (colors.includes(token) || token === 'transparent') ? [token] : []
+  }))]
+  const componentPrefixes = (/--visual-component-color-prefixes\s*:\s*([^;]*);/.exec(theme)?.[1] ?? '')
+    .split(',').map((prefix) => prefix.trim()).filter(Boolean)
+  const sharedColors = [...new Set([...colors.filter((token) =>
+    !componentPrefixes.some((prefix) => token === prefix || token.startsWith(prefix + '-'))), 'transparent'])]
+  // The checkpoint supports static class strings in Canon's three definitions.
+  for (const literal of literals) {
+    const start = literal.index + 1
+    const variant = variants.find((branch) => branch.start === start)?.name
+    const size = sizes.find((branch) => branch.start === start)?.name
+    for (const word of literal[1].matchAll(/\S+/g)) {
+      const original = word[0]
+      const parsed = /^((?:(?:dark|hover|focus-visible|active|disabled|aria-invalid|md):)*)([\w-]+?)(?:\/(\d+))?$/.exec(original)
+      if (!parsed) continue
+      const [, context, utility, alpha] = parsed
+      const rule = [
+        [/^p-([\d.]+)$/, spacing, 'Padding'],
+        [/^px-([\d.]+)$/, spacing, 'Horizontal padding'],
+        [/^py-([\d.]+)$/, spacing, 'Vertical padding'],
+        [/^gap-([\d.]+)$/, spacing, 'Gap'],
+        [/^text-([\w-]+)$/, types, 'Text size'],
+        [/^text-([\w-]+)$/, [...colors, 'transparent'], 'Text color'],
+        [/^shadow-([\w-]+)$/, shadows, 'Elevation'],
+        [/^rounded-([\w-]+)$/, radii, 'Radius'],
+        [/^bg-([\w-]+)$/, [...colors, 'transparent'], 'Background color'],
+        [/^border-([\w-]+)$/, hasBorder ? borderColors : [], 'Border'],
+      ] as const
+      for (const [pattern, values, label] of rule) {
+        const value = pattern.exec(utility)?.[1]
+        if (!value || !values.includes(value) || (alpha && label !== 'Background color' && label !== 'Border')) continue
+        const prefix = context + utility.slice(0, -value.length)
+        const offset = start + word.index
+        const palette = label === 'Border' || label === 'Background color' || label === 'Text color' ? sharedColors : values
+        const choices = palette.map((choice) => prefix + choice + (alpha ? '/' + alpha : ''))
+        slots.push({ id: `${offset}:${original}`, offset, original, label, context, choices, variant, size,
+          borderOff: label === 'Border' ? ` ${context}border-0` : '',
+          borderWidth: label === 'Border' ? Number(borderWidth) : undefined,
+          opacity: alpha ? Number(alpha) : null,
+          colorChoices: alpha ? palette.map((choice) => prefix + choice) : [],
+        })
+        break
+      }
+    }
+  }
+  return slots
+}
+
+export function discoverColorEditors(source: string, css: string) {
+  const slots = discover(source, css).filter((slot) =>
+    !slot.context && (!slot.variant || slot.variant === 'default') && (!slot.size || slot.size === 'default'))
+  const border = slots.find((slot) => slot.borderOff && slot.opacity === null)
+  const background = slots.findLast((slot) => slot.label === 'Background color')
+  const text = slots.findLast((slot) => slot.label === 'Text color')
+  if (!border && !background && !text) return
+  return {
+    original: border?.original, width: border?.borderWidth,
+    choices: border ? [...new Set([border.original, ...border.choices])] : [],
+    colors: { Background: background?.original.slice(3), Text: text?.original.slice(5) },
+  }
+}
+
+export function replaceValues(source: string, css: string, edits: Edits) {
+  const slots = discover(source, css)
+  const changes = Object.entries(edits).map(([id, value]) => {
+    const slot = slots.find((entry) => entry.id === id)
+    if (!slot) throw new Error('Visual source changed')
+    const selected = slot.borderOff && value.endsWith(slot.borderOff) ? value.slice(0, -slot.borderOff.length) : value
+    const color = /^(.*)\/(\d+)$/.exec(selected)
+    const validColor = color && slot.colorChoices.includes(color[1])
+      && Number(color[2]) <= 100 && Number(color[2]) % 5 === 0
+    if (selected !== slot.original && !slot.choices.includes(selected) && !validColor) throw new Error('Unsupported visual value')
+    return { ...slot, value }
+  })
+  for (const { offset, original, value } of changes.sort((a, b) => b.offset - a.offset)) {
+    source = source.slice(0, offset) + value + source.slice(offset + original.length)
+  }
+  return source
+}
+
+export function codeDiff(path: string, source: string, updated: string) {
+  if (source === updated) return ''
+  const before = source.replace(/\n$/, '').split('\n')
+  const after = updated.replace(/\n$/, '').split('\n')
+  const lines = before.flatMap((line, index) =>
+    line === after[index] ? [` ${line}`] : [`-${line}`, `+${after[index]}`])
+  return [`--- a/${path}`, `+++ b/${path}`,
+    `@@ -1,${before.length} +1,${after.length} @@`, ...lines, ''].join('\n')
+}

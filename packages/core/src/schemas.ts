@@ -180,6 +180,12 @@ export const ComponentManifestSchema = z.strictObject({
   states: z.array(ComponentStateSchema),
   dependencies: z.array(DependencyRefSchema),
   assets: z.array(AssetRefSchema),
+  preview: z.strictObject({
+    examples: z.array(z.strictObject({
+      when: z.record(z.string(), z.union([z.string(), z.boolean(), z.number()])),
+      props: z.record(z.string(), z.union([z.string(), z.boolean(), z.number()])),
+    })),
+  }).optional(),
 });
 
 export type ComponentManifest = z.infer<typeof ComponentManifestSchema>;

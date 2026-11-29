@@ -248,10 +248,39 @@ async function makeManifest(snapshot: Snapshot, component: DiscoveredComponent):
   const tokens: ComponentManifest['tokens'] = [];
   const states = new Map<string, Set<string>>();
   const visited = new Set<string>();
+  const examples: NonNullable<ComponentManifest['preview']>['examples'] = [];
+  function readProps(node: ts.Expression | undefined) {
+    if (!node || !ts.isObjectLiteralExpression(node)) return undefined;
+    const values: Array<[string, string | boolean | number]> = [];
+    for (const prop of node.properties) {
+      if (!ts.isPropertyAssignment(prop) || (!ts.isIdentifier(prop.name) && !ts.isStringLiteral(prop.name))) return undefined;
+      const value = prop.initializer;
+      if (ts.isStringLiteral(value)) values.push([prop.name.text, value.text]);
+      else if (ts.isNumericLiteral(value)) values.push([prop.name.text, Number(value.text)]);
+      else if (value.kind === ts.SyntaxKind.TrueKeyword || value.kind === ts.SyntaxKind.FalseKeyword) values.push([prop.name.text, value.kind === ts.SyntaxKind.TrueKeyword]);
+      else return undefined;
+    }
+    return Object.fromEntries(values);
+  }
   async function visit(path: string, stateEvidence: boolean): Promise<void> {
     if (visited.has(path)) return;
     visited.add(path);
     const text = await readSource(snapshot, path);
+    if (stateEvidence && /\.stor(?:y|ies)\.[cm]?[jt]sx?$/.test(path)) {
+      for (const statement of parse(path, text).statements) {
+        if (!ts.isVariableStatement(statement) || !ts.getModifiers(statement)?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)) continue;
+        for (const entry of statement.declarationList.declarations) {
+          if (!ts.isIdentifier(entry.name) || entry.name.text !== 'canonPreview' || !entry.initializer || !ts.isArrayLiteralExpression(entry.initializer)) continue;
+          for (const item of entry.initializer.elements) {
+            if (!ts.isObjectLiteralExpression(item)) continue;
+            const field = (name: string) => item.properties.find((prop): prop is ts.PropertyAssignment =>
+              ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name) && prop.name.text === name)?.initializer;
+            const when = readProps(field('when')), props = readProps(field('props'));
+            if (when && props) examples.push({ when, props });
+          }
+        }
+      }
+    }
     tokens.push(...collectTokens(path, text));
     if (stateEvidence && codePattern.test(path)) for (const state of collectStates(path, text)) {
       if (!states.has(state)) states.set(state, new Set());
@@ -283,6 +312,7 @@ async function makeManifest(snapshot: Snapshot, component: DiscoveredComponent):
   }
   return ComponentManifestSchema.parse({
     schemaVersion: 1, ...component, tokens: unique(tokens),
+    ...(examples.length ? { preview: { examples } } : {}),
     states: [...states].sort(([a], [b]) => a.localeCompare(b)).map(([name, paths]) => ({ name, evidence: [...paths].sort() })),
     dependencies: unique(dependencies).sort((a, b) => (a.path ?? a.specifier).localeCompare(b.path ?? b.specifier)),
     assets: unique(assets).sort((a, b) => a.path.localeCompare(b.path)),

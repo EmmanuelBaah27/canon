@@ -3,9 +3,10 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { labApi } from './vite/lab-api.ts'
+import { visualCheckpoint } from './vite/visual-checkpoint.ts'
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), labApi(import.meta.dirname)],
+  plugins: [visualCheckpoint(), react(), tailwindcss(), labApi(import.meta.dirname)],
   resolve: {
     alias: { '@': resolve(import.meta.dirname, 'src') },
     dedupe: ['react', 'react-dom'],

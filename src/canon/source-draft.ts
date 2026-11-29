@@ -14,6 +14,7 @@ export interface SourceDraft {
   values: Record<string, unknown>
   behaviors: Record<string, unknown>
   createdAt: string
+  previewModule?: string
 }
 
 export interface CreateSourceDraftInput {
@@ -24,6 +25,7 @@ export interface CreateSourceDraftInput {
   values?: Record<string, unknown>
   behaviors?: Record<string, unknown>
   now?: string
+  previewModule?: string
 }
 
 export function createSourceDraft(input: CreateSourceDraftInput): SourceDraft {
@@ -36,7 +38,7 @@ export function createSourceDraft(input: CreateSourceDraftInput): SourceDraft {
     repositoryId: input.manifest.repositoryId, designSystemCommit: input.approvedDesignSystem.sourceCommit,
     manifest: input.manifest, controls: input.controls,
     issues: input.issues.map((issue) => ({ ...issue, draftId: id, draftRevision: 0 })),
-    values: input.values ?? {}, behaviors: input.behaviors ?? {}, createdAt,
+    values: input.values ?? {}, behaviors: input.behaviors ?? {}, createdAt, previewModule: input.previewModule,
   })
 }
 

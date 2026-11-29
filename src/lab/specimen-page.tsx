@@ -3,6 +3,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { DialRoot } from 'dialkit'
 import 'dialkit/styles.css'
 import { Button } from '@/components/ui/button'
+import { ConnectedPreview } from '@/canon/connected-preview'
+import type { BorderEvidence } from '@/canon/visual-editors'
+import type { FramePreview } from '@/canon/external-preview-frame'
+import importRevisions from '@/canon/import-revisions.json'
+import { importHistory } from '@/canon/import-revision-history'
 import { cn } from '@/lib/utils'
 import { Separator } from '@/components/ui/separator'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -25,6 +30,46 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
   const specimens = useEverything()
   const index = specimens.findIndex((item) => item.slug === specimen.slug)
   const { Component } = specimen
+  const source = specimen.sourceDraft
+  const sourceId = source?.id
+  const repositoryId = source?.repositoryId
+  const commit = source?.designSystemCommit
+  const path = source?.manifest.source.path
+  const exportName = source?.manifest.source.exportName
+  const history = importHistory(importRevisions, { path, exportName, draftId: sourceId, commit, repositoryId })
+  const head = history.at(-1)
+  const historyKey = sourceId && head ? `canon.import-history.${sourceId}.${head.id}` : undefined
+  const [selection, setSelection] = useState<{ key: string; revision: string }>()
+  const stored = historyKey && (selection?.key === historyKey ? selection.revision : sessionStorage.getItem(historyKey))
+  const previousUndo = sourceId && head && stored == null && sessionStorage.getItem(`canon.import-edit.${sourceId}.${head.id}`) === 'undone'
+  const storedIndex = history.findIndex((entry) => entry.id === stored)
+  const cursor = stored === 'base' || previousUndo ? -1 : storedIndex >= 0 ? storedIndex : history.length - 1
+  const revision = history[cursor]?.id
+  function moveRevision(index: number) {
+    if (!historyKey) return
+    const next = history[index]?.id ?? 'base'
+    sessionStorage.setItem(historyKey, next)
+    setSelection({ key: historyKey, revision: next })
+  }
+  const [editors, setEditors] = useState<{ draftId: string; revision?: string; border?: BorderEvidence; previewModule?: string; frame?: FramePreview; error?: string }>()
+  useEffect(() => {
+    if (!sourceId) return
+    const controller = new AbortController()
+    void fetch('/__lab/draft/preview-module', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, signal: controller.signal,
+      body: JSON.stringify({ repositoryId, commit, path, exportName, revision, draftId: sourceId }),
+    }).then((response) => response.json()).then((result: { border?: BorderEvidence; previewModule?: string; frame?: FramePreview; error?: string }) => {
+      if (!controller.signal.aborted) setEditors((previous) => ({
+        ...(result.error && previous?.draftId === sourceId ? previous : {}), draftId: sourceId, revision, ...result,
+      }))
+    }).catch(() => {
+      if (!controller.signal.aborted) setEditors({ draftId: sourceId, revision, error: 'Could not load the source revision.' })
+    })
+    return () => controller.abort()
+  }, [sourceId, repositoryId, commit, path, exportName, revision])
+  const activeEditors = editors?.draftId === sourceId ? editors : undefined
+  const revisionPending = !activeEditors || activeEditors.revision !== revision
+  const border = activeEditors?.border
   const updateSourceValues = useCallback((values: Record<string, unknown>) => {
     if (specimen.sourceDraft) sourceDraftStore.updateValues(specimen.sourceDraft.id, values)
   }, [specimen.sourceDraft])
@@ -95,13 +140,17 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
           className={cn('mx-3 rounded-[20px] shadow-inset', specimen.bleed ? 'bg-background' : 'bg-canvas dot-field')}
         >
           <AnatomyOverlay key={specimen.slug} mode={mode}>
-            <Component />
+            {source ? <ConnectedPreview key={source.id} draftId={source.id} border={border} previewModule={activeEditors?.previewModule} frame={activeEditors?.frame}
+              revisionError={activeEditors?.error}
+              undo={history[cursor] ? { label: history[cursor].label, run: () => moveRevision(cursor - 1) } : undefined}
+              redo={history[cursor + 1] ? { label: history[cursor + 1].label, run: () => moveRevision(cursor + 1) } : undefined}
+              revisionPending={revisionPending} /> : <Component />}
           </AnatomyOverlay>
         </FitFrame>
       </main>
 
       <aside aria-label="Tuning">
-        {specimen.sourceDraft && <SourceDialkit draftId={specimen.sourceDraft.id} name={specimen.name} controls={specimen.sourceDraft.controls} onChange={updateSourceValues} />}
+        {source && activeEditors && <SourceDialkit key={source.id} draftId={source.id} name={source.manifest.name} controls={source.controls} border={border} onChange={updateSourceValues} />}
         <DialRoot position="bottom-right" theme={dark ? "dark" : "light"} />
       </aside>
       <footer className="flex h-11 items-center px-5 font-mono text-[11px] text-muted-foreground tabular">

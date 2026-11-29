@@ -24,35 +24,69 @@ export function RepositoryActions() {
   const [connection, setConnection] = useState<RepositoryConnection | undefined>(stored?.connection)
   const [proposal, setProposal] = useState<DesignSystemProposal>()
   const [components, setComponents] = useState<ComponentChoice[]>(stored?.components ?? [])
-  const [path, setPath] = useState('')
+  const [path, setPath] = useState(stored?.connection.kind === 'local' ? stored.connection.path : stored?.connection.url ?? '')
   const [open, setOpen] = useState(false)
   const [error, setError] = useState('')
   const [approved, setApproved] = useState(Boolean(stored))
+  const [pendingDraft, setPendingDraft] = useState<ComponentChoice>()
+  const [progress, setProgress] = useState('')
 
-  const connect = async () => {
+  const connect = async (address = path) => {
     setError('')
+    setProgress('Reviewing the connected repository…')
     try {
-      const input = /^https:\/\//.test(path) ? { kind: 'github' as const, url: path } : { kind: 'local' as const, path }
+      const input = /^https:\/\//.test(address) ? { kind: 'github' as const, url: address } : { kind: 'local' as const, path: address }
       const result = await post<{ connection: RepositoryConnection }>('repository/connect', input)
       const discovered = await post<{ proposal: DesignSystemProposal }>('repository/discover', { connection: result.connection })
       setConnection(result.connection); setProposal(discovered.proposal)
     } catch (cause) { setError((cause as Error).message) }
+    finally { setProgress('') }
+  }
+
+  async function openDraft(target: RepositoryConnection, component: ComponentChoice) {
+    const result = await post<Parameters<typeof createSourceDraft>[0]>('draft/create', { connection: target, componentId: component.id })
+    const draft = createSourceDraft(result)
+    sourceDraftStore.add(draft)
+    location.hash = `#/s/${draft.slug}`
   }
 
   const approve = async (manifest: DesignSystemManifest) => {
     if (!connection || !proposal) return
-    await post<{ approved: ApprovedDesignSystem }>('repository/approve', { connection, proposal, manifest })
-    const listed = await post<{ components: ComponentChoice[] }>('repository/components', { connection })
-    setComponents(listed.components); setProposal(undefined); setApproved(true); setOpen(false)
-    sessionStorage.setItem('canon.connected-repository', JSON.stringify({ connection, components: listed.components }))
+    setError('')
+    setProgress('Approving the design system…')
+    try {
+      await post<{ approved: ApprovedDesignSystem }>('repository/approve', { connection, proposal, manifest })
+      const listed = await post<{ components: ComponentChoice[] }>('repository/components', { connection })
+      setComponents(listed.components)
+      setApproved(true)
+      sessionStorage.setItem('canon.connected-repository', JSON.stringify({ connection, components: listed.components }))
+      if (pendingDraft) {
+        const component = listed.components.find((entry) => entry.name === pendingDraft.name && entry.source.path === pendingDraft.source.path)
+        if (!component) throw new Error(`${pendingDraft.name} is no longer available in the approved repository.`)
+        setProgress(`Creating ${component.name} draft…`)
+        await openDraft(connection, component)
+      }
+      setPendingDraft(undefined); setProposal(undefined); setOpen(false)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not finish design system approval.')
+    } finally { setProgress('') }
   }
 
   const select = async (component: ComponentChoice) => {
     if (!connection) return
-    const result = await post<{ manifest: Parameters<typeof createSourceDraft>[0]['manifest']; approvedDesignSystem: { repositoryId: string; sourceCommit: string }; controls: Parameters<typeof createSourceDraft>[0]['controls']; issues: Parameters<typeof createSourceDraft>[0]['issues'] }>('draft/create', { connection, componentId: component.id })
-    const draft = createSourceDraft(result)
-    sourceDraftStore.add(draft)
-    location.hash = `#/s/${draft.slug}`
+    try {
+      await openDraft(connection, component)
+    } catch (cause) {
+      if (!(cause instanceof Error) || cause.message !== 'Approve the connected design system before creating a draft') throw cause
+      const address = connection.kind === 'local' ? connection.path : connection.url
+      sessionStorage.removeItem('canon.connected-repository')
+      setPendingDraft(component)
+      setApproved(false)
+      setPath(address)
+      setOpen(true)
+      await connect(address)
+      return
+    }
   }
 
   return (
@@ -61,12 +95,17 @@ export function RepositoryActions() {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogTrigger asChild><Button size="sm" variant={connection ? 'ghost' : 'default'}>{connection ? 'Change' : 'Connect design system'}</Button></DialogTrigger>
         <DialogContent>
-          {proposal ? <div className="p-5"><RepositorySetup proposal={proposal} onApprove={approve} /></div> : (
+          {proposal ? <div className="p-5">
+            <RepositorySetup proposal={proposal} onApprove={approve} />
+            {progress && <p role="status" className="mt-2 text-xs text-muted-foreground">{progress}</p>}
+            {error && <p role="alert" className="mt-2 text-xs text-destructive">{error}</p>}
+          </div> : (
             <div className="flex flex-col gap-4 p-5">
               <div className="flex flex-col gap-1 pr-8"><DialogTitle className="text-[15px] font-semibold">Connect design system</DialogTitle><DialogDescription className="text-[13px] text-muted-foreground">Use a local repository path or credential-free GitHub URL.</DialogDescription></div>
               <Input value={path} onChange={(event) => setPath(event.target.value)} placeholder="/path/to/repository or https://github.com/…" />
-              {error && <p className="text-[12px] text-destructive">{error}</p>}
-              <Button className="self-end" onClick={() => void connect()} disabled={!path.trim()}>Review repository</Button>
+              {progress && <p role="status" className="text-xs text-muted-foreground">{progress}</p>}
+              {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+              <Button className="self-end" onClick={() => void connect()} disabled={!path.trim() || Boolean(progress)}>Review repository</Button>
             </div>
           )}
         </DialogContent>

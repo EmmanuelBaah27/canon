@@ -1,0 +1,23 @@
+import { expect, test } from 'playwright/test'
+
+test('registers Border for a Card source edit and unregisters it on undo', async ({ page }) => {
+  await page.goto('/#/s/card-stroke')
+  const card = page.locator('[data-card-stroke]')
+  const shade = page.getByRole('button', { name: /^Shade/i })
+  await expect(card).toHaveCSS('border-top-width', '1px')
+  await expect(shade).toBeVisible()
+  await page.getByRole('button', { name: /^Border Width/i }).click()
+  await page.getByRole('option', { name: '2', exact: true }).click()
+  await expect(card).toHaveCSS('border-top-width', '2px')
+  await shade.click()
+  await page.getByRole('option', { name: /^gray[ -]500$/i }).click()
+  await expect(card).toHaveCSS('border-top-color', 'oklch(0.551 0.027 264.364)')
+  await page.getByRole('button', { name: 'Undo stroke' }).click()
+  await expect(card).toHaveCSS('border-top-width', '0px')
+  await expect(shade).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Border Width/i })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Background Shade/i })).toBeVisible()
+  await page.getByRole('button', { name: 'Redo stroke' }).click()
+  await expect(card).toHaveCSS('border-top-width', '2px')
+  await expect(shade).toBeVisible()
+})

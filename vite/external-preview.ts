@@ -1,0 +1,108 @@
+import { execFileSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { dirname, posix, resolve } from 'node:path'
+import { compile } from 'tailwindcss'
+import { build } from 'vite'
+import { discoverColorEditors } from '../src/canon/visual-source.ts'
+
+export type ExternalSource = {
+  root: string
+  commit: string
+  path: string
+  exportName: string
+  sources: Record<string, string>
+  tokens: string[]
+}
+
+export async function externalPreview(snapshot: ExternalSource, source: string) {
+  const { root, commit, path, exportName, tokens } = snapshot
+  const pinned = (file: string) => execFileSync('git', ['show', `${commit}:${file}`], { cwd: root, encoding: 'utf8' })
+  if (pinned('pnpm-lock.yaml') !== readFileSync(resolve(root, 'pnpm-lock.yaml'), 'utf8')) throw new Error('External preview requires the pinned dependency lockfile.')
+  const packageRoot = path.split('/src/')[0]
+  const packagePath = packageRoot + '/package.json'
+  const packageJson = pinned(packagePath)
+  if (packageJson !== readFileSync(resolve(root, packagePath), 'utf8')) throw new Error('External preview requires the pinned package manifest.')
+  const manifest = JSON.parse(packageJson)
+  const packages = new Set(['react', 'react-dom', ...Object.keys(manifest.dependencies ?? {}), ...Object.keys(manifest.peerDependencies ?? {})])
+  const files = { ...snapshot.sources, [path]: source }
+  const styles = tokens.filter((file) => file.endsWith('.css')).map(pinned).join('\n')
+  if (!styles) throw new Error('The approved design system has no CSS theme for this preview.')
+  const entry = resolve(root, packageRoot, 'src/__canon_preview__.tsx')
+  const modulePath = resolve(root, path)
+  const channel = randomBytes(16).toString('hex')
+  const nonce = randomBytes(16).toString('hex')
+  const output = await build({
+    root, configFile: false, envFile: false, publicDir: false, logLevel: 'silent',
+    css: { postcss: { plugins: [] } },
+    oxc: { jsx: { runtime: 'automatic', development: false } },
+    define: { 'process.env.NODE_ENV': JSON.stringify('production') },
+    plugins: [{
+      name: 'canon-pinned-external-source',
+      enforce: 'pre',
+      resolveId(id, importer) {
+        if (id === entry || id === modulePath) return id
+        if (!importer || !importer.startsWith(root + '/') || importer.includes('/node_modules/')) return
+        if (id.startsWith('@/') || id.startsWith('.')) {
+          const base = id.startsWith('@/') ? resolve(root, packageRoot, 'src', id.slice(2)) : resolve(dirname(importer), id)
+          const file = [base, base + '.tsx', base + '.ts', base + '/index.ts'].find((candidate) => {
+            if (!candidate.startsWith(root + '/') || !/\.[jt]sx?$/.test(candidate)) return false
+            const relative = posix.normalize(candidate.slice(root.length + 1))
+            if (Object.hasOwn(files, relative)) return true
+            if (!id.startsWith('@/') || !relative.startsWith(packageRoot + '/src/')) return false
+            const entry = execFileSync('git', ['ls-tree', commit, '--', relative], { cwd: root, encoding: 'utf8' })
+            if (!/^100(?:644|755) blob [a-f\d]+\t/.test(entry)) return false
+            files[relative] = pinned(relative)
+            return true
+          })
+          if (!file) this.error(`Missing pinned dependency: ${id}`)
+          return file
+        }
+        const packageName = id.split('/').slice(0, id.startsWith('@') ? 2 : 1).join('/')
+        if (!/^(?:@[\w-]+\/)?[\w-]+(?:\/[\w.-]+)*$/.test(id) || id.split('/').includes('..') || !packages.has(packageName)) {
+          this.error(`External preview cannot bundle this dependency: ${id}`)
+        }
+      },
+      load(id) {
+        if (id === entry) return `
+          import { createElement } from 'react';
+          import { createRoot } from 'react-dom/client';
+          import { ${exportName} as Component } from ${JSON.stringify(modulePath)};
+          const channel = ${JSON.stringify(channel)};
+          const root = createRoot(document.getElementById('preview'));
+          addEventListener('message', ({source, data}) => {
+            if(source !== parent || data?.channel !== channel || data?.type !== 'canon-props') return;
+            document.documentElement.classList.toggle('dark', Boolean(data.dark));
+            root.render(createElement(Component, data.props));
+          });
+          parent.postMessage({ type: 'canon-ready', channel }, '*');
+        `
+        if (id.startsWith(root + '/') && !id.includes('/node_modules/')) {
+          const file = id.slice(root.length + 1)
+          if (Object.hasOwn(files, file)) return files[file]
+          this.error(`External preview cannot read unpinned source: ${file}`)
+        }
+      },
+    }],
+    build: { write: false, minify: true, lib: { entry, name: 'CanonPreview', formats: ['iife'] } },
+  })
+  const result = Array.isArray(output) ? output[0] : output
+  if (!('output' in result)) throw new Error('External preview did not produce a browser bundle.')
+  const code = result.output.find((chunk) => chunk.type === 'chunk')
+  if (!code || code.type !== 'chunk') throw new Error('External preview has no entry module.')
+  const compiler = await compile('@import "tailwindcss";\n' + styles, {
+    loadStylesheet(id) {
+      if (!['tailwindcss', 'tailwindcss/theme.css', 'tailwindcss/preflight.css', 'tailwindcss/utilities.css', 'tw-animate-css'].includes(id)) {
+        throw new Error(`External CSS import is not supported: ${id}`)
+      }
+      const file = id === 'tailwindcss' ? 'tailwindcss/index.css' : id === 'tw-animate-css' ? 'tw-animate-css/dist/tw-animate.css' : id
+      return Promise.resolve({ path: file, base: root, content: readFileSync(resolve(root, 'node_modules', file), 'utf8').replace(/@import "\.\/(theme|preflight|utilities)\.css"/g, '@import "tailwindcss/$1.css"') })
+    },
+  })
+  const candidates = Object.values(files).flatMap((value) => value.match(/[\w!:[\]()./%-]+/g) ?? [])
+  const css = compiler.build([...new Set([...candidates, 'h-10', 'w-full', 'border-0'])])
+  const evidence = discoverColorEditors(source, styles)
+  const primitives = Object.fromEntries([...styles.matchAll(/--color-([a-z]+-\d+):\s*(oklch\([\d.% /+-]+\)|#[\da-f]+);/gi)].map((match) => [match[1], match[2]]))
+  const html = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"><style>${css.replace(/<\/style/gi, '<\\/style')}</style><div id="preview"></div><script nonce="${nonce}">${code.code.replace(/<\/script/gi, '<\\/script')}</script>`
+  return { html, channel, border: evidence && { ...evidence, primitives } }
+}

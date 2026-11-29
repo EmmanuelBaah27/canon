@@ -1,0 +1,13 @@
+{
+  "buttonSizeGroups": [
+    { "label": "Text button", "options": { "xs": "Extra small", "sm": "Small", "default": "Default", "lg": "Large" } },
+    { "label": "Icon button", "options": { "icon-xs": "Extra small", "icon-sm": "Small", "icon": "Default", "icon-lg": "Large" } }
+  ],
+  "previewExamples": [
+    {
+      "component": "Button",
+      "when": { "size": ["icon-xs", "icon-sm", "icon", "icon-lg"] },
+      "example": "saveIcon"
+    }
+  ]
+}
