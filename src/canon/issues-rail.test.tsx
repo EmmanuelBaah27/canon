@@ -17,3 +17,13 @@ it('starts collapsed when there are notices but no blockers and disappears when 
   expect(renderToStaticMarkup(<IssuesRail issues={[issue('1', 'override', 'warning')]} />)).toContain('Expand 1 issues')
   expect(renderToStaticMarkup(<IssuesRail issues={[]} />)).toBe('')
 })
+
+it('shows every embedded issue without filters or a second list inset', () => {
+  const html = renderToStaticMarkup(<IssuesRail embedded issues={[
+    issue('1', 'override', 'warning'), issue('2', 'violation', 'blocker'),
+  ]} />)
+  expect(html).toContain('override notice')
+  expect(html).toContain('violation notice')
+  expect(html).not.toContain('<button')
+  expect(html).not.toContain('overflow-y-auto px-3')
+})

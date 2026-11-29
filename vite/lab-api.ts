@@ -1,7 +1,8 @@
 import type { ServerResponse } from 'node:http'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
+import { ApprovedDesignSystemSchema } from '../packages/core/src/schemas.ts'
 import type { Plugin } from 'vite'
 import type {
   ApprovedDesignSystem,
@@ -12,9 +13,10 @@ import type {
 import { keep, toss } from '../scripts/verdict.mjs'
 import { markTasteReviewed, tasteReviewStatus } from '../scripts/taste-review.mjs'
 import type { PreviewAxis } from '../packages/runtime/src/preview-axis.ts'
-import { discoverColorEditors } from '../src/canon/visual-source.ts'
+import { workbenchValues } from '../src/canon/workbench-selection.ts'
+import { borderVisibleByDefault, discoverColorEditors, importedThemeColors } from '../src/canon/visual-source.ts'
 import { applyImportHistory, importHistory, type ImportedRevision } from '../src/canon/import-revision-history.ts'
-import { checkoutCommit, pinnedText, planDraftSourceEdits, previewVisualDraft, sourceApprovals } from './source-approval.ts'
+import { applySpans, checkoutCommit, maskVisualRanges, pinnedText, planDraftSourceEdits, sourceApprovals, visualDraft } from './source-approval.ts'
 import { externalPreview, type ExternalSource } from './external-preview.ts'
 
 function deriveBorderEditor(source: string, css: string, exportName: string, config: Parameters<typeof discoverColorEditors>[2]) {
@@ -78,10 +80,20 @@ interface RepositoryApi {
   readComponentEvidence: (connection: RepositoryConnection, componentId: string) => Promise<Record<string, string>>
 }
 
+type RepositorySourceReader = (connection: RepositoryConnection) => Promise<{ root: string; commit: string }>
+
 interface RuntimeApi {
+  componentVisualSlots: (source: string, exportName: string) => {
+    excluded: { start: number; end: number }[]
+    slots: {
+      slot: string; start: number; end: number; attributeEnd: number; canPreviewAppearance: boolean
+      label?: string; fixed?: { variant?: string; size?: string }
+    }[]
+  }
   componentBodyRange: (source: string, exportName: string) => { start: number; end: number } | undefined
   extractPreviewAxes: (source: string, exportName: string) => PreviewAxis[]
   extractPublicProperties: (source: string, exportName: string) => unknown[]
+  sourceDiscoveryIssues: (componentId: string, properties: readonly unknown[]) => import('../packages/core/src/schemas.ts').Issue[]
   deriveControls: (manifest: import('../packages/core/src/schemas.ts').ComponentManifest, properties?: readonly unknown[]) => { controls: unknown[]; issues: import('../packages/core/src/schemas.ts').Issue[] }
   validateDesignContract: (input: Record<string, unknown>) => import('../packages/core/src/schemas.ts').DesignFinding[]
   findingToIssue: (finding: import('../packages/core/src/schemas.ts').DesignFinding) => import('../packages/core/src/schemas.ts').Issue
@@ -95,6 +107,43 @@ const send = (res: ServerResponse, status: number, body: object) => {
 
 export function labApi(root: string): Plugin {
   const approvals = sourceApprovals()
+  const approvalDirectory = root + '/.canon/cache/design-approvals'
+  const approvalPath = (id: string, commit: string) => approvalDirectory + '/' + createHash('sha256').update(JSON.stringify([id, commit])).digest('hex') + '.json'
+  function saveDesignApproval(approved: ApprovedDesignSystem) {
+    mkdirSync(approvalDirectory, { recursive: true, mode: 0o700 })
+    const path = approvalPath(approved.repositoryId, approved.sourceCommit)
+    const temporary = path + '.' + process.pid + '.tmp'
+    writeFileSync(temporary, JSON.stringify(approved), { mode: 0o600 })
+    renameSync(temporary, path)
+  }
+  function loadDesignApproval(connection: RepositoryConnection, commit: string) {
+    if (!connection || typeof connection.id !== 'string' || !/^[\da-f]{40}$/.test(commit)) return
+    const path = approvalPath(connection.id, commit)
+    if (!existsSync(path)) return
+    const parsed = ApprovedDesignSystemSchema.safeParse(JSON.parse(readFileSync(path, 'utf8')))
+    if (parsed.success && parsed.data.repositoryId === connection.id && parsed.data.sourceCommit === commit) return parsed.data
+  }
+  async function restoreDesignApproval(repository: RepositoryApi, connection: RepositoryConnection, connect: RepositorySourceReader, expectedCommit?: string) {
+    if (!connection) return
+    let active = connection
+    let source = await connect(active).catch(() => undefined)
+    if (!source) {
+      active = await repository.connectRepository(connection.kind === 'local'
+        ? { kind: 'local', path: connection.path } : { kind: 'github', url: connection.url }, { projectRoot: root })
+      if (active.id !== connection.id) throw new Error('The repository location changed. Reconnect it before reviewing edits.')
+      source = await connect(active)
+    }
+    if (expectedCommit && source.commit !== expectedCommit) {
+      throw new Error('The checkout is at a different commit from this draft. Create a draft from the current checkout before applying changes.')
+    }
+    const current = repository.getApprovedDesignSystem(active.id)
+    const approved = current?.sourceCommit === source.commit ? current : loadDesignApproval(active, source.commit)
+    if (!approved) return
+    if (active !== connection || !current) await repository.discoverComponents(active, approved.manifest.components)
+    return { approved, connection: active, source }
+  }
+
+
   const localId = createHash('sha256').update(`local:${root}`).digest('hex').slice(0, 24)
   function matchesCheckout(repositoryId: unknown) {
     if (repositoryId === localId) return true
@@ -172,21 +221,18 @@ export function labApi(root: string): Plugin {
               return send(res, 200, { files: approvals.apply(payload.proposalId, draftId, draftRevision) })
             }
             const repository = await server.ssrLoadModule('/packages/repository/src/index.ts') as RepositoryApi
-            const connection = payload.connection as RepositoryConnection
             const commit = payload.commit
             const componentId = payload.componentId
-            const approved = connection && repository.getApprovedDesignSystem(connection.id)
-            if (typeof componentId !== 'string' || typeof commit !== 'string' || !approved || approved.sourceCommit !== commit) {
-              return send(res, 409, { error: 'Reconnect and approve the design system at this draft’s commit before reviewing changes.' })
+            const { getRepositorySource } = await server.ssrLoadModule('/packages/repository/src/connect.ts') as { getRepositorySource: RepositorySourceReader }
+            const restored = typeof commit === 'string' && await restoreDesignApproval(repository, payload.connection as RepositoryConnection, getRepositorySource, commit)
+            if (typeof componentId !== 'string' || typeof commit !== 'string' || !restored) {
+              return send(res, 409, { error: 'Approve this repository once in Lab to enable Review edits for this commit.' })
             }
+            const { connection, approved, source: attached } = restored
             const manifest = await repository.buildComponentManifest(componentId)
             if (manifest.repositoryId !== connection.id || manifest.source.commit !== commit || !draftId.startsWith(componentId + '-')) {
               return send(res, 409, { error: 'The draft does not match the approved source.' })
             }
-            const { getRepositorySource } = await server.ssrLoadModule('/packages/repository/src/connect.ts') as {
-              getRepositorySource: (connection: RepositoryConnection) => Promise<{ root: string; commit: string }>
-            }
-            const attached = await getRepositorySource(connection)
             if (attached.commit !== commit || checkoutCommit(attached.root) !== commit) {
               return send(res, 409, { error: 'Reconnect to the current source before reviewing changes.' })
             }
@@ -202,29 +248,33 @@ export function labApi(root: string): Plugin {
             const runtime = await server.ssrLoadModule('/packages/runtime/src/index.ts') as RuntimeApi
             // Older draft clients send one target. The workbench sends all reviewable targets together.
             const requested = Array.isArray(payload.targets) ? payload.targets : [payload]
-            const targets = requested.map(({ part, choices, values }) => {
+            const targets = requested.map(({ part, slot, choices, values }) => {
               if (typeof part !== 'string' || (part !== exportName && !(exportName === 'DropdownMenu'
                 && ['DropdownMenuContent', 'DropdownMenuItem'].includes(part)))) {
                 throw new Error('The edit does not match a source-owned layer.')
               }
-              const range = runtime.componentBodyRange(editedSource, part)
+              const ownership = runtime.componentVisualSlots(editedSource, part)
+              const binding = ownership.slots.find((entry) => entry.slot === slot)
+              const range = slot === undefined ? runtime.componentBodyRange(editedSource, part) : binding
               if (!range) throw new Error('Canon cannot locate this source definition.')
               const axes = runtime.extractPreviewAxes(editedSource, part)
               const selected = (id: PreviewAxis['id']) => {
                 const axis = axes.find((entry) => entry.id === id)
                 return axis?.options.find((option) => option.id === choices?.[id])?.id ?? axis?.defaultId
               }
-              return { range, name: part, values: values && typeof values === 'object' ? values : {},
-                configuration: { variant: selected('variant'), size: selected('size'), state: selected('state') } }
+              return { range, excluded: slot === undefined ? ownership.excluded : [], name: typeof slot === 'string' ? slot : part, values: values && typeof values === 'object' ? values : {},
+                configuration: { variant: selected('variant'), size: selected('size'), state: selected('state'), ...binding?.fixed } }
             })
-            const changes = planDraftSourceEdits({
+            const { changes, semanticTokens } = planDraftSourceEdits({
               root: destination, commit, path, source, editedSource, tokenPaths: approved.manifest.tokens,
             }, targets)
-            return send(res, 200, changes.length ? approvals.prepare(destination, draftId, draftRevision, changes) : { files: [] })
+            return send(res, 200, changes.length ? { ...approvals.prepare(destination, draftId, draftRevision, changes), semanticTokens } : { files: [] })
           }
           if (action === 'draft/preview-module') {
-            const { extractPreviewAxes, componentBodyRange } = await server.ssrLoadModule('/packages/runtime/src/index.ts') as RuntimeApi
-            const { repositoryId, commit, path, exportName, revision, draftId } = payload
+            const { extractPreviewAxes, componentBodyRange, componentVisualSlots, extractPublicProperties, sourceDiscoveryIssues } = await server.ssrLoadModule('/packages/runtime/src/index.ts') as RuntimeApi
+            const { repositoryId, commit, path, exportName, revision, draftId, componentId } = payload
+            const discoveryIssues = (source: string) => typeof componentId === 'string'
+              ? sourceDiscoveryIssues(componentId, extractPublicProperties(source, String(exportName))) : undefined
             const previewConfig = (axes: PreviewAxis[]) => {
               const selected = (id: PreviewAxis['id']) => {
                 const axis = axes.find((entry) => entry.id === id)
@@ -232,6 +282,46 @@ export function labApi(root: string): Plugin {
               }
               return { variant: selected('variant'), size: selected('size'), state: selected('state'), dark: payload.dark === true, medium: payload.medium === true }
             }
+            const layerDrafts = (source: string, css: string, name: string, configuration: ReturnType<typeof previewConfig>, primitives: Record<string, string>) => {
+              const { slots, excluded } = componentVisualSlots(source, name)
+              const ownedSource = maskVisualRanges(source, excluded)
+              const saved = workbenchValues(payload, 'layerEdits')
+              const inner = slots.map(({ slot, canPreviewAppearance, attributeEnd, label, fixed, ...range }) => {
+                const values = workbenchValues(saved, slot)
+                const config = { ...configuration, ...fixed }
+                const visual = visualDraft(source, css, config, values.visualSlots, range)
+                const evidence = canPreviewAppearance && discoverColorEditors(source.slice(range.start, range.end), css, config)
+                const editor = evidence && { ...evidence, primitives: Object.keys(primitives).length ? primitives : undefined, themeColors: importedThemeColors(css, config.dark) }
+                if (editor) {
+                  const shade = (value: unknown) => typeof value === 'string' && Object.hasOwn(primitives, value) ? primitives[value] : undefined
+                  const width = typeof values.borderWidth === 'string' && /^(?:1|2|4|8)$/.test(values.borderWidth)
+                    ? Number(values.borderWidth) : undefined
+                  const visibleByDefault = borderVisibleByDefault(editor.original)
+                  const showBorder = values.borderVisible ?? visibleByDefault
+                  const style = {
+                    borderWidth: editor.original ? values.borderVisible === false ? 0 : width !== editor.width ? width : undefined : undefined,
+                    borderColor: editor.original && showBorder ? shade(values.tryBorderColor) ?? (!visibleByDefault ? 'currentColor' : undefined) : undefined,
+                    backgroundColor: editor.colors.Background ? shade(values.tryBackgroundColor) : undefined,
+                    color: editor.colors.Text ? shade(values.tryTextColor) : undefined,
+                  }
+                  if (Object.values(style).some((value) => value !== undefined)) {
+                    visual.spans.push({ offset: attributeEnd, before: '', after: ` style={${JSON.stringify(style)}}` })
+                  }
+                }
+                if (label && (editor || visual.controls.length)) {
+                  const identity = ` data-canon-source-slot=${JSON.stringify(slot)} data-canon-source-label=${JSON.stringify(label)}`
+                  visual.spans.push({ offset: attributeEnd, before: '', after: identity })
+                }
+                return { slot, editor, ...visual }
+              })
+              const root = visualDraft(ownedSource, css, configuration, payload.visualSlots, componentBodyRange(source, name))
+              return {
+                ownedSource, root, spans: [...root.spans, ...inner.flatMap(({ spans }) => spans)],
+                slotEditors: inner.flatMap(({ slot, editor, controls }) => controls.length || editor ? [{ slot, editor, controls }] : []),
+              }
+            }
+            const palette = (css: string) => Object.fromEntries([...css.matchAll(/--color-([a-z]+-\d+|black|white):\s*(oklch\([\d.% /+-]+\)|#[\da-f]+);/gi)]
+              .map((match) => [match[1], match[2]]))
             const snapshot = external.get(snapshotKey(repositoryId, commit, path, exportName))
             if (snapshot) {
               const base = snapshot.sources[snapshot.path]
@@ -243,16 +333,17 @@ export function labApi(root: string): Plugin {
               const axes = extractPreviewAxes(next, snapshot.exportName)
               const theme = snapshot.tokens.filter((file) => file.endsWith('.css')).map((file) => pinnedText(snapshot.root, snapshot.commit, file)).join('\n')
               const config = previewConfig(axes)
-              const visual = previewVisualDraft(next, theme, config, payload.visualSlots, componentBodyRange(next, snapshot.exportName))
-              const key = snapshotKey(repositoryId, commit, path, exportName, visual.source)
+              const visual = layerDrafts(next, theme, snapshot.exportName, config, palette(theme))
+              const preview = applySpans(next, visual.spans)
+              const key = snapshotKey(repositoryId, commit, path, exportName, preview)
               let bundle = bundles.get(key)
               if (!bundle) {
-                bundle = externalPreview(snapshot, visual.source)
+                bundle = externalPreview(snapshot, preview)
                 bundles.set(key, bundle)
               }
               try {
                 const { borderFor, ...frame } = await bundle
-                return send(res, 200, { frame, border: borderFor(config), axes, visualControls: visual.controls })
+                return send(res, 200, { frame, discoveryIssues: discoveryIssues(next), border: borderFor(config, visual.ownedSource), axes, visualControls: visual.root.controls, slotEditors: visual.slotEditors })
               } catch (error) {
                 bundles.delete(key)
                 throw error
@@ -266,16 +357,20 @@ export function labApi(root: string): Plugin {
             const source = importedRevisionSource(root, path, commit, edit, targetDraftId)
             const css = readFileSync(root + '/src/index.css', 'utf8')
             const axes = extractPreviewAxes(source, exportName as string)
-            const border = deriveBorderEditor(source, css, exportName as string, previewConfig(axes))
-            const primitives = border && css.includes('@import "tailwindcss"')
-              ? Object.fromEntries([...readFileSync(root + '/node_modules/tailwindcss/theme.css', 'utf8')
-                .matchAll(/--color-([a-z]+-\d+|black|white):\s*(oklch\([^;]+\)|#[\da-f]+);/g)].map((match) => [match[1], match[2]]))
-              : undefined
+            const primitives = css.includes('@import "tailwindcss"')
+              ? palette(readFileSync(root + '/node_modules/tailwindcss/theme.css', 'utf8'))
+              : {}
+            const owner = exportName === 'DropdownMenu' ? 'DropdownMenuItem' : exportName as string
+            const visual = layerDrafts(source, css, owner, previewConfig(extractPreviewAxes(source, owner)), primitives)
+            const border = deriveBorderEditor(exportName === 'DropdownMenu' ? source : visual.ownedSource, css, exportName as string, previewConfig(axes))
             const query = new URLSearchParams({ 'canon-source': commit })
-            const visual = previewVisualDraft(source, css, previewConfig(axes), payload.visualSlots, componentBodyRange(source, exportName as string))
-            if (visual.source !== source) {
-              const version = createHash('sha256').update(visual.source).digest('hex')
-              draftModules.set(snapshotKey(commit, path, version), visual.source)
+            const contentVisual = exportName === 'DropdownMenu'
+              ? visualDraft(source, css, previewConfig([]), payload.contentVisualSlots, componentBodyRange(source, 'DropdownMenuContent'))
+              : undefined
+            const previewSource = applySpans(source, [...visual.spans, ...(contentVisual?.spans ?? [])])
+            if (previewSource !== source) {
+              const version = createHash('sha256').update(previewSource).digest('hex')
+              draftModules.set(snapshotKey(commit, path, version), previewSource)
               if (draftModules.size > 100) {
                 const oldest = draftModules.keys().next().value
                 if (oldest) draftModules.delete(oldest)
@@ -292,11 +387,11 @@ export function labApi(root: string): Plugin {
             const background = menuContent && discoverColorEditors(menuContent, css)?.colors.Background
             const layers = menuContent ? [
               { id: 'menu', label: 'DropdownMenu', source: { path, exportName } },
-              { id: 'trigger', label: 'Trigger', parentId: 'menu', source: { path, exportName: 'DropdownMenuTrigger' } },
-              { id: 'content', label: 'Content', parentId: 'menu', source: { path, exportName: 'DropdownMenuContent' },
-                editor: background ? { choices: [], colors: { Background: background }, primitives } : undefined },
-              { id: 'item', label: 'Item', parentId: 'content', source: { path, exportName: 'DropdownMenuItem' },
-                editor: border && { ...border, primitives },
+              { id: 'trigger', label: 'Menu trigger', parentId: 'menu', source: { path, exportName: 'DropdownMenuTrigger' } },
+              { id: 'content', label: 'Menu panel', parentId: 'menu', source: { path, exportName: 'DropdownMenuContent' },
+                visualControls: contentVisual?.controls, editor: background ? { choices: [], colors: { Background: background }, primitives } : undefined },
+              { id: 'item', label: 'Menu item', parentId: 'content', source: { path, exportName: 'DropdownMenuItem' },
+                visualControls: visual.root.controls, editor: border && { ...border, primitives },
                 axes: extractPreviewAxes(source, 'DropdownMenuItem').map((axis) =>
                   axis.id === 'variant' && axis.options.some(({ id }) => id === 'destructive')
                     ? { ...axis, defaultId: 'destructive' } : axis) },
@@ -305,7 +400,7 @@ export function labApi(root: string): Plugin {
               id: 'state', defaultId: 'open',
               options: [{ id: 'open', props: { open: true } }, { id: 'closed', props: { open: false } }],
             })
-            return send(res, 200, { previewModule: `/${path}?${query}`, border: border && { ...border, primitives }, layers, axes, visualControls: visual.controls })
+            return send(res, 200, { previewModule: `/${path}?${query}`, discoveryIssues: discoveryIssues(source), border: border && { ...border, primitives }, layers, axes, visualControls: visual.root.controls, slotEditors: visual.slotEditors })
           }
           if (action === 'keep') return send(res, 200, keep(root, String(payload.slug ?? '')))
           if (action === 'toss') return send(res, 200, toss(root, String(payload.slug ?? ''), typeof payload.reason === 'string' ? payload.reason : undefined))
@@ -326,22 +421,25 @@ export function labApi(root: string): Plugin {
               proposal: payload.proposal as DesignSystemProposal,
               manifest: payload.manifest as DesignSystemManifest,
             })
+            saveDesignApproval(approved)
             return send(res, 200, { approved })
           }
           if (action === 'repository/components') {
             const repository = await server.ssrLoadModule('/packages/repository/src/index.ts') as RepositoryApi
-            const connection = payload.connection as RepositoryConnection
-            const approved = repository.getApprovedDesignSystem(connection.id)
-            if (!approved) throw new Error('Approve the connected design system before listing components')
+            const { getRepositorySource } = await server.ssrLoadModule('/packages/repository/src/connect.ts') as { getRepositorySource: RepositorySourceReader }
+            const restored = await restoreDesignApproval(repository, payload.connection as RepositoryConnection, getRepositorySource)
+            if (!restored) throw new Error('Approve the connected design system before listing components')
+            const { connection, approved } = restored
             const components = await repository.discoverComponents(connection, approved.manifest.components)
             return send(res, 200, { components })
           }
           if (action === 'draft/create') {
             const repository = await server.ssrLoadModule('/packages/repository/src/index.ts') as RepositoryApi
             const runtime = await server.ssrLoadModule('/packages/runtime/src/index.ts') as RuntimeApi
-            const connection = payload.connection as RepositoryConnection
-            const approved = repository.getApprovedDesignSystem(connection.id)
-            if (!approved) throw new Error('Approve the connected design system before creating a draft')
+            const { getRepositorySource } = await server.ssrLoadModule('/packages/repository/src/connect.ts') as { getRepositorySource: RepositorySourceReader }
+            const restored = await restoreDesignApproval(repository, payload.connection as RepositoryConnection, getRepositorySource)
+            if (!restored) throw new Error('Approve the connected design system before creating a draft')
+            const { connection, approved } = restored
             const manifest = await repository.buildComponentManifest(String(payload.componentId ?? ''))
             const sources = await repository.readComponentEvidence(connection, manifest.id)
             const properties = runtime.extractPublicProperties(sources[manifest.source.path] ?? '', manifest.source.exportName)
@@ -351,7 +449,7 @@ export function labApi(root: string): Plugin {
               componentId: manifest.id, componentPath: manifest.source.path, sources, manifest: approved.manifest,
               tokenNames: manifest.tokens.map((binding) => binding.token), behavioralRules: {},
             })
-            const issues = [...derived.issues, ...findings.map(runtime.findingToIssue)]
+            const issues = [...derived.issues, ...findings.map((finding) => runtime.findingToIssue(finding))]
             const canRender = manifest.repositoryId === approved.repositoryId && manifest.source.commit === approved.sourceCommit
               && hasLocalPreview(connection.id, manifest.source.path, manifest.source.exportName, manifest.source.commit)
             const canRenderExternal = connection.kind === 'local' && connection.path !== root

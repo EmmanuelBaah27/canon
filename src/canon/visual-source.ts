@@ -12,10 +12,10 @@ export function variantBranches(source: string, axis: 'variant' | 'size') {
   const block = new RegExp(`\\b${axis}:\\s*\\{([^{}]*)\\}`).exec(source)
   if (!block) return []
   const start = block.index + block[0].indexOf('{') + 1
-  return [...block[1].matchAll(/(?:^|,)\s*(?:"([\w-]+)"|([\w-]+)):\s*"([^"\n]*)"/g)].map((match) => ({
+  return [...block[1].matchAll(/(?:^|,)\s*(?:["']([\w-]+)["']|([\w-]+)):\s*(["'])([^\n]*?)\3/g)].map((match) => ({
     name: match[1] ?? match[2],
-    start: start + match.index + match[0].lastIndexOf('"') - match[3].length,
-    length: match[3].length,
+    start: start + match.index + match[0].length - match[4].length - 1,
+    length: match[4].length,
   }))
 }
 
@@ -25,19 +25,21 @@ export function discover(source: string, css: string) {
   const spacing = ['0', '0.5', '1', '1.5', '2', '2.5', '3', '3.5', '4', '6', '8']
   const types = ['xs', 'sm', 'base', ...tokens('text')]
   const colors = tokens('color')
+  const weights = [...new Set([...tokens('font-weight'), ...(css.includes('tailwindcss') ? ['normal', 'medium', 'semibold', 'bold'] : [])])]
+  const durations = [...new Set([...tokens('transition-duration'), ...(css.includes('tailwindcss') ? ['75', '100', '150', '200', '300', '500'] : [])])]
   const shadows = tokens('shadow')
-  const radii = tokens('radius')
+  const radii = [...tokens('radius'), ...(css.includes('tailwindcss') ? ['full'] : [])]
   const slots = []
   const variants = variantBranches(source, 'variant')
   const sizes = variantBranches(source, 'size')
-  const literals = [...source.matchAll(/"([^"\n]*)"/g)]
-  const classWords = literals.flatMap((literal) => literal[1].split(/\s+/))
+  const literals = [...source.matchAll(/(["'])([^\n]*?)\1/g)]
+  const classWords = literals.flatMap((literal) => literal[2].split(/\s+/))
   const borderWidth = classWords.includes('border') ? 1
     : classWords.map((word) => /^border-([1-9]\d*)$/.exec(word)?.[1]).find(Boolean)
   const hasBorder = borderWidth !== undefined
   const borderColors = [...new Set(classWords.flatMap((word) => {
     const token = /^(?:[\w-]+:)*border-([\w-]+)(?:\/\d+)?$/.exec(word)?.[1]
-    return token && (colors.includes(token) || token === 'transparent') ? [token] : []
+    return token && (colors.includes(token) || token === 'transparent' || token === 'current') ? [token] : []
   }))]
   const componentPrefixes = (/--visual-component-color-prefixes\s*:\s*([^;]*);/.exec(theme)?.[1] ?? '')
     .split(',').map((prefix) => prefix.trim()).filter(Boolean)
@@ -48,9 +50,19 @@ export function discover(source: string, css: string) {
     const start = literal.index + 1
     const variant = variants.find((branch) => branch.start === start)?.name
     const size = sizes.find((branch) => branch.start === start)?.name
-    for (const word of literal[1].matchAll(/\S+/g)) {
+    for (const word of literal[2].matchAll(/\S+/g)) {
       const original = word[0]
-      const parsed = /^((?:(?:dark|hover|focus-visible|active|disabled|aria-invalid|md):)*)([\w.-]+?)(?:\/(\d+))?$/.exec(original)
+      const iconSize = /^(\[&_svg:not\(\[class\*=['"]size-['"]\]\)\]:size-)([\d.]+)$/.exec(original)
+      if (iconSize) {
+        const [, prefix, value] = iconSize
+        const offset = start + word.index
+        slots.push({ id: `${offset}:${original}`, offset, original, label: 'Icon size', context: '', variant, size,
+          choices: [...new Set([value, '3', '3.5', '4'])].map((choice) => prefix + choice),
+          borderOff: '', borderWidth: undefined, opacity: null, colorChoices: [] as string[],
+        })
+        continue
+      }
+      const parsed = /^((?:(?:dark|hover|focus-visible|active|disabled|aria-invalid|md):)*)(\S+?)(?:\/(\d+))?$/.exec(original)
       if (!parsed) continue
       const [, context, utility, alpha] = parsed
       const rule = [
@@ -58,16 +70,21 @@ export function discover(source: string, css: string) {
         [/^px-([\d.]+)$/, spacing, 'Horizontal padding'],
         [/^py-([\d.]+)$/, spacing, 'Vertical padding'],
         [/^gap-([\d.]+)$/, spacing, 'Gap'],
+        [/^size-([\d.]+|\[[\d.]+px\])$/, spacing, 'Size'],
         [/^text-([\w-]+)$/, types, 'Text size'],
+        [/^font-([\w-]+)$/, weights, 'Font weight'],
+        [/^duration-([\w-]+)$/, durations, 'Transition duration'],
+        [/^ring-([0-4])$/, context.includes('focus-visible:') ? ['0', '1', '2', '3', '4'] : [], 'Focus ring width'],
+        [/^ring-([\w-]+)$/, context.includes('focus-visible:') ? colors : [], 'Focus ring color'],
         [/^text-([\w-]+)$/, [...colors, 'transparent'], 'Text color'],
-        [/^shadow-([\w-]+)$/, shadows, 'Elevation'],
+        [/^shadow-([\w-]+)$/, [...shadows, 'none'], 'Elevation'],
         [/^rounded-([\w-]+)$/, radii, 'Radius'],
         [/^bg-([\w-]+)$/, [...colors, 'transparent'], 'Background color'],
         [/^border-([\w-]+)$/, hasBorder ? borderColors : [], 'Border'],
       ] as const
       for (const [pattern, values, label] of rule) {
         const value = pattern.exec(utility)?.[1]
-        if (!value || !values.includes(value) || (alpha && label !== 'Background color' && label !== 'Border')) continue
+        if (!value || (!values.includes(value) && !(label === 'Size' && value.startsWith('['))) || (alpha && label !== 'Background color' && label !== 'Border' && label !== 'Focus ring color')) continue
         const prefix = context + utility.slice(0, -value.length)
         const offset = start + word.index
         const palette = label === 'Border' || label === 'Background color' || label === 'Text color' ? sharedColors : values
@@ -111,40 +128,40 @@ export function selectVisualProperties(slots: VisualSlot[], state = '') {
   return properties
 }
 
-const visualGroups: Record<string, 'Layout' | 'Typography' | 'Appearance'> = {
-  Padding: 'Layout', 'Horizontal padding': 'Layout', 'Vertical padding': 'Layout', Gap: 'Layout',
-  'Text size': 'Typography', Radius: 'Appearance', Elevation: 'Appearance',
+const visualGroups: Record<string, 'Layout' | 'Typography' | 'Appearance' | 'Behavior' | 'Icon'> = {
+  Padding: 'Layout', 'Horizontal padding': 'Layout', 'Vertical padding': 'Layout', Gap: 'Layout', Size: 'Layout', 'Icon size': 'Icon',
+  'Text size': 'Typography', 'Font weight': 'Typography', 'Transition duration': 'Behavior', 'Focus ring width': 'Appearance', Radius: 'Appearance', Elevation: 'Appearance',
 }
 
 export function visualControls(source: string, css: string, configuration: {
   variant?: string; size?: string; state?: string; dark?: boolean; medium?: boolean
 } = {}) {
   const state = configuration.state === 'invalid' ? 'aria-invalid' : configuration.state === 'default' ? '' : configuration.state ?? ''
-  return [...selectVisualProperties(scopeVisualSlots(discover(source, css), configuration), state).values()]
+  const properties = selectVisualProperties(scopeVisualSlots(discover(source, css), configuration), state)
+  return [...properties.values()]
     .filter((slot) => Object.hasOwn(visualGroups, slot.label) && (!state || visualState(slot.context) === state))
-    .map(({ id, label, original, choices }) => ({ id, label, original, choices, group: visualGroups[label] }))
+    .map(({ id, label, original, choices }) => ({
+      id, label, original, choices, group: visualGroups[label],
+      focusColor: label === 'Focus ring width' ? properties.get('Focus ring color')?.original.split(':').at(-1)?.slice(5) : undefined,
+    }))
 }
 
 export type VisualControl = ReturnType<typeof visualControls>[number]
 
-export function discoverColorSlots(source: string, css: string, { variant = 'default', size = 'default', state = 'default' } = {}) {
-  const context = state === 'invalid' ? 'aria-invalid:' : state === 'disabled' ? 'disabled:' : ''
-  const slots = discover(source, css).filter((slot) =>
-    (!slot.context || slot.context === context) && (!slot.variant || slot.variant === variant) && (!slot.size || slot.size === size))
-  const byContext = (match: (slot: typeof slots[number]) => boolean) =>
-    (context ? slots.findLast((slot) => slot.context === context && match(slot)) : undefined) ?? slots.findLast(match)
-  const border = byContext((slot) => Boolean(slot.borderOff) && slot.opacity === null)
-  const background = byContext((slot) => slot.label === 'Background color')
-  const text = byContext((slot) => slot.label === 'Text color')
-  return { border, background, text }
+export function discoverColorSlots(source: string, css: string, configuration?: Parameters<typeof scopeVisualSlots>[1] & { state?: string }) {
+  const state = configuration?.state === 'invalid' ? 'aria-invalid'
+    : configuration?.state === 'default' ? '' : configuration?.state ?? ''
+  const properties = selectVisualProperties(scopeVisualSlots(discover(source, css), configuration), state)
+  return { border: properties.get('Border'), background: properties.get('Background color'), text: properties.get('Text color') }
 }
 
-export function discoverColorEditors(source: string, css: string, configuration?: { variant?: string; size?: string; state?: string }) {
+export function discoverColorEditors(source: string, css: string, configuration?: Parameters<typeof discoverColorSlots>[2]) {
   const { border, background, text } = discoverColorSlots(source, css, configuration)
   if (!border && !background && !text) return
   const original = border?.original.slice(border.context.length)
   return {
     original, width: border?.borderWidth,
+    enabledColor: text?.original.slice(text.context.length + 5),
     choices: border && original ? [...new Set([original, ...border.choices.map((choice) => choice.slice(border.context.length))])] : [],
     colors: {
       Background: background?.original.slice(background.context.length + 3),
@@ -183,4 +200,32 @@ export function codeDiff(path: string, source: string, updated: string) {
     line === after[index] ? [` ${line}`] : [`-${line}`, `+${after[index]}`])
   return [`--- a/${path}`, `+++ b/${path}`,
     `@@ -1,${before.length} +1,${after.length} @@`, ...lines, ''].join('\n')
+}
+
+export function borderVisibleByDefault(original?: string) {
+  return Boolean(original && original.split('/')[0] !== 'border-transparent' && !original.endsWith('/0'))
+}
+
+// Resolve colors from an isolated import's own theme, including custom-property aliases.
+export function importedThemeColors(css: string, dark = false) {
+  const variables = new Map<string, string>()
+  const darkVariables = new Map<string, string>()
+  for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const target = /\.dark\b|\[data-theme=["']?dark/i.test(selector) ? darkVariables : variables
+    if (target === darkVariables && !dark) continue
+    for (const [, name, value] of body.matchAll(/--([\w-]+):\s*([^;{}]+);/g)) target.set(name, value.trim())
+  }
+  for (const [name, value] of darkVariables) variables.set(name, value)
+  const resolve = (name: string, seen = new Set<string>()): string | undefined => {
+    if (seen.has(name)) return
+    seen.add(name)
+    const value = variables.get(name)
+    const alias = /^var\(--([\w-]+)\)$/.exec(value ?? '')?.[1]
+    if (alias) return resolve(alias, seen)
+    if (/^(?:#[\da-f]{3,8}|oklch\([\d.% /+-]+\))$/i.test(value ?? '')) return value
+  }
+  return Object.fromEntries([...variables.keys()].filter((name) => name.startsWith('color-')).flatMap((name) => {
+    const value = resolve(name)
+    return value ? [[name.slice(6), value]] : []
+  }))
 }

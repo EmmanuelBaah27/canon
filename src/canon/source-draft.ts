@@ -65,6 +65,9 @@ export const sourceDraftStore = {
   add(draft: SourceDraft) { write([...read().filter((item) => item.id !== draft.id), structuredClone(draft)]) },
   keep(id: string) { write(read().map((draft) => draft.id === id ? { ...draft, status: 'kept' as const, revision: draft.revision + 1 } : draft)) },
   remove(id: string) { write(read().filter((draft) => draft.id !== id)) },
+  replaceValues(id: string, values: Record<string, unknown>) {
+    write(read().map((draft) => draft.id === id ? { ...draft, values, revision: draft.revision + 1 } : draft))
+  },
   updateValues(id: string, values: Record<string, unknown>) { write(read().map((draft) => draft.id === id ? { ...draft, values: { ...draft.values, ...values }, revision: draft.revision + 1 } : draft)) },
   resetForTests() { memory = []; if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(storageKey) },
 }

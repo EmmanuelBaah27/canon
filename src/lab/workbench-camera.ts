@@ -7,6 +7,7 @@ export type Point = { x: number; y: number }
 export type Camera = Point & { scale: number }
 
 export function fitCamera(viewportWidth: number, viewportHeight: number, width: number, height: number, padding: number): Camera {
+  if (width <= viewportWidth && height <= viewportHeight) return { x: 0, y: 0, scale: 1 }
   const horizontalPadding = Math.min(padding, viewportWidth / 4)
   const verticalPadding = Math.min(padding, viewportHeight / 4)
   return { x: 0, y: 0, scale: Math.min(1, (viewportWidth - horizontalPadding * 2) / width, (viewportHeight - verticalPadding * 2) / height) }

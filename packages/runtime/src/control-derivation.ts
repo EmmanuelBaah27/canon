@@ -24,6 +24,7 @@ export interface PropertyEvidence {
   derived?: boolean;
   invariant?: boolean;
   ambiguous?: boolean;
+  unresolvedTypes?: readonly string[];
   structural?: boolean;
   advanced?: boolean;
 }
@@ -52,6 +53,31 @@ export interface DerivedControl {
   max?: number;
   defaultValue?: string | number | boolean;
 }
+function isPublicControlCandidate(property: PropertyEvidence) {
+  return !property.internal && !property.derived && !property.invariant
+    && !/^(ref|key|id|internalId|on[A-Z].*|aria.*)$/.test(property.name);
+}
+
+export function sourceDiscoveryIssues(componentId: string, properties: readonly PropertyEvidence[]): Issue[] {
+  return properties.filter((property) => isPublicControlCandidate(property) && property.ambiguous).map((property) => {
+    const types = property.unresolvedTypes;
+    const message = types === undefined
+      ? `Canon could not determine a supported value or default for ${property.name}, so it skipped the ${property.name} control.`
+      : types.length
+        ? `Canon could not read the inputs defined by ${types.join(", ")}. It skipped controls from those types because it could not identify the inputs by name.`
+        : "Canon could not find an input type for this component, so it skipped automatic controls based on that type.";
+    return {
+      id: `evidence:${componentId}:${property.name}`,
+      type: "source-conflict",
+      severity: "warning",
+      target: { kind: "property", id: property.name },
+      message: `${message} Review edits is still available for source changes.`,
+      resolutionActions: ["review-source"],
+      createdAt: new Date().toISOString(),
+    };
+  });
+}
+
 export function deriveControls(
   manifest: ComponentManifest,
   properties: readonly PropertyEvidence[] = [],
@@ -59,27 +85,9 @@ export function deriveControls(
   tokenIndex: readonly { category: string; token: string }[] = manifest.tokens,
 ) {
   const controls: DerivedControl[] = [];
-  const issues: Issue[] = [];
+  const issues = sourceDiscoveryIssues(manifest.id, properties);
   for (const property of properties) {
-    if (
-      property.internal ||
-      property.derived ||
-      property.invariant ||
-      /^(ref|key|id|internalId|on[A-Z].*|aria.*)$/.test(property.name)
-    )
-      continue;
-    if (property.ambiguous) {
-      issues.push({
-        id: `evidence:${manifest.id}:${property.name}`,
-        type: "source-conflict",
-        severity: "blocker",
-        target: { kind: "property", id: property.name },
-        message: `Ambiguous source evidence for ${property.name}; clarify the public contract before approval.`,
-        resolutionActions: ["review-source"],
-        createdAt: new Date().toISOString(),
-      });
-      continue;
-    }
+    if (!isPublicControlCandidate(property) || property.ambiguous) continue;
     let control: DerivedControl["control"] | undefined;
     if (property.tokens?.length) control = "token";
     else if (property.kind === "boolean") control = "switch";
@@ -153,4 +161,4 @@ export function deriveControls(
     });
   return { controls, issues };
 }
-export { componentBodyRange, extractPublicProperties, extractPreviewAxes } from "./source-evidence";
+export { componentBodyRange, componentVisualSlots, extractPublicProperties, extractPreviewAxes } from "./source-evidence";

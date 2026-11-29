@@ -10,7 +10,7 @@ Use the shared workbench header, canvas, and footer for every draft. Show the pl
 
 The left panel has Layers and Issues tabs. Layers shows nested parts. Issues replaces the floating `IssuesRail`. It lists render mismatches, values without tokens, values without controls, and design findings.
 
-The controls panel groups controls under Layout, Appearance, and Behavior. It shows values for the active variant and labels each control with its target file. Each control has a changed dot, Reset, and a lock toggle. The panel shows controls without explanatory copy.
+The controls panel shows one level of always-visible sections for the selected layer. Layout holds spacing and geometry. Typography holds text size, weight, and color. Background, Border, and Icon each hold their own controls. Surface holds radius and elevation. Behavior holds supported component settings and motion. Show a component setting only when the preview supports it. Leave settings such as `asChild` and slots to the example unless Canon can edit them in the live preview. Show a group only when it contains controls. A label can own inherited typography and text color in the panel. The edit still targets the source definition that sets those values. Spacing stays with its container. It shows values for the active variant and labels each control with its target file. Each control has a changed dot, Reset, and a lock toggle. The panel shows controls without explanatory copy.
 
 Show Variant, Size, and State only when the selected layer defines those options. Apply a toolbar change to that layer and keep its setting when another layer is selected. A layer with preview options is selectable even when it has no visual editors. Derive the options from source prefixes, state props, or `cva` variants. Keep variant, state, breakpoint, and theme context when editing a source value. Use a Light/Dark switch to select values for `dark:` variants.
 
@@ -50,7 +50,7 @@ Border is the first shared editor. Input and Button qualify because their source
 
 Separate color trials from token selection. A primitive token names a color value. A semantic token names a purpose. Keep the current source token visible. Let users try primitive colors from the connected design system without changing the source. Keep primitive trials separate from semantic choices so the same color does not appear twice in one picker.
 
-If the trial works, reuse a semantic token when its purpose fits or propose a new one that references the selected primitive. Record the proposed name and primitive in the draft. Keep the proposal out of the component patch until approval. Group the primitive palette by family and show shades for the selected family. Imported Input and Button use this flow with Canon's Tailwind palette.
+When the user selects a primitive, record a semantic token proposal in the draft. Show the proposal and its source patch in Review source edits. Apply both only after approval. If the user returns to the current color, remove the pending proposal. Group the primitive palette by family and show shades for the selected family. Imported Input and Button use this flow with Canon's Tailwind palette.
 
 Reuse the color editor for Border, Background, Text, and Icon when the source defines the color. Keep each property's trial and proposal separate. If an icon inherits text color, use Text to change it. Show a separate Icon editor only when the source defines an independent icon color.
 

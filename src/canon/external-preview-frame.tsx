@@ -1,23 +1,62 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { workbenchFramePointer, type FramePointer } from '@/lab/workbench-camera'
 import type { RenderedLayer } from './rendered-layers'
 import { useTheme } from '@/lab/hooks'
 
 export type FramePreview = { html: string; channel: string }
 
-export function ExternalPreviewFrame({ frame, props, gestures = false, onRenderedLayers }: { frame: FramePreview; props: Record<string, unknown>; gestures?: boolean; onRenderedLayers?: (layers: RenderedLayer[]) => void }) {
+type PreviewFrameProps = {
+  frame: FramePreview
+  props: Record<string, unknown>
+  gestures?: boolean
+  onRenderedLayers?: (layers: RenderedLayer[]) => void
+  onPreviewReady?: () => void
+  onPreviewError?: (message: string) => void
+}
+
+export function ExternalPreviewFrame({ frame, ...props }: PreviewFrameProps) {
+  const [visible, setVisible] = useState(frame)
+  const frames = frame.channel === visible.channel ? [frame] : [visible, frame]
+  return (
+    <div className="relative w-full">
+      {frames.map((entry) => <PreviewFrame key={entry.channel} {...props} frame={entry}
+        pending={entry.channel !== visible.channel}
+        onPreviewError={entry.channel === frame.channel ? props.onPreviewError : undefined} onReady={() => {
+          if (entry.channel === frame.channel) {
+            setVisible(entry)
+            props.onPreviewReady?.()
+          }
+        }} />)}
+    </div>
+  )
+}
+
+function PreviewFrame({ frame, props, gestures = false, onRenderedLayers, onPreviewError, pending, onReady }: PreviewFrameProps & {
+  pending: boolean
+  onReady: () => void
+}) {
   const node = useRef<HTMLIFrameElement>(null)
+  const ready = useRef(false)
   const { dark } = useTheme()
   const publish = () => {
-    node.current?.contentWindow?.postMessage({ channel: frame.channel, type: 'canon-props', dark, props, gestures, describeLayers: Boolean(onRenderedLayers) }, '*')
+    node.current?.contentWindow?.postMessage({ channel: frame.channel, type: 'canon-props', dark, props, gestures: gestures && !pending, describeLayers: Boolean(onRenderedLayers) || pending }, '*')
   }
-  useEffect(publish, [frame.channel, dark, props, gestures, onRenderedLayers])
+  useEffect(publish, [frame.channel, dark, props, gestures, onRenderedLayers, pending])
   useEffect(() => {
-    if (!gestures && !onRenderedLayers) return
+    if (!gestures && !onRenderedLayers && !pending) return
     const relay = ({ source, data }: MessageEvent) => {
       const iframe = node.current
       if (!iframe || source !== iframe.contentWindow || data?.channel !== frame.channel) return
+      if (data.type === 'canon-preview-error') {
+        onPreviewError?.('The imported component failed to render.')
+        return
+      }
       if (data.type === 'canon-rendered-layers' && Array.isArray(data.layers)) {
+        if (!ready.current && data.rendered === true) {
+          ready.current = true
+          onReady()
+        }
+        if (pending) return
         onRenderedLayers?.(data.layers.slice(0, 100).filter((layer: unknown): layer is RenderedLayer => {
           if (!layer || typeof layer !== 'object') return false
           const { id, label, parentId } = layer as Partial<RenderedLayer>
@@ -45,7 +84,8 @@ export function ExternalPreviewFrame({ frame, props, gestures = false, onRendere
     }
     window.addEventListener('message', relay)
     return () => window.removeEventListener('message', relay)
-  }, [frame.channel, gestures, onRenderedLayers])
-  return <iframe ref={node} title="Imported component preview" sandbox="allow-scripts"
-    srcDoc={frame.html} onLoad={publish} className="h-24 w-full border-0" />
+  }, [frame.channel, gestures, onRenderedLayers, onPreviewError, pending, onReady])
+  return <iframe ref={node} title={pending ? 'Loading imported component' : 'Imported component preview'} sandbox="allow-scripts"
+    aria-hidden={pending || undefined} tabIndex={pending ? -1 : undefined} srcDoc={frame.html} onLoad={publish}
+    className={pending ? 'pointer-events-none invisible absolute inset-0 h-24 w-full border-0' : 'block h-24 w-full border-0'} />
 }

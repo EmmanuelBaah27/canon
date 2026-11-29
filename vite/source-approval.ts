@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { lstatSync, readFileSync, realpathSync } from 'node:fs'
-import { resolve } from 'node:path'
-import { discoverColorSlots, visualChanges, visualControls } from '../src/canon/visual-source.ts'
+import { lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { borderVisibleByDefault, discoverColorSlots, variantBranches, visualChanges, visualControls } from '../src/canon/visual-source.ts'
 import { borderProposalName } from '../src/canon/semantic-token-name.ts'
 
 type Config = Parameters<typeof visualControls>[2]
@@ -51,6 +52,27 @@ function patchFor({ path, before, after }: Change) {
     ...old.patch, ...next.patch, ''].join('\n')
 }
 
+function diffFor({ before, after }: Change) {
+  const directory = mkdtempSync(join(tmpdir(), 'canon-review-'))
+  try {
+    const previous = join(directory, 'before')
+    const next = join(directory, 'after')
+    writeFileSync(previous, before, { mode: 0o600 })
+    writeFileSync(next, after, { mode: 0o600 })
+    try {
+      return execFileSync('git', ['diff', '--no-index', '--no-color', '--no-ext-diff', '--no-textconv', '--unified=2', '--', previous, next],
+        { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+    } catch (cause) {
+      const error = cause as { status?: number; stdout?: string }
+      if (error.status !== 1 || !error.stdout) throw cause
+      return error.stdout.split('\n').slice(4).map((line) =>
+        line.startsWith('+') || line.startsWith('-') ? line[0] + ' ' + line.slice(1) : line).join('\n')
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+}
+
 export const checkoutCommit = (root: string) => execFileSync('git', ['rev-parse', '--verify', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
 type Proposal = { id: string; draftId: string; revision: number; root: string; head: string; changes: Change[]; applied?: boolean }
 
@@ -59,22 +81,13 @@ export function sourceApprovals() {
   return {
     prepare(root: string, draftId: string, revision: number, changes: Change[]) {
       if (!changes.length) throw new Error('There are no source changes to approve for this configuration.')
-      assertCurrent(root, changes)
+      const files = changes.map((change) => ({ path: change.path, diff: diffFor(change) }))
+      try { assertCurrent(root, changes) }
+      catch (cause) { return { files, applyBlocked: (cause as Error).message } }
       const id = randomUUID()
       for (const [key, review] of reviews) if (review.draftId === draftId && !review.applied) reviews.delete(key)
       reviews.set(id, { id, root, head: checkoutCommit(root), draftId, revision, changes })
-      return { id, files: changes.map(({ path, before, after }) => {
-        const oldLines = before.split('\n')
-        const newLines = after.split('\n')
-        let start = 0
-        while (start < oldLines.length && start < newLines.length && oldLines[start] === newLines[start]) start++
-        let end = 0
-        while (end < oldLines.length - start && end < newLines.length - start
-          && oldLines[oldLines.length - 1 - end] === newLines[newLines.length - 1 - end]) end++
-        const removed = oldLines.slice(start, oldLines.length - end).map((line) => '- ' + line)
-        const added = newLines.slice(start, newLines.length - end).map((line) => '+ ' + line)
-        return { path, diff: [`Line ${start + 1}`, ...removed, ...added].join('\n') }
-      }) }
+      return { id, files }
     },
     apply(id: unknown, draftId: unknown, revision: unknown) {
       const review = typeof id === 'string' ? reviews.get(id) : undefined
@@ -95,6 +108,21 @@ export function sourceApprovals() {
   }
 }
 
+type SourceRange = { start: number; end: number }
+
+export function maskVisualRanges(source: string, excluded: SourceRange[]) {
+  const ranges = [...excluded].sort((left, right) => left.start - right.start)
+  let cursor = 0
+  let masked = ''
+  for (const range of ranges) {
+    const start = Math.max(cursor, range.start)
+    if (start >= range.end) continue
+    masked += source.slice(cursor, start) + source.slice(start, range.end).replace(/[^\n]/g, ' ')
+    cursor = range.end
+  }
+  return masked + source.slice(cursor)
+}
+
 export function visualDraft(source: string, css: string, configuration: Config, raw: unknown, range?: { start: number; end: number }) {
   const part = range ? source.slice(range.start, range.end) : ''
   const controls = visualControls(part, css, configuration)
@@ -103,12 +131,21 @@ export function visualDraft(source: string, css: string, configuration: Config, 
     const value = values[id]
     return typeof value === 'string' && value !== original && choices.includes(value) ? [[id, value]] : []
   }))
-  const spans = visualChanges(part, css, edits).map(({ offset, original, value }) =>
-    ({ offset: offset + (range?.start ?? 0), before: original, after: value }))
+  const spans = visualChanges(part, css, edits).map(({ offset, original, value, label, variant }) => {
+    const base = range?.start ?? 0
+    // A variant-specific focus edit overrides the shared width inside its own branch.
+    const selectedVariant = configuration?.variant
+    const branch = label === 'Focus ring width' && !variant && selectedVariant
+      ? variantBranches(part, 'variant').find(({ name }) => name === selectedVariant)
+      : undefined
+    return branch
+      ? { offset: base + branch.start + branch.length, before: '', after: ' ' + value }
+      : { offset: base + offset, before: original, after: value }
+  })
   return { controls, spans }
 }
 
-function applySpans(source: string, spans: Span[]) {
+export function applySpans(source: string, spans: Span[]) {
   let previous = source.length
   for (const span of [...spans].sort((a, b) => b.offset - a.offset)) {
     if (span.offset + span.before.length > previous || source.slice(span.offset, span.offset + span.before.length) !== span.before) {
@@ -120,41 +157,63 @@ function applySpans(source: string, spans: Span[]) {
   return source
 }
 
-export function previewVisualDraft(source: string, css: string, configuration: Config, raw: unknown, range?: { start: number; end: number }) {
-  const { controls, spans } = visualDraft(source, css, configuration, raw, range)
-  return { controls, source: applySpans(source, spans) }
-}
-
 type SourceTarget = {
-  name: string; values: Record<string, unknown>; configuration: Config; range?: { start: number; end: number }
+  name: string; values: Record<string, unknown>; configuration: Config; range?: SourceRange; excluded?: SourceRange[]
 }
 
-function collectSourceEdits(editedSource: string, theme: string, { values, configuration, range, name }: SourceTarget) {
-  const part = range ? editedSource.slice(range.start, range.end) : editedSource
+function collectSourceEdits(editedSource: string, theme: string, { values, configuration, range, name, excluded = [] }: SourceTarget) {
+  const ownedSource = maskVisualRanges(editedSource, excluded)
+  const part = range ? ownedSource.slice(range.start, range.end) : ownedSource
   const slots = discoverColorSlots(part, theme, configuration)
   const spans: Span[] = values.visualSlots
     ? [false, true].flatMap((dark) => [false, true].flatMap((medium) =>
-      visualDraft(editedSource, theme, { ...configuration, dark, medium }, values.visualSlots, range).spans))
+      visualDraft(ownedSource, theme, { ...configuration, dark, medium }, values.visualSlots, range).spans))
     : []
   const definitions = new Map<string, string>()
   const add = (offset: number, before: string, after: string) => {
     if (before === after) return
     if (offset < 0 || part.slice(offset, offset + before.length) !== before) throw new Error('The edit cannot be mapped to one source location.')
-    spans.push({ offset: offset + (range?.start ?? 0), before, after })
+    const absoluteOffset = offset + (range?.start ?? 0)
+    const insertion = before === '' && spans.find((span) => span.offset === absoluteOffset && span.before === '')
+    if (insertion) {
+      if (!insertion.after.includes(after)) insertion.after += after
+    } else spans.push({ offset: absoluteOffset, before, after })
   }
   const border = slots.border
-  const width = values.borderVisible === false ? '0' : values.borderWidth
+  const borderUtility = border?.original.slice(border.context.length)
+  const visibleByDefault = borderVisibleByDefault(borderUtility)
+  const setBorderColor = (value: string) => {
+    if (!border) return
+    const variant = configuration?.variant
+    const branch = !border.variant && variant && variantBranches(part, 'variant').find(({ name }) => name === variant)
+    if (branch) add(branch.start + branch.length, '', ' ' + value)
+    else add(border.offset, border.original, value)
+  }
+  const width = values.borderVisible === false && visibleByDefault ? '0' : values.borderWidth
+  const proposal = values.borderProposal
+  if (border && values.borderVisible === true && !visibleByDefault
+    && !(proposal && typeof proposal === 'object' && 'primitive' in proposal && proposal.primitive === values.tryBorderColor)) {
+    setBorderColor(border.context + 'border-current')
+  }
   if (border && typeof width === 'string' && /^(?:0|1|2|4|8)$/.test(width) && width !== String(border.borderWidth)) {
-    const start = part.lastIndexOf('"', border.offset)
-    const end = part.indexOf('"', border.offset)
+    const literal = [...part.matchAll(/(["'])([^\n]*?)\1/g)]
+      .find((match) => match.index < border.offset && border.offset < match.index + match[0].length - 1)
+    if (!literal) throw new Error('This border width has no exact source binding.')
+    const start = literal.index
+    const end = start + literal[0].length - 1
     const snippet = part.slice(start + 1, end)
     const candidates = [...snippet.matchAll(/(?:^|\s)((?:(?:dark|hover|focus-visible|active|disabled|aria-invalid|md):)*border(?:-[0-9]+)?)(?=\s|$)/g)]
       .filter((match) => match[1].startsWith(border.context) && !match[1].slice(border.context.length).includes(':'))
-    if (candidates.length === 1) {
+    const selectedVariant = configuration?.variant
+    const variant = selectedVariant && variantBranches(part, 'variant').find(({ name }) => name === selectedVariant)
+    const utility = border.context + (width === '1' ? 'border' : `border-${width}`)
+    if (variant && (!border.variant || !candidates.length)) {
+      add(variant.start + variant.length, '', ' ' + utility)
+    } else if (candidates.length === 1) {
       const match = candidates[0]
-      add(start + 1 + match.index + match[0].indexOf(match[1]), match[1], border.context + (width === '1' ? 'border' : `border-${width}`))
+      add(start + 1 + match.index + match[0].indexOf(match[1]), match[1], utility)
     } else if (!candidates.length && border.context) {
-      add(border.offset, border.original, border.original + ' ' + border.context + (width === '1' ? 'border' : `border-${width}`))
+      add(border.offset, border.original, border.original + ' ' + utility)
     } else throw new Error('This border width has no unique source binding.')
   }
   if (border && typeof values.borderColor === 'string' && values.borderColor !== border.original.slice(border.context.length + 7)) {
@@ -167,7 +226,7 @@ function collectSourceEdits(editedSource: string, theme: string, { values, confi
   ] as const) {
     const trial = values[`try${property}Color`]
     if (typeof trial !== 'string' || trial === 'current') continue
-    if (property === 'Border' && (!border || values.borderVisible === false)) continue
+    if (property === 'Border' && (!border || !(values.borderVisible ?? visibleByDefault))) continue
     const proposal = values[property.toLowerCase() + 'Proposal']
     if (!proposal || typeof proposal !== 'object' || !('primitive' in proposal) || proposal.primitive !== trial) {
       continue
@@ -178,13 +237,16 @@ function collectSourceEdits(editedSource: string, theme: string, { values, confi
       && /^(?:(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-(?:50|[1-9]00|950)|black|white)$/.test(trial))) {
       throw new Error('The proposed primitive is missing from the connected theme.')
     }
-    const token = borderProposalName(name, property)
+    const qualifiers = [slot?.variant, slot?.size, ...slot?.context.split(':') ?? []].filter((value) => value && value !== 'default')
+    const token = borderProposalName(name, [property, ...qualifiers].join('-'))
     const definition = `var(${primitive})`
     const saved = theme.match(new RegExp(`${token}\\s*:\\s*([^;]+);`))
     if (saved && saved[1].trim() !== definition) throw new Error(`The semantic token ${token} already has a different value.`)
     if (!saved) definitions.set(token, definition)
     if (slot) {
-      add(slot.offset, slot.original, `${slot.context}${prefix}-${token.slice(8)}`)
+      const utility = `${slot.context}${prefix}-${token.slice(8)}`
+      if (property === 'Border' && !visibleByDefault) setBorderColor(utility)
+      else add(slot.offset, slot.original, utility)
     } else if (property === 'Icon') {
       const candidates = [...part.matchAll(/(?:\[&_svg\]:|data-\[variant=destructive\]:\*:\[svg\]:)text-[\w-]+/g)]
       if (candidates.length !== 1) throw new Error('This icon color has no unique source binding.')
@@ -230,9 +292,9 @@ export function planDraftSourceEdits({ root, commit, path, source, editedSource,
     const text = [...definitions].map(([token, value]) => `\n  ${token}: ${value};`).join('')
     changes.push({ ...owner, after: owner.before.slice(0, offset) + text + owner.before.slice(offset) })
   }
-  return changes
+  return { changes, semanticTokens: [...definitions].map(([name, value]) => ({ name, value })) }
 }
 
 export function planSourceEdits(input: SourcePlan & SourceTarget) {
-  return planDraftSourceEdits(input, [input])
+  return planDraftSourceEdits(input, [input]).changes
 }

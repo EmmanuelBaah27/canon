@@ -1,6 +1,6 @@
 import type { ComponentType, CSSProperties } from 'react'
 import { RenderedLayerBoundary } from './rendered-layer-boundary'
-import { borderClass, borderProposalName, borderWidthOverride, primitiveBorderTrial } from './visual-editors'
+import { borderClass, borderColorOverride, borderProposalName, borderWidthOverride, primitiveBorderTrial } from './visual-editors'
 import { discoverColorEditors } from './visual-source'
 import type { LocalWorkbenchDefinition } from './local-workbench'
 
@@ -36,7 +36,7 @@ export function localRevisionWorkbench({ name, revisions, css, primitives, editL
       const editors = editorFor(selected)
       const draft = values.root ?? {}
       const border = editors?.original ? editors : undefined
-      const trial = border && draft.borderVisible !== false ? primitiveBorderTrial(border, draft.tryBorderColor) : undefined
+      const borderColor = border && borderColorOverride(border, draft)
       const background = editors?.colors?.Background && primitiveBorderTrial(editors, draft.tryBackgroundColor)
       const text = editors?.colors?.Text && primitiveBorderTrial(editors, draft.tryTextColor)
       const proposals = (['Border', 'Background', 'Text'] as const).flatMap((property) => {
@@ -50,7 +50,7 @@ export function localRevisionWorkbench({ name, revisions, css, primitives, editL
         <div className="grid h-full place-content-center justify-items-center gap-4">
           <RenderedLayerBoundary onLayers={onRenderedLayers}>
             <Preview className={border ? borderClass(border, draft) : undefined}
-            style={{ borderColor: trial?.value, borderWidth: border ? borderWidthOverride(border, draft) : undefined,
+            style={{ borderColor, borderWidth: border ? borderWidthOverride(border, draft) : undefined,
               backgroundColor: background ? background.value : undefined, color: text ? text.value : undefined }} />
           </RenderedLayerBoundary>
           {proposals.map(({ property, primitive }) => <p key={property} role="status" className="text-xs text-muted-foreground">Proposed token: {borderProposalName(name, property)} → {primitive}</p>)}

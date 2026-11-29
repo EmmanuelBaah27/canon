@@ -198,10 +198,10 @@ export function WorkbenchViewport({ width, height, padding, className, overlay, 
       )}
       {zoomHost && createPortal(
         <div role="group" aria-label="Canvas zoom" className="flex items-center gap-2">
-          <Button size="icon-sm" variant="ghost" className="border-0 shadow-none" aria-label="Zoom out" onClick={() => zoomBy(-0.1)}>−</Button>
+          <Button size="icon-sm" variant="ghost" className="border-0 text-muted-foreground shadow-none" aria-label="Zoom out" onClick={() => zoomBy(-0.1)}>−</Button>
           <output className="text-center text-xs tabular-nums">{Math.round(camera.scale * 100)}%</output>
-          <Button size="icon-sm" variant="ghost" className="border-0 shadow-none" aria-label="Zoom in" onClick={() => zoomBy(0.1)}>+</Button>
-          <Button size="sm" variant="ghost" className="border-0 shadow-none" aria-label="Fit preview" onClick={() => { fitted.current = true; fit() }}>Fit</Button>
+          <Button size="icon-sm" variant="ghost" className="border-0 text-muted-foreground shadow-none" aria-label="Zoom in" onClick={() => zoomBy(0.1)}>+</Button>
+          <Button size="sm" variant="ghost" className="border-0 text-muted-foreground shadow-none" aria-label="Fit preview" onClick={() => { fitted.current = true; fit() }}>Fit</Button>
         </div>,
         zoomHost,
       )}

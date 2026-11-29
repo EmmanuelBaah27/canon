@@ -13,3 +13,9 @@ test('pans in screen pixels and fits the whole preview at the center', () => {
   expect(panCamera(fit, { x: -35, y: -45 })).toEqual({ x: -35, y: -45, scale: fit.scale })
   expect(fitCamera(120, 120, 720, 420, 48).scale).toBe(60 / 720)
 })
+
+test('starts at actual size when the preview already fits', () => {
+  expect(fitCamera(720, 420, 720, 420, 48).scale).toBe(1)
+  expect(fitCamera(760, 440, 720, 420, 48).scale).toBe(1)
+  expect(fitCamera(719, 420, 720, 420, 48).scale).toBeLessThan(1)
+})

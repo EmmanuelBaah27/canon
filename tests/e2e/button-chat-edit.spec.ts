@@ -1,3 +1,4 @@
+import { dialSection } from './dialkit-section'
 import { expect, test } from 'playwright/test'
 
 test('updates Button editors from the selected workspace revision', async ({ page }) => {
@@ -12,8 +13,8 @@ test('updates Button editors from the selected workspace revision', async ({ pag
   await expect(page.getByRole('contentinfo').getByRole('button', { name: 'Fit preview' })).toBeVisible()
   await expect(page.getByRole('group', { name: 'Preview configuration' })).toHaveCount(0)
   const button = page.getByRole('button', { name: 'Save workspace', exact: true })
-  const background = page.getByRole('button', { name: /^Background Shade/i })
-  const text = page.getByRole('button', { name: /^Text Shade/i })
+  const background = dialSection(page, 'Background').getByRole('button', { name: /^Shade/i })
+  const text = dialSection(page, 'Typography').getByRole('button', { name: /^Shade/i })
   await expect(button).toHaveClass(/bg-accent/)
   await expect(background).toBeVisible()
   await expect(text).toBeVisible()

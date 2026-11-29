@@ -2,21 +2,22 @@ import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore
 import { workbenchCameraChange } from '@/lab/workbench-camera'
 import { createPortal } from 'react-dom'
 import { Button } from '@/components/ui/button'
-import { Trash2Icon } from 'lucide-react'
+import { Trash2Icon } from '@/components/ui/icons'
 import { resolveCanonPreviewExample } from '@/design-system/preview-examples'
 import { workbenchValues } from './workbench-selection'
+import { isPreviewProperty } from './dialkit-model'
 import { collectRenderedLayers, type RenderedLayer } from './rendered-layers'
 import type { WorkbenchLayer } from './workbench-layers'
 import { workspaceInputProps } from './workspace-input'
 import { sourceDraftStore } from './source-draft'
 import { resolveImportedPreview } from './preview-content'
 import { ExternalPreviewFrame, type FramePreview } from './external-preview-frame'
-import { borderClass, borderProposalName, borderWidthOverride, primitiveBorderTrial, type BorderEvidence } from './visual-editors'
+import { borderClass, borderColorOverride, borderWidthOverride, primitiveBorderTrial, type BorderEvidence } from './visual-editors'
 
 type Loaded = { key: string; Component?: ComponentType<Record<string, unknown>>; menu?: { Item: PreviewPart; Trigger: PreviewPart; Content: PreviewPart } }
 type PreviewPart = ComponentType<Record<string, unknown>>
 
-function LayerHighlight({ element, viewport }: { element: HTMLElement; viewport?: HTMLElement }) {
+function LayerHighlight({ element, viewport }: { element: Element; viewport?: HTMLElement }) {
   const [bounds, setBounds] = useState<{ rect: DOMRect; clip?: DOMRect }>()
   useLayoutEffect(() => {
     const measure = () => setBounds({ rect: element.getBoundingClientRect(), clip: viewport?.getBoundingClientRect() })
@@ -52,8 +53,11 @@ function LayerHighlight({ element, viewport }: { element: HTMLElement; viewport?
   )
 }
 
-export function ConnectedPreview({ draftId, border, previewModule, frame, previewProps, partProps, valueScope, toolbarControls, layer, showOutline = true, layers, onSelectLayer, onRenderedLayers, revisionError }: {
-  draftId: string; border?: BorderEvidence; previewModule?: string; frame?: FramePreview; revisionError?: string
+export function ConnectedPreview({ draftId, border, previewModule, frame, previewProps, partProps, valueScope, toolbarControls, layer, showOutline = true, layers, onSelectLayer, onRenderedLayers, onPreviewReady, onPreviewError, onPreviewDetails, pending = false, unavailable = false }: {
+  draftId: string; border?: BorderEvidence; previewModule?: string; frame?: FramePreview; pending?: boolean; unavailable?: boolean
+  onPreviewReady?: () => void
+  onPreviewError?: (message: string) => void
+  onPreviewDetails?: (kind: string) => void
   previewProps?: Record<string, string | boolean>
   partProps?: Record<string, Record<string, string | boolean>>
   valueScope?: string
@@ -68,7 +72,7 @@ export function ConnectedPreview({ draftId, border, previewModule, frame, previe
   const draft = drafts.find((item) => item.id === draftId)
   const [loaded, setLoaded] = useState<Loaded & { url?: string }>()
   const [openUsage, setOpenUsage] = useState(false)
-  const [highlightedElement, setHighlightedElement] = useState<HTMLElement | null>(null)
+  const [highlightedElement, setHighlightedElement] = useState<Element | null>(null)
   const [viewport, setViewport] = useState<HTMLElement>()
   const [renderedHost, setRenderedHost] = useState<HTMLElement | null>(null)
   const [menuItem, setMenuItem] = useState<HTMLElement | null>(null)
@@ -91,19 +95,15 @@ export function ConnectedPreview({ draftId, border, previewModule, frame, previe
   const url = previewModule ?? draft?.previewModule
   const exportName = draft?.manifest.source.exportName
   const repositoryId = draft?.repositoryId
-  const path = draft?.manifest.source.path
   const commit = draft?.designSystemCommit
   const key = `${draftId}:${commit}:${url}:${exportName}`
 
   useEffect(() => {
-    if (frame || !exportName || !repositoryId) return
+    if (pending || unavailable || frame || !exportName || !repositoryId) return
     let active = true
     async function load() {
-      const moduleUrl = url ?? await fetch('/__lab/draft/preview-module', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ repositoryId, path, commit, exportName }),
-      }).then((response) => response.json()).then((result) => result.previewModule as string | undefined)
-      if (!moduleUrl) return { key }
+      if (!url) return { key }
+      const moduleUrl = url
       const module = await import(/* @vite-ignore */ moduleUrl)
       const { DropdownMenuItem: Item, DropdownMenuTrigger: Trigger, DropdownMenuContent: Content } = module
       return { key, url: moduleUrl,
@@ -111,17 +111,25 @@ export function ConnectedPreview({ draftId, border, previewModule, frame, previe
         menu: exportName === 'DropdownMenu' && [Item, Trigger, Content].every((part) => typeof part === 'function')
           ? { Item, Trigger, Content } : undefined }
     }
-    void load().then((result) => { if (active) setLoaded(result) }, () => { if (active) setLoaded({ key }) })
+    void load().then((result) => {
+      if (!active) return
+      if (!result.Component) {
+        onPreviewError?.('Canon could not find the component in its source module.')
+        return
+      }
+      setLoaded(result)
+    }, () => { if (active) onPreviewError?.('The component module failed to load.') })
     return () => { active = false }
-  }, [key, url, exportName, repositoryId, path, commit, frame])
+  }, [key, url, exportName, repositoryId, frame, pending, unavailable, onPreviewError])
+
+  useEffect(() => {
+    if (loaded?.key === key && loaded.Component) onPreviewReady?.()
+  }, [key, loaded, onPreviewReady])
 
   useLayoutEffect(() => {
     if (!onRenderedLayers || frame) return
     const host = menuItem ?? renderedHost
-    if (!host) {
-      onRenderedLayers([])
-      return
-    }
+    if (!host) return
     const publish = () => onRenderedLayers(collectRenderedLayers(
       menuItem ? [menuItem] : Array.from(host.children), menuItem ? 'item' : 'root',
       (element) => getComputedStyle(element).display !== 'none',
@@ -137,57 +145,62 @@ export function ConnectedPreview({ draftId, border, previewModule, frame, previe
     }
   }, [frame, menuItem, renderedHost, onRenderedLayers])
 
-  if (!draft) return null
-  const values = workbenchValues(draft.values, valueScope)
+  const values = workbenchValues(draft?.values ?? {}, valueScope)
   const hasWorkspaceUsage = Boolean(loaded?.key === key && loaded.url && exportName === 'Input')
-  const content = resolveImportedPreview(draft.manifest, { ...values, ...previewProps },
+  const content = draft && resolveImportedPreview(draft.manifest, { ...values, ...previewProps },
     hasWorkspaceUsage && openUsage ? { ...workspaceInputProps, 'aria-label': 'Workspace name' } : undefined)
+  const previewKind = loaded?.menu ? 'Generated example' : content?.kind
+  const hasPreview = Boolean(frame || loaded?.Component)
+  useEffect(() => {
+    if (hasPreview && previewKind) onPreviewDetails?.(previewKind)
+  }, [hasPreview, previewKind, onPreviewDetails])
+
+  if (!draft || !content) return null
   const overrides = Object.fromEntries(draft.controls.flatMap((control) =>
-    control.section === 'properties' && !toolbarControls?.has(control.id) && Object.hasOwn(values, control.id) ? [[control.id, values[control.id]]] : []))
+    isPreviewProperty(control) && !toolbarControls?.has(control.id) && Object.hasOwn(values, control.id) ? [[control.id, values[control.id]]] : []))
   const declaredIcon = content.kind === 'Generated example' && draft.manifest.source.path === 'src/components/ui/button.tsx'
     ? resolveCanonPreviewExample('Button', { size: typeof previewProps?.size === 'string' ? previewProps.size : undefined })?.({ saved: false })
     : undefined
   const renderedProps = { ...content.props, ...overrides, ...previewProps,
     ...(declaredIcon ? { children: declaredIcon.children, 'aria-label': declaredIcon.accessibleLabel } : {}) }
-  const SourceComponent = loaded?.key === key ? loaded.Component : undefined
+  const SourceComponent = loaded?.Component
   const borderOverride = border?.original ? borderClass(border, values) : undefined
   const properties = ['Border', 'Background', 'Text', 'Icon'] as const
   const available = properties.filter((property) => property === 'Border' ? border?.original : border?.colors?.[property])
   const trial = (property: typeof properties[number]) => border && available.includes(property)
     ? primitiveBorderTrial(border, values[`try${property}Color`])?.value : undefined
   const icon = partProps?.item?.variant === 'default' ? undefined : trial('Icon')
-  const menu = loaded?.key === key ? loaded.menu : undefined
+  const menu = loaded?.menu
   const contentLayer = layers?.find(({ id }) => id === 'content')
   const contentEditor = contentLayer?.editor
   const savedContent = values.workbenchContent
   const contentValues = savedContent && typeof savedContent === 'object' ? savedContent as Record<string, unknown> : {}
   const contentBackground = contentEditor && primitiveBorderTrial(contentEditor, contentValues.tryBackgroundColor)?.value
-  const contentProposal = contentValues.backgroundProposal
-  const proposedBackground = contentEditor && contentProposal && typeof contentProposal === 'object' && 'primitive' in contentProposal
-    ? primitiveBorderTrial(contentEditor, contentProposal.primitive)?.primitive : undefined
   const selectedRef = (id: string) => layer?.id === id ? setHighlightedElement : undefined
+  const focusControl = previewProps?.['data-canon-preview-focus'] && layers?.find(({ id }) => id === 'root')
+    ?.visualControls?.find(({ label }) => label === 'Focus ring width')
+  const focusValue = focusControl && (workbenchValues(values, 'visualSlots')[focusControl.id] ?? focusControl.original)
+  const focusWidth = typeof focusValue === 'string' ? /ring-([0-4])$/.exec(focusValue)?.[1] : undefined
+  const [focusToken, focusOpacity] = focusControl ? (focusControl.focusColor ?? 'ring').split('/') : []
+  const focusColor = focusToken && `var(--color-${focusToken}, var(--${focusToken}))`
+  const focusShadow = focusWidth && focusColor
+    ? `0 0 0 ${focusWidth}px ${focusOpacity ? `color-mix(in oklab, ${focusColor} ${focusOpacity}%, transparent)` : focusColor}`
+    : undefined
   const style = {
     ...(content.props.style && typeof content.props.style === 'object' ? content.props.style : {}),
-    borderColor: values.borderVisible === false ? undefined : trial('Border'),
+    ...(focusShadow ? { boxShadow: focusShadow } : {}),
+    borderColor: border?.original ? borderColorOverride(border, values) : undefined,
     borderWidth: border ? borderWidthOverride(border, values) : undefined,
     backgroundColor: trial('Background'),
     color: trial('Text'),
     ...(icon ? { '--canon-preview-icon-color': icon } : {}),
   }
-  const proposals = available.flatMap((property) => {
-    const proposal = values[`${property.toLowerCase()}Proposal`]
-    const selected = border && proposal && typeof proposal === 'object' && 'primitive' in proposal
-      ? primitiveBorderTrial(border, proposal.primitive) : undefined
-    return selected ? [{ property, ...selected }] : []
-  })
   return (
     <div ref={attachViewport} data-source-repository={draft.repositoryId} data-source-commit={draft.designSystemCommit} className="flex w-full flex-col items-center gap-4">
       {showOutline && menu && highlightedElement && <LayerHighlight element={highlightedElement} viewport={viewport} />}
       {frame ? <>
-        <ExternalPreviewFrame frame={frame} onRenderedLayers={onRenderedLayers} gestures={Boolean(viewport)} props={{ ...content.props, ...overrides, ...previewProps,
+        <ExternalPreviewFrame frame={frame} onPreviewReady={onPreviewReady} onPreviewError={onPreviewError} onRenderedLayers={onRenderedLayers} gestures={Boolean(viewport)} props={{ ...content.props, ...overrides, ...previewProps,
           style: { ...style, borderWidth: values.borderVisible === false && border?.original ? 0 : style.borderWidth } }} />
-        <span className="font-mono text-xs text-muted-foreground">{content.kind} · Isolated source component</span>
-        {proposals.map(({ property, primitive }) => <p key={property} role="status" className="text-xs text-muted-foreground">Proposed token: {borderProposalName(draft.manifest.name, property)} → {primitive}</p>)}
       </> : SourceComponent ? <>
         <div className={icon ? 'w-64 [&_svg]:text-[color:var(--canon-preview-icon-color)]!' : 'w-64'}>
           {menu ? <SourceComponent open={previewProps?.open !== false} modal={false}>
@@ -204,29 +217,19 @@ export function ConnectedPreview({ draftId, border, previewModule, frame, previe
                   event.stopPropagation()
                   onSelectLayer?.('item')
                 }}>
-                <Trash2Icon aria-hidden="true" style={{ color: icon }} />
-                <span className="whitespace-nowrap">Delete workspace</span>
+                <Trash2Icon aria-hidden="true" ref={selectedRef('rendered:item/svg:1')} style={{ color: icon }} />
+                <span data-canon-inherited-label ref={selectedRef('rendered:item/text:1')} className="whitespace-nowrap">Delete workspace</span>
               </menu.Item>
             </menu.Content>
-          </SourceComponent> : <div ref={onRenderedLayers ? setRenderedHost : undefined} className="contents">
+          </SourceComponent> : <div ref={onRenderedLayers ? setRenderedHost : undefined} className={exportName === 'Button' ? 'flex justify-center' : 'contents'}>
             <SourceComponent key={content.kind} {...renderedProps} {...(borderOverride ? { className: borderOverride } : {})} style={style} />
           </div>}
         </div>
         {hasWorkspaceUsage && <Button variant="outline" onClick={() => setOpenUsage(!openUsage)}>
           {openUsage ? 'Close workspace form usage' : 'Open workspace form usage'}
         </Button>}
-        {!menu && <span className="font-mono text-xs text-muted-foreground">{content.kind} · Source component</span>}
-        {proposals.map(({ property, primitive }) => <p key={property} role="status" className="text-xs text-muted-foreground">Proposed token: {borderProposalName(draft.manifest.name, property)} → {primitive}</p>)}
-        {contentLayer && proposedBackground &&
-          <p role="status" className="text-xs text-muted-foreground">Proposed token: {borderProposalName(contentLayer.source?.exportName ?? draft.manifest.name, 'Background')} → {proposedBackground}</p>}
-        {layer?.id === 'content' && typeof contentValues.colorProposalMessage === 'string' && contentValues.colorProposalMessage &&
-          <p role="status" className="text-xs text-muted-foreground">{contentValues.colorProposalMessage}</p>}
-        {typeof values.colorProposalMessage === 'string' && values.colorProposalMessage &&
-          <p role="status" className="text-xs text-muted-foreground">{values.colorProposalMessage}</p>}
-      </> : <p role="status">{loaded?.key !== key ? 'Loading source component…' : 'Preview unavailable for this source snapshot.'}</p>}
+      </> : <p role="status">{unavailable ? 'Preview unavailable.' : 'Loading source component…'}</p>}
       {content.conflict && <p role="status">Multiple preview examples matched. Canon used the next available source.</p>}
-      {revisionError && <p role="status" className="text-xs text-destructive">{revisionError}</p>}
-      {!menu && <span className="font-mono text-xs text-muted-foreground">Source draft · {draft.manifest.source.path}</span>}
     </div>
   )
 }

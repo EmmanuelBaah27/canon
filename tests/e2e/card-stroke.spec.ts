@@ -1,3 +1,4 @@
+import { dialSection } from './dialkit-section'
 import { expect, test } from 'playwright/test'
 
 test('registers Border for a Card source edit and unregisters it on undo', async ({ page }) => {
@@ -9,10 +10,10 @@ test('registers Border for a Card source edit and unregisters it on undo', async
   await expect(page.getByRole('contentinfo').getByRole('button', { name: 'Fit preview' })).toBeVisible()
   await expect(page.getByRole('group', { name: 'Preview configuration' })).toHaveCount(0)
   const card = page.locator('[data-card-stroke]')
-  const shade = page.getByRole('button', { name: /^Shade/i })
+  const shade = dialSection(page, 'Border').getByRole('button', { name: /^Shade/i })
   await expect(card).toHaveCSS('border-top-width', '1px')
   await expect(shade).toBeVisible()
-  await page.getByRole('button', { name: /^Border Width/i }).click()
+  await page.getByRole('button', { name: /^Width/i }).click()
   await page.getByRole('option', { name: '2', exact: true }).click()
   await expect(card).toHaveCSS('border-top-width', '2px')
   await shade.click()
@@ -21,8 +22,8 @@ test('registers Border for a Card source edit and unregisters it on undo', async
   await page.getByRole('banner').getByRole('button', { name: 'Undo stroke' }).click()
   await expect(card).toHaveCSS('border-top-width', '0px')
   await expect(shade).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /^Border Width/i })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /^Background Shade/i })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Width/i })).toHaveCount(0)
+  await expect(dialSection(page, 'Background').getByRole('button', { name: /^Shade/i })).toBeVisible()
   await page.getByRole('button', { name: 'Redo stroke' }).click()
   await expect(card).toHaveCSS('border-top-width', '2px')
   await expect(shade).toBeVisible()

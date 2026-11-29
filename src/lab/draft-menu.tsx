@@ -1,18 +1,28 @@
-import { CopyIcon, EllipsisIcon, Trash2Icon } from 'lucide-react'
+import { CodeXmlIcon, PlayIcon, EllipsisIcon, Trash2Icon } from '@/components/ui/icons'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { sourceDraftStore } from '@/canon/source-draft'
 import { isDraft, type Specimen } from '@/specimens'
 
-export function DraftMenu({ specimen, copyCode }: { specimen: Specimen; copyCode?: () => void }) {
+export function DraftMenu({ specimen, copyCode, filmTheme }: {
+  specimen: Specimen
+  copyCode?: () => void
+  filmTheme?: 'dark' | 'light'
+}) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
+  function requestDiscard() {
+    setError('')
+    setOpen(true)
+  }
+
   const canDiscard = isDraft(specimen) && (import.meta.env.DEV || Boolean(specimen.sourceDraft))
-  if (!canDiscard && !copyCode) return null
+  const films = filmTheme ? specimen.films : []
+  if (!canDiscard && !copyCode && !films.length) return null
 
   async function discard() {
     setBusy(true)
@@ -39,24 +49,42 @@ export function DraftMenu({ specimen, copyCode }: { specimen: Specimen; copyCode
 
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button aria-label={canDiscard ? 'Draft menu' : 'Workbench menu'} variant="ghost" size="icon-sm">
-            <EllipsisIcon />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {copyCode && <DropdownMenuItem onSelect={copyCode}><CopyIcon />Copy code</DropdownMenuItem>}
-          {copyCode && canDiscard && <DropdownMenuSeparator />}
-          {canDiscard && <DropdownMenuItem variant="destructive" onSelect={() => {
-            setError('')
-            setOpen(true)
-          }}>
-            <Trash2Icon />
-            Discard draft
-          </DropdownMenuItem>}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {filmTheme ? (
+        <>
+          {canDiscard && <Button aria-label="Discard draft" title="Discard draft" variant="ghost" size="icon-sm"
+            onClick={requestDiscard}><Trash2Icon className="text-muted-foreground" /></Button>}
+          {copyCode && <Button aria-label="Copy code" title="Copy code" variant="ghost" size="icon-sm" onClick={copyCode}><CodeXmlIcon className="text-muted-foreground" /></Button>}
+          {films.map((film) => (
+            <Button key={film} variant="ghost" size="icon-sm" asChild>
+              <a aria-label={films.length === 1 ? 'Play prototype' : `Play ${film}`} title="Play prototype"
+                href={`/film.html?film=${film}&theme=${filmTheme}&from=${specimen.slug}`}><PlayIcon className="text-muted-foreground" /></a>
+            </Button>
+          ))}
+        </>
+      ) : (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button aria-label={canDiscard ? 'Draft menu' : 'Workbench menu'} variant="ghost" size="icon-sm">
+              <EllipsisIcon />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {films.map((film) => (
+              <DropdownMenuItem key={film} asChild>
+                <a href={`/film.html?film=${film}&theme=${filmTheme}&from=${specimen.slug}`}>
+                  <PlayIcon />
+                  {films.length === 1 ? 'Film' : `Film: ${film}`}
+                </a>
+              </DropdownMenuItem>
+            ))}
+            {copyCode && <DropdownMenuItem onSelect={copyCode}><CodeXmlIcon />Copy code</DropdownMenuItem>}
+            {canDiscard && <DropdownMenuItem variant="destructive" onSelect={requestDiscard}>
+              <Trash2Icon />
+              Discard draft
+            </DropdownMenuItem>}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
       <Dialog open={open} onOpenChange={(next) => { if (!busy) setOpen(next) }}>
         <DialogContent>
           <div className="flex flex-col gap-4 p-4">

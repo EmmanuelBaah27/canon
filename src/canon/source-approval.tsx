@@ -4,7 +4,12 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } 
 import type { SourceDraft } from './source-draft'
 import { workbenchValues } from './workbench-selection'
 
-type Review = { id: string; files: { path: string; diff: string }[] }
+type Review = {
+  id?: string
+  applyBlocked?: string
+  files: { path: string; diff: string }[]
+  semanticTokens?: { name: string; value: string }[]
+}
 
 async function request<T>(action: string, payload: object): Promise<T> {
   const response = await fetch('/__lab/draft/' + action, {
@@ -25,18 +30,25 @@ function reviewTargets(draft: SourceDraft) {
     } catch { continue }
   }
   const hasCandidate = (values: Record<string, unknown>) =>
-    values.borderVisible === false || typeof values.borderWidth === 'string' || typeof values.borderColor === 'string'
+    typeof values.borderVisible === 'boolean' || typeof values.borderWidth === 'string' || typeof values.borderColor === 'string'
     || Object.entries(workbenchValues(values, 'visualSlots')).some(([id, value]) => value !== id.slice(id.indexOf(':') + 1))
     || ['Border', 'Background', 'Text', 'Icon'].some((property) => {
       const proposal = workbenchValues(values, property.toLowerCase() + 'Proposal')
       return typeof proposal.primitive === 'string' && proposal.primitive === values[`try${property}Color`]
     })
   return scopes.flatMap(({ choices, values }) => {
-    if (draft.manifest.source.exportName !== 'DropdownMenu') return hasCandidate(values)
-      ? [{ part: draft.manifest.source.exportName, choices, values }] : []
+    const exportName = draft.manifest.source.exportName
+    const part = exportName === 'DropdownMenu' ? 'DropdownMenuItem' : exportName
+    const inner = Object.keys(workbenchValues(values, 'layerEdits')).flatMap((slot) => {
+      const layer = workbenchValues(workbenchValues(values, 'layerEdits'), slot)
+      return hasCandidate(layer) ? [{ part, slot, choices, values: layer }] : []
+    })
     const content = workbenchValues(values, 'workbenchContent')
-    return [hasCandidate(values) && { part: 'DropdownMenuItem', choices, values },
-      hasCandidate(content) && { part: 'DropdownMenuContent', choices, values: content }].filter(Boolean)
+    return [
+      ...inner,
+      ...(hasCandidate(values) ? [{ part, choices, values }] : []),
+      ...(exportName === 'DropdownMenu' && hasCandidate(content) ? [{ part: 'DropdownMenuContent', choices, values: content }] : []),
+    ]
   })
 }
 
@@ -73,7 +85,7 @@ export function SourceApproval({ draft, sourceRevision }: { draft: SourceDraft; 
   }, [payload, fingerprint, applied, busy, draft.repositoryId])
 
   async function apply() {
-    if (!currentReview?.files.length) return
+    if (!currentReview?.id || !currentReview.files.length) return
     setBusy(true)
     setError('')
     try {
@@ -87,28 +99,42 @@ export function SourceApproval({ draft, sourceRevision }: { draft: SourceDraft; 
     finally { setBusy(false) }
   }
 
-  if (!open && (!payload || fingerprint === applied || !currentReview?.files.length)) return null
+  if (!open && (!payload || fingerprint === applied || (!currentReview?.files.length && !error))) return null
   return (
     <Dialog open={open} onOpenChange={(next) => {
       setOpen(next)
       if (!next) setMessage('')
     }}>
-      <DialogTrigger asChild><Button size="sm" variant="outline">Review source edits</Button></DialogTrigger>
+      <DialogTrigger asChild><Button size="sm">Review edits</Button></DialogTrigger>
       <DialogContent>
         <div className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4">
           <DialogTitle>Review shared source edits</DialogTitle>
           <DialogDescription>Review the pending source changes across this draft before applying them to the connected checkout.</DialogDescription>
           {busy && <p role="status" className="text-sm text-muted-foreground">Working on the source patch…</p>}
-          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          {(error || currentReview?.applyBlocked) && <p role="alert" className="text-sm text-destructive">{error || currentReview?.applyBlocked}</p>}
           {message && <p role="status" className="text-sm text-foreground">{message}</p>}
+          {Boolean(currentReview?.semanticTokens?.length) && (
+            <section className="flex flex-col gap-2">
+              <h3 className="text-sm font-medium">Proposed semantic tokens</h3>
+              <ul className="font-mono text-xs">
+                {currentReview?.semanticTokens?.map(({ name, value }) => <li key={name}>{name} → {value}</li>)}
+              </ul>
+            </section>
+          )}
           {currentReview?.files.map(({ path, diff }) => (
             <section key={path} className="flex flex-col gap-2">
               <h3 className="font-mono text-xs">{path}</h3>
-              <pre className="max-h-48 overflow-auto rounded-md bg-muted p-2 text-xs">{diff}</pre>
+              <pre className="max-h-48 min-w-0 overflow-x-hidden overflow-y-auto rounded-md bg-muted p-2 text-xs whitespace-pre-wrap wrap-anywhere">
+                {diff.split('\n').map((line, index) => (
+                  <span key={index} className={line.startsWith('+ ') ? 'review-diff-added' : line.startsWith('- ') ? 'text-destructive' : undefined}>
+                    {index > 0 ? '\n' : ''}{line}
+                  </span>
+                ))}
+              </pre>
             </section>
           ))}
           <div className="flex justify-end gap-2">
-            {Boolean(currentReview?.files.length) &&
+            {currentReview?.id &&
               <Button size="sm" disabled={busy} onClick={() => void apply()}>Approve and apply</Button>}
           </div>
         </div>

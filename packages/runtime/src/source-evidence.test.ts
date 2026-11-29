@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import {
+  componentVisualSlots,
   deriveCheckboxPreview,
   extractPublicProperties,
 } from "./source-evidence";
@@ -156,4 +157,39 @@ it('does not invent values for unresolved module imports or unsupported token ex
 it('keeps quoted React style property identities when resolving aliased token bindings', () => {
   const source="import * as Check from '@radix-ui/react-checkbox'; import { tokens as palette } from './tokens'; export const Checkbox=(props:{checked?:boolean})=><Check.Root checked={props.checked} style={{'width':palette.size.control,'--control':palette.size.control}}/>;";
   expect(deriveCheckboxPreview(source,'Checkbox.tsx',[])?.inlineBindings).toEqual([{property:'width',token:'palette.size.control'},{property:'--control',token:'palette.size.control'}]);
+});
+
+it("binds only unique, literal inner class definitions", () => {
+  const source = `export function Slider({ props }) {
+    return <div data-slot="root" className="rounded-lg">
+      <span data-slot="track" className='rounded-full' />
+      <span data-slot="duplicate" className="rounded-sm" />
+      <span data-slot="duplicate" className="rounded-md" />
+      <span data-slot="dynamic" className={props.className} />
+      <span data-slot="spread" className="rounded-lg" {...props} />
+    </div>
+  }`;
+  const { slots, excluded } = componentVisualSlots(source, "Slider");
+  expect(slots.map(({ slot, start, end }) => [slot, source.slice(start, end)]))
+    .toEqual([["track", "'rounded-full'"]]);
+  expect(excluded).toHaveLength(5);
+});
+
+
+it("maps static cn calls and a uniquely used variant helper to their definitions", () => {
+  const source = `
+    const trackVariants = cva('rounded-full', {variants: {size: {default: 'size-5', sm: 'size-4'}}, defaultVariants: {size: 'default'}});
+    export function Slider({ size = 'default' }) {
+      return <div><span data-slot="label" className={cn('text-sm', ['font-medium'])} />
+        <span data-slot="track" className={cn(trackVariants({size}))} />
+        <span data-slot="dynamic" className={cn('gap-2', getUserClasses())} /></div>
+    }`;
+  const { slots } = componentVisualSlots(source, "Slider");
+  expect(slots.map(({ slot, start, end }) => [slot, source.slice(start, end)]))
+    .toEqual([
+      ["label", "cn('text-sm', ['font-medium'])"],
+      ["track", "cva('rounded-full', {variants: {size: {default: 'size-5', sm: 'size-4'}}, defaultVariants: {size: 'default'}})"],
+    ]);
+  expect(componentVisualSlots(source + " const other = trackVariants();", "Slider").slots.map(({ slot }) => slot))
+    .toEqual(["label"]);
 });

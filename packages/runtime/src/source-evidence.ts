@@ -31,13 +31,12 @@ function selectedFunction(
     }
     if (ts.isVariableStatement(statement))
       for (const declaration of statement.declarationList.declarations) {
-        if (
-          ts.isIdentifier(declaration.name) &&
-          declaration.initializer &&
-          (ts.isArrowFunction(declaration.initializer) ||
-            ts.isFunctionExpression(declaration.initializer))
-        ) {
-          declarations.set(declaration.name.text, declaration.initializer);
+        const initializer = declaration.initializer;
+        const candidate = initializer && ts.isCallExpression(initializer) && initializer.expression.getText(file) === "React.forwardRef"
+          ? initializer.arguments[0] : initializer;
+        if (ts.isIdentifier(declaration.name) && candidate &&
+          (ts.isArrowFunction(candidate) || ts.isFunctionExpression(candidate))) {
+          declarations.set(declaration.name.text, candidate);
           if (exported)
             exports.set(declaration.name.text, declaration.name.text);
         }
@@ -81,6 +80,31 @@ function literalBoolean(expression: ts.Expression): boolean | undefined {
   return undefined;
 }
 /** Static parsing only: repository modules, scripts and hooks are never evaluated. */
+function cvaVariantType(file: ts.SourceFile, type: ts.TypeReferenceNode) {
+  if (type.typeName.getText(file) !== "VariantProps" || type.typeArguments?.length !== 1) return;
+  const argument = type.typeArguments[0];
+  if (!ts.isTypeQueryNode(argument) || !ts.isIdentifier(argument.exprName)) return;
+  const name = argument.exprName.text;
+  const declarations = file.statements.filter(ts.isVariableStatement)
+    .flatMap(({ declarationList }) => [...declarationList.declarations])
+    .filter((entry) => ts.isIdentifier(entry.name) && entry.name.text === name);
+  const call = declarations.length === 1 ? declarations[0].initializer : undefined;
+  if (!call || !ts.isCallExpression(call) || !ts.isIdentifier(call.expression) || call.expression.text !== "cva") return;
+  const field = (node: ts.Expression | undefined, key: string) =>
+    node && ts.isObjectLiteralExpression(node)
+      ? node.properties.filter(ts.isPropertyAssignment).find((entry) => declaredMemberKey(entry.name) === key)?.initializer
+      : undefined;
+  const variants = field(call.arguments[1], "variants");
+  if (!variants || !ts.isObjectLiteralExpression(variants) || !variants.properties.every(ts.isPropertyAssignment)) return;
+  return { call, variants, defaults: field(call.arguments[1], "defaultVariants"), field };
+}
+
+function isIntrinsicProps(file: ts.SourceFile, type: ts.TypeReferenceNode) {
+  return type.typeName.getText(file) === "React.ComponentProps" && type.typeArguments?.length === 1
+    && ts.isLiteralTypeNode(type.typeArguments[0]) && ts.isStringLiteral(type.typeArguments[0].literal)
+    && ["span", "button", "input", "select", "textarea", "div", "a", "label"].includes(type.typeArguments[0].literal.text);
+}
+
 export function extractPublicProperties(
   source: string,
   exportName: string,
@@ -134,26 +158,50 @@ export function extractPublicProperties(
     }
   }
   if (!type)
-    return [{ name: "public contract", kind: "complex", ambiguous: true }];
+    return [{ name: "public contract", kind: "complex", ambiguous: true, unresolvedTypes: [] }];
   const members: ts.TypeElement[] = [];
-  let unresolved = false;
+  const variants: PropertyEvidence[] = [];
+  const unresolved = new Set<string>();
   const seen = new Set<ts.Node>();
   const resolve = (node: ts.TypeNode | ts.InterfaceDeclaration) => {
     if (seen.has(node)) {
-      unresolved = true;
+      unresolved.add(node.getText(file));
       return;
     }
     seen.add(node);
     if (ts.isTypeLiteralNode(node) || ts.isInterfaceDeclaration(node)) {
       members.push(...node.members);
-      if (ts.isInterfaceDeclaration(node) && node.heritageClauses?.length)
-        unresolved = true;
+      if (ts.isInterfaceDeclaration(node)) {
+        for (const clause of node.heritageClauses ?? [])
+          for (const base of clause.types) unresolved.add(base.getText(file));
+      }
     } else if (ts.isTypeReferenceNode(node)) {
       const target = declarations.get(node.typeName.getText(file));
       if (target) resolve(target);
-      else unresolved = true;
+      else if (!isIntrinsicProps(file, node)) {
+        const cva = cvaVariantType(file, node);
+        if (!cva) unresolved.add(node.getText(file));
+        else for (const branch of cva.variants.properties.filter(ts.isPropertyAssignment)) {
+          const name = declaredMemberKey(branch.name);
+          if (!name || !ts.isObjectLiteralExpression(branch.initializer)
+            || !branch.initializer.properties.every(ts.isPropertyAssignment)) {
+            unresolved.add(branch.getText(file));
+            continue;
+          }
+          const options = branch.initializer.properties.flatMap((prop) => declaredMemberKey(prop.name) ?? []);
+          if (options.length !== branch.initializer.properties.length || !options.length) {
+            unresolved.add(branch.getText(file));
+            continue;
+          }
+          const fallback = cva.field(cva.defaults, name);
+          const defaultValue = defaults.get(name) ?? (fallback && ts.isStringLiteral(fallback) ? fallback.text : undefined);
+          variants.push({ name, kind: "variant", options, defaultValue,
+            // Only preview axes with a proven public binding get a toolbar control.
+            structural: true });
+        }
+      }
     } else if (ts.isIntersectionTypeNode(node)) node.types.forEach(resolve);
-    else unresolved = true;
+    else unresolved.add(node.getText(file));
   };
   resolve(type);
   const properties: PropertyEvidence[] = [];
@@ -220,11 +268,13 @@ export function extractPublicProperties(
     )
       property.kind = property.name as PropertyEvidence["kind"];
   }
-  if (unresolved)
+  properties.push(...variants.filter(({ name }) => !properties.some((property) => property.name === name)));
+  if (unresolved.size)
     properties.push({
       name: "public contract",
       kind: "complex",
       ambiguous: true,
+      unresolvedTypes: [...unresolved],
     });
   return properties;
 }
@@ -243,6 +293,124 @@ export function componentBodyRange(source: string, exportName: string): { start:
   };
 }
 
+/** Locate static class definitions on inner elements without evaluating the component. */
+export function componentVisualSlots(source: string, exportName: string) {
+  const file = ts.createSourceFile("component.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const component = selectedFunction(file, exportName);
+  type Axis = "variant" | "size";
+  type Entry = {
+    slot?: string; start: number; end: number; attributeEnd: number;
+    canPreviewAppearance: boolean; label?: string; fixed?: Partial<Record<Axis, string>>;
+    axes?: Partial<Record<Axis, { values: string[]; defaultId: string }>>;
+  };
+  const entries: Entry[] = [];
+  const attributes: { start: number; end: number }[] = [];
+  const names = new Map<string, number>();
+  const declarations = file.statements.filter(ts.isVariableStatement)
+    .flatMap(({ declarationList }) => declarationList.flags & ts.NodeFlags.Const ? [...declarationList.declarations] : []);
+  const classList = (node: ts.Expression): boolean => ts.isStringLiteral(node) ||
+    ts.isArrayLiteralExpression(node) && node.elements.every(classList);
+  const objectFields = (node: ts.Expression | undefined) =>
+    node && ts.isObjectLiteralExpression(node) && node.properties.every(ts.isPropertyAssignment)
+      ? node.properties as ts.NodeArray<ts.PropertyAssignment> : undefined;
+  const field = (node: ts.Expression | undefined, key: string) =>
+    objectFields(node)?.find(({ name }) => declaredMemberKey(name) === key)?.initializer;
+  function definition(classes: ts.JsxAttributeValue) {
+    if (ts.isStringLiteral(classes)) return { node: classes };
+    if (!ts.isJsxExpression(classes) || !classes.expression) return;
+    const expression = classes.expression;
+    if (ts.isStringLiteral(expression)) return { node: expression };
+    if (!ts.isCallExpression(expression)) return;
+    const isCn = expression.expression.getText(file) === "cn";
+    if (isCn && expression.arguments.length && expression.arguments.every(classList)) return { node: expression };
+    const call = isCn && expression.arguments.length === 1 ? expression.arguments[0] : expression;
+    if (!ts.isCallExpression(call) || !ts.isIdentifier(call.expression) || call.arguments.length > 1) return;
+    const name = call.expression.text;
+    const aliases = declarations.filter((declaration) => declaration.name.getText(file) === name);
+    const declaration = aliases.length === 1 ? aliases[0] : undefined;
+    const helper = declaration?.initializer;
+    if (!helper || !ts.isCallExpression(helper) || helper.expression.getText(file) !== "cva" ||
+      helper.arguments.length !== 2 || !classList(helper.arguments[0])) return;
+    const config = helper.arguments[1];
+    const configFields = objectFields(config);
+    const variants = objectFields(field(config, "variants"));
+    if (!configFields || !variants?.length || configFields.some(({ name }) =>
+      !["variants", "defaultVariants"].includes(declaredMemberKey(name) ?? ""))) return;
+    const supplied = call.arguments[0];
+    const props = supplied && ts.isObjectLiteralExpression(supplied) ? supplied.properties : undefined;
+    if (supplied && !props) return;
+    const fixed: Partial<Record<Axis, string>> = {};
+    const axes: Entry["axes"] = {};
+    const parameter = component?.parameters[0]?.name;
+    for (const { name, initializer } of variants) {
+      const axis = declaredMemberKey(name);
+      if (axis !== "variant" && axis !== "size") return;
+      const branches = objectFields(initializer);
+      if (!branches?.length || branches.some(({ initializer }) => !ts.isStringLiteral(initializer))) return;
+      const options = branches.flatMap(({ name }) => declaredMemberKey(name) ?? []);
+      if (options.length !== branches.length) return;
+      const prop = props?.find((value) => value.name && declaredMemberKey(value.name) === axis);
+      const factoryDefault = field(field(config, "defaultVariants"), axis);
+      const value = prop && ts.isPropertyAssignment(prop) ? prop.initializer : prop ? undefined : factoryDefault;
+      const direct = prop && (ts.isShorthandPropertyAssignment(prop) ||
+        value && ts.isIdentifier(value) && value.text === axis);
+      const fallback = value && ts.isBinaryExpression(value) && value.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken
+        && ts.isIdentifier(value.left) && value.left.text === axis && ts.isStringLiteral(value.right) ? value.right.text : undefined;
+      if (direct || fallback !== undefined) {
+        const publicProp = parameter && ts.isObjectBindingPattern(parameter) && parameter.elements.find(({ name, propertyName }) =>
+          !propertyName && ts.isIdentifier(name) && name.text === axis);
+        if (!publicProp) return;
+        const initializer = publicProp.initializer;
+        const defaultId = initializer && ts.isStringLiteral(initializer) ? initializer.text
+          : fallback ?? (factoryDefault && ts.isStringLiteral(factoryDefault) ? factoryDefault.text : undefined);
+        if (!defaultId || !options.includes(defaultId)) return;
+        axes[axis] = { values: options, defaultId };
+      } else {
+        if (!value || !ts.isStringLiteral(value) || !options.includes(value.text)) return;
+        fixed[axis] = value.text;
+      }
+    }
+    if (props?.some((prop) => !prop.name || !variants.some(({ name }) => declaredMemberKey(name) === declaredMemberKey(prop.name!)))) return;
+    // Shared helpers are left alone unless this is their only call in the pinned module.
+    let references = 0;
+    const count = (node: ts.Node) => {
+      if (ts.isIdentifier(node) && node.text === name && node !== declaration.name && !ts.isExportSpecifier(node.parent) &&
+        !ts.isTypeQueryNode(node.parent)) references++;
+      ts.forEachChild(node, count);
+    };
+    count(file);
+    if (references !== 1) return;
+    return { node: helper, fixed, axes, label: name.replace(/Variants?$/, "").replace(/([a-z])([A-Z])/g, "$1 $2") };
+  }
+  function visit(node: ts.Node, insideElement: boolean) {
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      const fields = node.attributes.properties.filter(ts.isJsxAttribute);
+      const slotAttribute = fields.find(({ name }) => name.getText(file) === "data-slot");
+      const slotValue = slotAttribute?.initializer;
+      const named = slotValue && ts.isStringLiteral(slotValue) && /^[\w-]{1,80}$/.test(slotValue.text) ? slotValue.text : undefined;
+      if (named) names.set(named, (names.get(named) ?? 0) + 1);
+      const classes = fields.find(({ name }) => name.getText(file) === "className")?.initializer;
+      if (insideElement && classes) {
+        attributes.push({ start: classes.getStart(file), end: classes.end });
+        const binding = node.attributes.properties.some(ts.isJsxSpreadAttribute) ? undefined : definition(classes);
+        if (binding) {
+          const tag = node.tagName.getText(file);
+          const label = !slotAttribute && /^[a-z][a-z0-9]*$/.test(tag) ? binding.label ?? tag : undefined;
+          const slot = named ?? (label ? `canon-inner-${node.getStart(file)}` : undefined);
+          entries.push({ slot, start: binding.node.getStart(file), end: binding.node.end, attributeEnd: classes.end,
+            label, fixed: binding.fixed, axes: binding.axes, canPreviewAppearance: !fields.some(({ name }) => name.getText(file) === "style") });
+        }
+      }
+    }
+    const isElement = ts.isJsxElement(node) && !/(?:^|\.)Portal$/.test(node.openingElement.tagName.getText(file));
+    ts.forEachChild(node, (child) => visit(child, insideElement || isElement && child !== node.openingElement));
+  }
+  if (component?.body) visit(component.body, false);
+  const slots = entries.flatMap(({ slot, ...entry }) => slot && (entry.label || names.get(slot) === 1) ? [{ slot, ...entry }] : []);
+  const helperRanges = slots.filter(({ start, end }) => !attributes.some((attribute) => attribute.start <= start && attribute.end >= end));
+  return { excluded: [...attributes, ...helperRanges.map(({ start, end }) => ({ start, end }))], slots };
+}
+
 /** Read public literal choices and CVA choices declared by this export. */
 export function extractPreviewAxes(source: string, exportName: string): PreviewAxis[] {
   const file = ts.createSourceFile("component.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -253,32 +421,45 @@ export function extractPreviewAxes(source: string, exportName: string): PreviewA
     ? [...parameter.type.types] : parameter.type ? [parameter.type] : [];
   const variantType = types.find((type): type is ts.TypeReferenceNode =>
     ts.isTypeReferenceNode(type) && type.typeName.getText(file) === "VariantProps");
-  const variantArg = variantType?.typeArguments?.[0];
-  const variantName = variantArg && ts.isTypeQueryNode(variantArg) ? variantArg.exprName.getText(file) : undefined;
-  const declaration = file.statements.filter(ts.isVariableStatement)
-    .flatMap(({ declarationList }) => [...declarationList.declarations])
-    .find(({ name }) => name.getText(file) === variantName);
-  const call = declaration?.initializer;
-  const config = call && ts.isCallExpression(call) && call.expression.getText(file) === "cva" ? call.arguments[1] : undefined;
-  const field = (node: ts.Expression | undefined, name: string) =>
-    node && ts.isObjectLiteralExpression(node)
-      ? node.properties.filter(ts.isPropertyAssignment).find((entry) => declaredMemberKey(entry.name) === name)?.initializer
-      : undefined;
+  const cva = variantType && cvaVariantType(file, variantType);
+  function passesCvaProp(component: ComponentFunction, type: ts.TypeReferenceNode | undefined, name: string) {
+    const argument = type?.typeArguments?.[0];
+    if (!argument || !ts.isTypeQueryNode(argument)) return false;
+    const helper = argument.exprName.getText(file);
+    let forwarded = false;
+    const visit = (node: ts.Node) => {
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === helper) {
+        const props = node.arguments[0];
+        if (props && ts.isObjectLiteralExpression(props)) {
+          forwarded ||= props.properties.some((prop) =>
+            ts.isShorthandPropertyAssignment(prop) && prop.name.text === name
+            || ts.isPropertyAssignment(prop) && declaredMemberKey(prop.name) === name
+              && ts.isIdentifier(prop.initializer) && prop.initializer.text === name);
+        }
+      }
+      if (!forwarded) ts.forEachChild(node, visit);
+    };
+    if (component.body) visit(component.body);
+    return forwarded;
+  }
   const properties = extractPublicProperties(source, exportName).filter((property) =>
     !property.ambiguous && !property.internal && !property.derived && !property.invariant);
+  const innerSlots = componentVisualSlots(source, exportName).slots;
   const axes: PreviewAxis[] = [];
   for (const id of ["arrangement", "variant", "size", "state"] as const) {
     const property = properties.find(({ name }) => name === id);
-    const variants = field(field(config, "variants"), id);
-    const values = property?.options ?? (variants && ts.isObjectLiteralExpression(variants)
-      ? variants.properties.filter(ts.isPropertyAssignment).flatMap(({ name }) => declaredMemberKey(name) ?? [])
-      : []);
+    const variant = property?.kind === "variant" && property.structural;
+    if (variant && (!ts.isObjectBindingPattern(parameter.name)
+      || !parameter.name.elements.some(({ name, propertyName }) => !propertyName && ts.isIdentifier(name) && name.text === id)
+      || !passesCvaProp(component, variantType, id))) continue;
+    const innerAxes = id === "size" || id === "variant" ? innerSlots.flatMap(({ axes }) => axes?.[id] ?? []) : [];
+    const inner = innerAxes.every((axis) => JSON.stringify(axis) === JSON.stringify(innerAxes[0])) ? innerAxes[0] : undefined;
+    const values = property?.options ?? inner?.values ?? [];
     if (values.length < 2) continue;
-    const cvaDefault = field(field(config, "defaultVariants"), id);
     const explicitDefault = parameter.name && ts.isObjectBindingPattern(parameter.name)
       ? parameter.name.elements.find((entry) => entry.name.getText(file) === id)?.initializer : undefined;
-    const initializer = explicitDefault ?? cvaDefault;
-    const fallback = property?.defaultValue ?? (initializer && ts.isStringLiteralLike(initializer) ? initializer.text : undefined);
+    const initializer = explicitDefault;
+    const fallback = property?.defaultValue ?? (initializer && ts.isStringLiteralLike(initializer) ? initializer.text : inner?.defaultId);
     const defaultId = typeof fallback === "string" && values.includes(fallback) ? fallback : values[0];
     axes.push({ id, defaultId, options: values.map((value) => ({ id: value, props: { [id]: value } })) });
   }
@@ -286,11 +467,14 @@ export function extractPreviewAxes(source: string, exportName: string): PreviewA
   const native = types.some((type) => /^React\.ComponentProps<["'](?:button|input|select|textarea)["']>$/.test(type.getText(file)));
   const forwardsProps = parameter.name && ts.isObjectBindingPattern(parameter.name)
     && parameter.name.elements.some(({ name, dotDotDotToken }) => dotDotDotToken && component.getText(file).includes(`{...${name.getText(file)}}`));
-  const styling = component.getText(file) + (call?.getText(file) ?? "");
+  const styling = component.getText(file) + (cva?.call.getText(file) ?? "");
   const booleanStates = ["disabled", "checked", "loading", "readOnly", "required"].filter((name) =>
     properties.some((property) => property.name === name && property.kind === "boolean" && property.defaultValue !== true)
     || (name === "disabled" && native && forwardsProps && /\bdisabled:/.test(styling)));
   const options: PreviewAxis["options"] = booleanStates.map((name) => ({ id: name, props: { [name]: true } }));
+  if (native && forwardsProps && /\bfocus-visible:ring-\d+\b/.test(styling)) {
+    options.unshift({ id: "focus-visible", props: { "data-canon-preview-focus": true } });
+  }
   if (native && forwardsProps && /\baria-invalid:/.test(styling)) options.push({ id: "invalid", props: { "aria-invalid": true } });
   if (options.length) axes.push({ id: "state", defaultId: "default", options: [{ id: "default", props: {} }, ...options] });
   return axes;

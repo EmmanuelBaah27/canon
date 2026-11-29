@@ -5,7 +5,7 @@ import { dirname, posix, resolve } from 'node:path'
 import { compile } from 'tailwindcss'
 import { build } from 'vite'
 import { collectRenderedLayers } from '../src/canon/rendered-layers.ts'
-import { discoverColorEditors } from '../src/canon/visual-source.ts'
+import { discoverColorEditors, importedThemeColors } from '../src/canon/visual-source.ts'
 
 export type ExternalSource = {
   root: string
@@ -76,7 +76,7 @@ export async function externalPreview(snapshot: ExternalSource, source: string) 
           let describeLayers = false;
           const publishLayers = () => {
             if (describeLayers) parent.postMessage({ type: 'canon-rendered-layers', channel,
-              layers: collectLayers(Array.from(target.children), 'root', (node) => getComputedStyle(node).display !== 'none') }, '*');
+              rendered: target.hasChildNodes(), layers: collectLayers(Array.from(target.children), 'root', (node) => getComputedStyle(node).display !== 'none') }, '*');
           };
           const layerObserver = new MutationObserver(publishLayers);
           layerObserver.observe(target, { subtree: true, childList: true, characterData: true, attributes: true });
@@ -141,6 +141,7 @@ export async function externalPreview(snapshot: ExternalSource, source: string) 
             document.documentElement.style.touchAction = gestures ? 'none' : '';
             root.render(createElement(Component, data.props));
           });
+          addEventListener('error', () => parent.postMessage({ type: 'canon-preview-error', channel }, '*'));
           parent.postMessage({ type: 'canon-ready', channel }, '*');
         `
         if (id.startsWith(root + '/') && !id.includes('/node_modules/')) {
@@ -171,9 +172,9 @@ export async function externalPreview(snapshot: ExternalSource, source: string) 
   const html = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"><style>${css.replace(/<\/style/gi, '<\\/style')}</style><div id="preview"></div><script nonce="${nonce}">${code.code.replace(/<\/script/gi, '<\\/script')}</script>`
   return {
     html, channel,
-    borderFor(config: Parameters<typeof discoverColorEditors>[2]) {
-      const evidence = discoverColorEditors(source, styles, config)
-      return evidence && { ...evidence, primitives }
+    borderFor(config: Parameters<typeof discoverColorEditors>[2], ownedSource = source) {
+      const evidence = discoverColorEditors(ownedSource, styles, config)
+      return evidence && { ...evidence, primitives, themeColors: importedThemeColors(styles, config?.dark) }
     },
   }
 }
