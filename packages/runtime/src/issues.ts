@@ -1,4 +1,4 @@
-import { IssueSchema, type Issue } from '@byol/core';
+import { IssueSchema, type Issue } from '@canon/core';
 
 export interface IssueFilter {
   type?: Issue['type'];

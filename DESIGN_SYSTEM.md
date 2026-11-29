@@ -1,10 +1,10 @@
-# BYOL Design System
+# Canon Design System
 
-This is the binding interface system for BYOL. `byol.design-system.json` identifies its sources; `TASTE.md` defines qualitative judgment; `GRID.md` defines measurable layout rules. Agents must read all four before changing product UI.
+This is the binding interface system for Canon. `canon.design-system.json` identifies its sources; `TASTE.md` defines qualitative judgment; `GRID.md` defines measurable layout rules. Agents must read all four before changing product UI.
 
 ## Namespace boundary
 
-The tokens and components here govern BYOL chrome: the gallery, specimen shell, canvas, navigation, repository setup, issue review, dialogs, and controls. They never style a connected component preview. Connected repository tokens and rules govern only that isolated preview and never style BYOL chrome.
+The tokens and components here govern Canon chrome: the gallery, specimen shell, canvas, navigation, repository setup, issue review, dialogs, and controls. They never style a connected component preview. Connected repository tokens and rules govern only that isolated preview and never style Canon chrome.
 
 ## Tokens
 

@@ -1,7 +1,7 @@
 import { createElement, useSyncExternalStore, type ComponentType } from 'react'
 import type { Kind } from './kinds'
-import { ConnectedPreview } from '@/byol/connected-preview'
-import { sourceDraftStore, type SourceDraft } from '@/byol/source-draft'
+import { ConnectedPreview } from '@/canon/connected-preview'
+import { sourceDraftStore, type SourceDraft } from '@/canon/source-draft'
 
 export type Specimen = {
   slug: string

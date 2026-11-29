@@ -6,14 +6,14 @@ import {
 } from "node:http";
 import { resolve } from "node:path";
 import type { AddressInfo } from "node:net";
-import type { RepositoryConnection, ComponentManifest } from "@byol/core";
+import type { RepositoryConnection, ComponentManifest } from "@canon/core";
 import {
   connectRepository,
   discoverComponents,
   buildComponentManifest,
   readComponentEvidence,
   parseCssSource,
-} from "@byol/repository";
+} from "@canon/repository";
 import { DraftService, type OverrideResolution } from "./drafts";
 import { deriveControls } from "./control-derivation";
 import {
@@ -45,7 +45,7 @@ export interface RuntimeOptions {
   idleTimeoutMs?: number;
   canvasRoot?: string;
 }
-export async function startByolRuntime(options: RuntimeOptions) {
+export async function startCanonRuntime(options: RuntimeOptions) {
   const sessionToken = randomBytes(32).toString("hex");
   const drafts = await DraftService.open({
     projectRoot: options.projectRoot,
@@ -472,10 +472,10 @@ export async function startByolRuntime(options: RuntimeOptions) {
               resolve(options.canvasRoot, "../../packages/ui"),
               resolve(options.canvasRoot, "../../node_modules"),
             ],
-            deny: ["**/.byol/**", "**/.git/**", "**/.env*", "**/*.{crt,pem}"],
+            deny: ["**/.canon/**", "**/.git/**", "**/.env*", "**/*.{crt,pem}"],
           },
         },
-        ssr: { noExternal: [/^@byol\//] },
+        ssr: { noExternal: [/^@canon\//] },
       });
     }
   } catch (error) {

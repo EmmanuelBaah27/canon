@@ -1,6 +1,6 @@
-<img alt="byo-lab" src="https://shieldcn.dev/header/graph.svg?title=byo-lab&subtitle=a+space+for+curating+your+personal+design+taste&mode=dark&align=left&border=false">
+<img alt="Canon" src="https://shieldcn.dev/header/graph.svg?title=Canon&subtitle=a+space+for+curating+your+personal+design+taste&mode=dark&align=left&border=false">
 
-# byolab
+# canon
 
 Build your own lab. A place to build UI components with your coding agent, judge them by hand, and render them as frame-exact films or save them for later.
 
@@ -11,7 +11,7 @@ Build your own lab. A place to build UI components with your coding agent, judge
 - **DialKit built in.** Tune a spring or a radius by hand in the workbench, then hand the numbers back to your agent.
 - **Connected design systems.** Connect a local repository or GitHub URL, review its discovered token/component/rule manifest, and create source-pinned drafts from its components.
 
-BYOL is the original byolab expanded with this connected-source workflow—not a second application. Connected drafts use the same gallery, specimen header, canvas, theme behavior, DialKit, footer, and keep/toss lifecycle as locally scaffolded work.
+Canon is the original canon expanded with this connected-source workflow—not a second application. Connected drafts use the same gallery, specimen header, canvas, theme behavior, DialKit, footer, and keep/toss lifecycle as locally scaffolded work.
 
 This is a blank canvas. It starts from my opinions (a grid, a theme, a few taste rules) so it works out of the box, but it's meant to become yours. No skill gives you taste. You are the skill.
 
@@ -82,15 +82,15 @@ Open the component at `#/s/<slug>`, drag the controls in the panel, then press *
 
 ## Connected source workflow
 
-Use **Connect design system** in the gallery, enter a local repository root or credential-free GitHub URL, and review BYOL's proposed manifest. BYOL prefers a committed `byol.design-system.json`; otherwise it infers candidate token, component, rule, and theme sources without executing repository code. Nothing becomes authoritative until the owner approves the proposal.
+Use **Connect design system** in the gallery, enter a local repository root or credential-free GitHub URL, and review Canon's proposed manifest. Canon prefers a committed `canon.design-system.json`; otherwise it infers candidate token, component, rule, and theme sources without executing repository code. Nothing becomes authoritative until the owner approves the proposal.
 
 After approval, **New component draft** opens searchable source components. A draft is pinned to the repository and commit, appears in the ordinary gallery, and opens in the existing specimen canvas. DialKit controls come from source evidence. Overrides, violations, ambiguities, and behavioral notices remain visible in one issue rail. Hardcoded visual values or shared-component bypasses require exact draft-scoped approval, which is invalidated by any relevant source, revision, property, rule, or value change.
 
-BYOL keeps its own design system formal in [`DESIGN_SYSTEM.md`](DESIGN_SYSTEM.md). Its chrome strictly uses `src/components/ui` and `src/index.css`; connected previews retain their source system's token namespace. Unsupported source execution is shown as a blocker rather than being misrepresented as the actual component.
+Canon keeps its own design system formal in [`DESIGN_SYSTEM.md`](DESIGN_SYSTEM.md). Its chrome strictly uses `src/components/ui` and `src/index.css`; connected previews retain their source system's token namespace. Unsupported source execution is shown as a blocker rather than being misrepresented as the actual component.
 
 ## Updating
 
-byolab ships releases as tags (`v0.1.0`, ...) with notes in [CHANGELOG.md](CHANGELOG.md). To pull one into your lab, ask your agent:
+canon ships releases as tags (`v0.1.0`, ...) with notes in [CHANGELOG.md](CHANGELOG.md). To pull one into your lab, ask your agent:
 
 > update my lab
 
@@ -109,12 +109,12 @@ The files that hold it all:
 
 - **`TASTE.md`** is your rules. It starts with sensible defaults; replace them as you judge work.
 - **`GRID.md`** sets the spacing, radius, and type limits that `pnpm lab grid` checks.
-- **`DESIGN_SYSTEM.md`** defines BYOL's internal components, tokens, enforcement rules, and the preview namespace boundary.
-- **`byol.design-system.json`** is the machine-readable internal design-system manifest.
+- **`DESIGN_SYSTEM.md`** defines Canon's internal components, tokens, enforcement rules, and the preview namespace boundary.
+- **`canon.design-system.json`** is the machine-readable internal design-system manifest.
 - **`src/index.css`** holds the theme tokens and elevation scale. Change the look there.
 - **`.agents/skills/`** teaches your agent the workflows. Edit them like any other file.
 - **`LEDGER.md`** appears after your first keep or toss and records every verdict.
-- **`CHANGELOG.md`** is byolab's own release notes. Leave it as is so updates know where you're coming from.
+- **`CHANGELOG.md`** is canon's own release notes. Leave it as is so updates know where you're coming from.
 
 ## Layout
 

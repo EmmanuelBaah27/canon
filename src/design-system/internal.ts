@@ -1,4 +1,4 @@
-import manifest from '../../byol.design-system.json'
+import manifest from '../../canon.design-system.json'
 import { DesignSystemManifestSchema, type DesignSystemManifest } from './schema'
 
 function freeze<T>(value: T): Readonly<T> {

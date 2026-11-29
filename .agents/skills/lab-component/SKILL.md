@@ -1,6 +1,6 @@
 ---
 name: lab-component
-description: Build or refine a component in a byolab design lab, from scaffold to a judged draft. Use when asked to make, build, or polish a component, interaction, or layout study in this repository.
+description: Build or refine a component in a canon design lab, from scaffold to a judged draft. Use when asked to make, build, or polish a component, interaction, or layout study in this repository.
 ---
 
 # Lab components

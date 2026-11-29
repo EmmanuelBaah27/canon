@@ -13,7 +13,7 @@ import {
 const roots: string[] = [];
 
 async function repository(files: Record<string, string>): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'byol-design-system-'));
+  const root = await mkdtemp(join(tmpdir(), 'canon-design-system-'));
   roots.push(root);
   for (const [path, source] of Object.entries(files)) {
     await mkdir(join(root, path, '..'), { recursive: true });
@@ -33,7 +33,7 @@ afterEach(async () => {
 describe('connected design-system discovery', () => {
   it('prefers a valid explicit root manifest and records static evidence', async () => {
     const manifest = {
-      $schema: 'https://byol.dev/schemas/design-system.v1.json',
+      $schema: 'https://canon.dev/schemas/design-system.v1.json',
       version: 1,
       tokens: ['src/tokens.css'],
       components: ['src/components'],
@@ -46,7 +46,7 @@ describe('connected design-system discovery', () => {
       },
     } as const;
     const root = await repository({
-      'byol.design-system.json': JSON.stringify(manifest),
+      'canon.design-system.json': JSON.stringify(manifest),
       'src/tokens.css': ':root{--color-text:#111}',
       'src/components/Button.tsx': 'export const Button=()=>null',
       'DESIGN_SYSTEM.md': 'Never use hardcoded visual values.',
@@ -82,12 +82,12 @@ describe('connected design-system discovery', () => {
 
   it('rejects malicious, duplicated, symlink, and submodule manifest paths', async () => {
     const root = await repository({ 'outside.css': ':root{}' });
-    await writeFile(join(root, 'byol.design-system.json'), JSON.stringify({
-      $schema: 'https://byol.dev/schemas/design-system.v1.json', version: 1,
+    await writeFile(join(root, 'canon.design-system.json'), JSON.stringify({
+      $schema: 'https://canon.dev/schemas/design-system.v1.json', version: 1,
       tokens: ['../outside.css', '../outside.css'], components: [], rules: [], themes: [],
       validation: { hardcodedVisualValues: 'approval', sharedComponentBypass: 'approval', unknownBehavioralValues: 'notice' },
     }));
-    execFileSync('git', ['-C', root, 'add', 'byol.design-system.json']);
+    execFileSync('git', ['-C', root, 'add', 'canon.design-system.json']);
     execFileSync('git', ['-C', root, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', 'commit', '-m', 'invalid']);
     const connection = await connectRepository({ kind: 'local', path: root });
     await expect(discoverDesignSystem(connection)).rejects.toThrow(/path|manifest/i);

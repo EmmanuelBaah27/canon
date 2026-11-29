@@ -14,7 +14,7 @@ const uniquePaths = z.array(RepositoryPath).refine(
 const ValidationMode = z.enum(['approval', 'notice', 'ignore']);
 
 export const DesignSystemManifestSchema = z.strictObject({
-  $schema: z.literal('https://byol.dev/schemas/design-system.v1.json'),
+  $schema: z.literal('https://canon.dev/schemas/design-system.v1.json'),
   version: z.literal(1),
   tokens: uniquePaths,
   components: uniquePaths,

@@ -152,13 +152,13 @@
 ### Task 7: Progressive immediate Dialkit preview
 
 **Files:**
-- Modify: `src/byol/dialkit.tsx`
-- Modify: `src/byol/dialkit-model.ts`
-- Modify: `src/byol/source-draft.ts`
-- Modify: `src/byol/source-draft-model.ts`
-- Modify: `src/byol/issue-copy.ts`
-- Test: `src/byol/dialkit.test.tsx`
-- Test: `src/byol/source-draft.test.ts`
+- Modify: `src/canon/dialkit.tsx`
+- Modify: `src/canon/dialkit-model.ts`
+- Modify: `src/canon/source-draft.ts`
+- Modify: `src/canon/source-draft-model.ts`
+- Modify: `src/canon/issue-copy.ts`
+- Test: `src/canon/dialkit.test.tsx`
+- Test: `src/canon/source-draft.test.ts`
 
 **Interfaces:**
 - Consumes: progressive artifact/control updates and applicability conditions.
@@ -169,7 +169,7 @@
 - [ ] **Step 3: Split local preview projection from durable draft persistence** and coalesce persistence without delaying iframe render messages.
 - [ ] **Step 4: Apply conditional visibility and valid-state constraints** without replacing the five control domains.
 - [ ] **Step 5: Update plain-language discrepancy copy** and bounded Technical details.
-- [ ] **Step 6: Run BYOL tests and typecheck; verify pass.**
+- [ ] **Step 6: Run Canon tests and typecheck; verify pass.**
 - [ ] **Step 7: Commit** `feat: make extracted controls immediately responsive`.
 
 ### Task 8: Performance, security, migration, and release proof
@@ -188,7 +188,7 @@
 - [ ] **Step 2: Add adversarial fixtures** for recursive types, branch explosions, malicious declarations, path escape, duplicate declarations, stale approvals, cancellation, and lifecycle-script sentinels.
 - [ ] **Step 3: Add Mande regression fixtures** for Input, Button, Checkbox, Chip, and InputWithLabel with curated expected controls and partial-declaration behavior.
 - [ ] **Step 4: Write the migration document** covering artifact versioning, unchanged saved drafts, explicit refresh, cache eviction, APF document relocation, and rollback to the prior extractor.
-- [ ] **Step 5: Run** `npm run typecheck`, `npm run lint`, `npm run build`, `npm test`, `npm run test:byol`, and `npm run test:e2e`; verify all required suites pass and only documented fixture warnings remain.
+- [ ] **Step 5: Run** `npm run typecheck`, `npm run lint`, `npm run build`, `npm test`, `npm run test:canon`, and `npm run test:e2e`; verify all required suites pass and only documented fixture warnings remain.
 - [ ] **Step 6: Manually inspect light/dark Mande Input** and verify immediate controls, contract evidence, conditional behavior, readable discrepancies, and zero repository execution.
 - [ ] **Step 7: Commit** `test: prove component extraction release gates`.
 
@@ -198,4 +198,4 @@
 - Type names and service interfaces are defined before downstream use.
 - Security, performance, migration, UI responsiveness, and difficult TypeScript shapes each have explicit tests.
 - The plan deliberately postpones Vue/Svelte adapters and structured slot editors.
-- When `/Volumes/APF/CodexWorktrees/byol-unified` is mounted, copy these five document groups (glossary, two ADRs, spec, and plan) there before implementation and reconcile paths against the then-current branch.
+- When `/Volumes/APF/CodexWorktrees/canon-unified` is mounted, copy these five document groups (glossary, two ADRs, spec, and plan) there before implementation and reconcile paths against the then-current branch.

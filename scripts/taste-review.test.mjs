@@ -8,7 +8,7 @@ import { markTasteReviewed, tasteReviewStatus } from './taste-review.mjs'
 const judgment = (n) => `- 2026-11-${String(n).padStart(2, '0')} tossed \`draft-${n}\`: reason ${n}\n`
 
 test('taste review becomes due after five unreviewed judgments', () => {
-  const root = mkdtempSync(resolve(tmpdir(), 'byolab-taste-review-'))
+  const root = mkdtempSync(resolve(tmpdir(), 'canon-taste-review-'))
   try {
     writeFileSync(resolve(root, 'LEDGER.md'), `# Ledger\n\n${[1, 2, 3, 4].map(judgment).join('')}`)
     assert.deepEqual(tasteReviewStatus(root), {
@@ -28,7 +28,7 @@ test('taste review becomes due after five unreviewed judgments', () => {
 })
 
 test('marking taste reviewed starts the next five-judgment window', () => {
-  const root = mkdtempSync(resolve(tmpdir(), 'byolab-taste-review-'))
+  const root = mkdtempSync(resolve(tmpdir(), 'canon-taste-review-'))
   try {
     writeFileSync(resolve(root, 'LEDGER.md'), `# Ledger\n\n${[1, 2, 3, 4, 5].map(judgment).join('')}`)
     markTasteReviewed(root)

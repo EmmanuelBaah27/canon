@@ -1,10 +1,10 @@
-# Byolab Mande Button Workflow Implementation Plan
+# Canon Mande Button Workflow Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add a shareable, safe Mande adapter to byolab and prove import, actual-component preview, judgment, diff preview, Apply, rollback, and Edit with Mande Button.
+**Goal:** Add a shareable, safe Mande adapter to canon and prove import, actual-component preview, judgment, diff preview, Apply, rollback, and Edit with Mande Button.
 
-**Architecture:** Existing byolab CLI, specimen discovery, verdict lifecycle, Vite API, and workbench remain the primary workflow. New focused modules own product configuration, source resolution, Git/hash safety, Mande mapping, diff staging, and atomic Apply; the UI calls those modules through the existing development-only API.
+**Architecture:** Existing canon CLI, specimen discovery, verdict lifecycle, Vite API, and workbench remain the primary workflow. New focused modules own product configuration, source resolution, Git/hash safety, Mande mapping, diff staging, and atomic Apply; the UI calls those modules through the existing development-only API.
 
 **Tech Stack:** Node.js built-ins, TypeScript 7, React 19, Vite 8, Tailwind CSS 4, pnpm, Git, Node test runner.
 
@@ -14,7 +14,7 @@
 
 - Complete and validate `2026-11-07-mande-component-folder-migration.md` first.
 - Preserve the user-owned `LEDGER.md` entry from the completed `copy-booking-email` verdict; do not duplicate its raw reason into curated `TASTE.md`.
-- Mande owns production components and tokens; byolab owns isolated drafts and history only.
+- Mande owns production components and tokens; canon owns isolated drafts and history only.
 - Render the actual Mande Button, not an approximation.
 - Require a completely clean Mande working tree for import preview and Apply.
 - Apply writes local files only; never commit, push, open a PR, publish, or deploy.
@@ -25,7 +25,7 @@
 
 - A malicious or mistaken destination path must never escape the configured Mande checkout or adapter allowlist.
 - A Mande source change after import must block Apply with a refresh instruction.
-- Vite must resolve Mande's `@/` alias only for modules imported from Mande while preserving byolab's own `@/` alias.
+- Vite must resolve Mande's `@/` alias only for modules imported from Mande while preserving canon's own `@/` alias.
 - Validation failure after partial writes must restore changed files and remove newly created files.
 - Multiple Button iterations must preserve prior kept specimens while creating one unambiguous next draft.
 
@@ -34,13 +34,13 @@
 ### Task 1: Add shareable product configuration
 
 **Files:**
-- Create: `/Volumes/APF/byolab/products/mande.json`
-- Create: `/Volumes/APF/byolab/byolab.local.example.json`
-- Modify: `/Volumes/APF/byolab/.gitignore`
-- Create: `/Volumes/APF/byolab/scripts/products.mjs`
-- Create: `/Volumes/APF/byolab/scripts/products.d.mts`
-- Create: `/Volumes/APF/byolab/scripts/products.test.mjs`
-- Modify: `/Volumes/APF/byolab/package.json`
+- Create: `/Volumes/APF/canon/products/mande.json`
+- Create: `/Volumes/APF/canon/canon.local.example.json`
+- Modify: `/Volumes/APF/canon/.gitignore`
+- Create: `/Volumes/APF/canon/scripts/products.mjs`
+- Create: `/Volumes/APF/canon/scripts/products.d.mts`
+- Create: `/Volumes/APF/canon/scripts/products.test.mjs`
+- Modify: `/Volumes/APF/canon/package.json`
 
 **Interfaces:**
 - Produces: `loadProductDefinition(root: string, id: string): ProductDefinition`
@@ -59,7 +59,7 @@ Expected: FAIL with module-not-found.
 
 - [ ] **Step 3: Implement config loading and strict path resolution with Node built-ins**
 
-Local config filename is `byolab.local.json`; commit only `byolab.local.example.json`. Resolve real paths before checking containment.
+Local config filename is `canon.local.json`; commit only `canon.local.example.json`. Resolve real paths before checking containment.
 
 - [ ] **Step 4: Define the Mande adapter allowlist and validation commands**
 
@@ -72,14 +72,14 @@ Expected: PASS.
 
 - [ ] **Step 6: Review the task diff**
 
-Run: `git diff -- .gitignore package.json products byolab.local.example.json scripts/products*`
+Run: `git diff -- .gitignore package.json products canon.local.example.json scripts/products*`
 Expected: no absolute machine path or credential committed.
 
 ### Task 2: Add Git, hash, dependency, and target safety primitives
 
 **Files:**
-- Create: `/Volumes/APF/byolab/scripts/product-safety.mjs`
-- Create: `/Volumes/APF/byolab/scripts/product-safety.test.mjs`
+- Create: `/Volumes/APF/canon/scripts/product-safety.mjs`
+- Create: `/Volumes/APF/canon/scripts/product-safety.test.mjs`
 
 **Interfaces:**
 - Consumes: resolved product checkout and definition from Task 1.
@@ -114,11 +114,11 @@ Expected: focused safety logic and fixtures only.
 ### Task 3: Implement the Mande adapter and Button import
 
 **Files:**
-- Create: `/Volumes/APF/byolab/scripts/adapters/mande.mjs`
-- Create: `/Volumes/APF/byolab/scripts/adapters/mande.test.mjs`
-- Create: `/Volumes/APF/byolab/scripts/import-product.mjs`
-- Modify: `/Volumes/APF/byolab/scripts/lab.mjs`
-- Modify: `/Volumes/APF/byolab/src/specimens/index.ts`
+- Create: `/Volumes/APF/canon/scripts/adapters/mande.mjs`
+- Create: `/Volumes/APF/canon/scripts/adapters/mande.test.mjs`
+- Create: `/Volumes/APF/canon/scripts/import-product.mjs`
+- Modify: `/Volumes/APF/canon/scripts/lab.mjs`
+- Modify: `/Volumes/APF/canon/src/specimens/index.ts`
 
 **Interfaces:**
 - Consumes: product config and safety primitives from Tasks 1-2.
@@ -136,7 +136,7 @@ Assert imported implementation/story bytes, relative target paths, SHA-256 base 
 Run: `node --test scripts/adapters/mande.test.mjs`
 Expected: FAIL for missing adapter.
 
-- [ ] **Step 3: Implement Mande mapping and import into a staged byolab draft directory**
+- [ ] **Step 3: Implement Mande mapping and import into a staged canon draft directory**
 
 Copy only Button implementation/story/apply payload. Generate the preview wrapper, specimen entry, source metadata, and film file; rename the staged directory into `src/drafts` only after every file succeeds.
 
@@ -161,9 +161,9 @@ Expected: adapter changes do not alter the existing `copy-booking-email` ledger 
 ### Task 4: Render the actual Mande component in Vite
 
 **Files:**
-- Create: `/Volumes/APF/byolab/vite/product-source.ts`
-- Create: `/Volumes/APF/byolab/vite/product-source.test.mjs`
-- Modify: `/Volumes/APF/byolab/vite.config.ts`
+- Create: `/Volumes/APF/canon/vite/product-source.ts`
+- Create: `/Volumes/APF/canon/vite/product-source.test.mjs`
+- Modify: `/Volumes/APF/canon/vite.config.ts`
 - Modify: generated Mande Button preview wrapper from Task 3
 
 **Interfaces:**
@@ -172,7 +172,7 @@ Expected: adapter changes do not alter the existing `copy-booking-email` ledger 
 - Supports virtual imports `product:mande/button` and `product-style:mande`.
 - Resolves `@/` to Mande `packages/ui/src` only when the importer is inside the configured Mande checkout.
 
-- [ ] **Step 1: Write failing resolver tests for virtual component/style IDs, Mande-scoped aliasing, byolab alias preservation, and out-of-allowlist imports**
+- [ ] **Step 1: Write failing resolver tests for virtual component/style IDs, Mande-scoped aliasing, canon alias preservation, and out-of-allowlist imports**
 
 - [ ] **Step 2: Run resolver tests and verify they fail**
 
@@ -205,10 +205,10 @@ Expected: adapter boundary and generated pilot only.
 ### Task 5: Add Apply preview and exact diff generation
 
 **Files:**
-- Create: `/Volumes/APF/byolab/scripts/apply-product.mjs`
-- Create: `/Volumes/APF/byolab/scripts/apply-product.test.mjs`
-- Modify: `/Volumes/APF/byolab/scripts/lab.mjs`
-- Modify: `/Volumes/APF/byolab/vite/lab-api.ts`
+- Create: `/Volumes/APF/canon/scripts/apply-product.mjs`
+- Create: `/Volumes/APF/canon/scripts/apply-product.test.mjs`
+- Modify: `/Volumes/APF/canon/scripts/lab.mjs`
+- Modify: `/Volumes/APF/canon/vite/lab-api.ts`
 
 **Interfaces:**
 - Consumes: kept specimen `source.json`, product config, adapter, and safety primitives.
@@ -244,11 +244,11 @@ Expected: read-only preview behavior only; no Apply writes yet.
 ### Task 6: Add the reusable Apply interface to the workbench
 
 **Files:**
-- Create: `/Volumes/APF/byolab/src/lab/apply-panel.tsx`
-- Modify: `/Volumes/APF/byolab/src/lab/specimen-page.tsx`
-- Reuse: `/Volumes/APF/byolab/src/components/ui/button.tsx`
-- Reuse: `/Volumes/APF/byolab/src/components/ui/input.tsx`
-- Reuse: `/Volumes/APF/byolab/src/components/ui/separator.tsx`
+- Create: `/Volumes/APF/canon/src/lab/apply-panel.tsx`
+- Modify: `/Volumes/APF/canon/src/lab/specimen-page.tsx`
+- Reuse: `/Volumes/APF/canon/src/components/ui/button.tsx`
+- Reuse: `/Volumes/APF/canon/src/components/ui/input.tsx`
+- Reuse: `/Volumes/APF/canon/src/components/ui/separator.tsx`
 
 **Interfaces:**
 - Consumes: `Specimen.source` and `POST /__lab/preview-apply`.
@@ -262,7 +262,7 @@ Expected: read-only preview behavior only; no Apply writes yet.
 Run: `pnpm typecheck`
 Expected: FAIL for `./apply-panel`.
 
-- [ ] **Step 3: Implement the panel with existing byolab primitives and a native `<dialog>` for confirmation**
+- [ ] **Step 3: Implement the panel with existing canon primitives and a native `<dialog>` for confirmation**
 
 Show destination product, affected files, exact diff, and the statement `Applied changes will be local, uncommitted, and not on GitHub.` Do not add a new UI dependency.
 
@@ -287,12 +287,12 @@ Expected: one focused reusable panel plus the specimen-page mount.
 ### Task 7: Implement atomic Apply, validation, rollback, and manifest recording
 
 **Files:**
-- Modify: `/Volumes/APF/byolab/scripts/apply-product.mjs`
-- Modify: `/Volumes/APF/byolab/scripts/apply-product.test.mjs`
-- Modify: `/Volumes/APF/byolab/scripts/lab.mjs`
-- Modify: `/Volumes/APF/byolab/vite/lab-api.ts`
-- Modify: `/Volumes/APF/byolab/src/lab/apply-panel.tsx`
-- Create: `/Volumes/APF/byolab/applied/.gitkeep`
+- Modify: `/Volumes/APF/canon/scripts/apply-product.mjs`
+- Modify: `/Volumes/APF/canon/scripts/apply-product.test.mjs`
+- Modify: `/Volumes/APF/canon/scripts/lab.mjs`
+- Modify: `/Volumes/APF/canon/vite/lab-api.ts`
+- Modify: `/Volumes/APF/canon/src/lab/apply-panel.tsx`
+- Create: `/Volumes/APF/canon/applied/.gitkeep`
 
 **Interfaces:**
 - Consumes: exact preview and confirmation slug.
@@ -332,10 +332,10 @@ Expected: transactional Apply and manifest behavior only.
 ### Task 8: Add Edit for subsequent Button iterations
 
 **Files:**
-- Modify: `/Volumes/APF/byolab/scripts/import-product.mjs`
-- Modify: `/Volumes/APF/byolab/scripts/adapters/mande.test.mjs`
-- Modify: `/Volumes/APF/byolab/vite/lab-api.ts`
-- Modify: `/Volumes/APF/byolab/src/lab/apply-panel.tsx`
+- Modify: `/Volumes/APF/canon/scripts/import-product.mjs`
+- Modify: `/Volumes/APF/canon/scripts/adapters/mande.test.mjs`
+- Modify: `/Volumes/APF/canon/vite/lab-api.ts`
+- Modify: `/Volumes/APF/canon/src/lab/apply-panel.tsx`
 
 **Interfaces:**
 - Consumes: latest kept sourced specimen and current authoritative Mande files.
@@ -370,8 +370,8 @@ Expected: revision workflow only.
 ### Task 9: Prove the full Button workflow against Mande
 
 **Files:**
-- Create through CLI: `/Volumes/APF/byolab/src/drafts/mande-button-r01/*`
-- Move through existing keep flow: `/Volumes/APF/byolab/src/specimens/mande-button-r01/*`
+- Create through CLI: `/Volumes/APF/canon/src/drafts/mande-button-r01/*`
+- Move through existing keep flow: `/Volumes/APF/canon/src/specimens/mande-button-r01/*`
 - Modify through Apply: Mande Button implementation/story/barrels only after confirmation.
 
 **Interfaces:**
@@ -380,19 +380,19 @@ Expected: revision workflow only.
 
 - [ ] **Step 1: Verify both repositories' starting states**
 
-Run: `git -C /Volumes/APF/byolab status --short` and `git -C /Volumes/APF/Mande/Mande-DS-and-playground status --short`
-Expected: only known byolab planning and `copy-booking-email` verdict changes; Mande must be clean.
+Run: `git -C /Volumes/APF/canon status --short` and `git -C /Volumes/APF/Mande/Mande-DS-and-playground status --short`
+Expected: only known canon planning and `copy-booking-email` verdict changes; Mande must be clean.
 
-- [ ] **Step 2: Configure the local Mande path in gitignored `byolab.local.json`**
+- [ ] **Step 2: Configure the local Mande path in gitignored `canon.local.json`**
 
-Verify `git check-ignore byolab.local.json` succeeds.
+Verify `git check-ignore canon.local.json` succeeds.
 
 - [ ] **Step 3: Import Button and inspect the generated draft**
 
 Run: `pnpm lab import mande button --json`
 Expected: `mande-button-r01`, source hashes, actual Mande component preview, and no Mande modifications.
 
-- [ ] **Step 4: Run byolab grid and film checks before Keep**
+- [ ] **Step 4: Run canon grid and film checks before Keep**
 
 Run: `pnpm lab grid mande-button-r01 && pnpm lab check mande-button-r01`
 Expected: PASS.
@@ -414,8 +414,8 @@ Expected: validations pass; Mande contains uncommitted Button-related changes; n
 
 - [ ] **Step 8: Verify the final status and manifest**
 
-Run: `git -C /Volumes/APF/Mande/Mande-DS-and-playground status --short && git -C /Volumes/APF/byolab status --short`
-Expected: Mande shows only reviewed Button output; byolab contains the kept specimen and apply manifest.
+Run: `git -C /Volumes/APF/Mande/Mande-DS-and-playground status --short && git -C /Volumes/APF/canon status --short`
+Expected: Mande shows only reviewed Button output; canon contains the kept specimen and apply manifest.
 
 - [ ] **Step 9: Exercise Edit without applying a second revision**
 
@@ -423,7 +423,7 @@ Use **Edit** and verify `mande-button-r02` appears as a draft while `r01` remain
 
 - [ ] **Step 10: Run final verification**
 
-Run in byolab: `pnpm test:scripts && pnpm typecheck && pnpm lint && pnpm build`
+Run in canon: `pnpm test:scripts && pnpm typecheck && pnpm lint && pnpm build`
 
 Run in Mande: `pnpm exec tsc -p packages/ui/tsconfig.json --noEmit && pnpm --filter @mande/playground build && pnpm build-storybook`
 

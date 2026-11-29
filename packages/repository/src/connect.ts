@@ -4,7 +4,7 @@ import { lstat, realpath } from 'node:fs/promises';
 import { realpathSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { promisify } from 'node:util';
-import { RepositoryConnectionSchema, type RepositoryConnection } from '@byol/core';
+import { RepositoryConnectionSchema, type RepositoryConnection } from '@canon/core';
 import { ensureContainedDirectory, resolveRepositoryPath } from './safe-path';
 
 const execute = promisify(execFile);
@@ -67,7 +67,7 @@ export async function connectRepository(input: ConnectRepositoryInput, options: 
     const address = githubAddress(input.url);
     id = identity(`github:${address.url.toLowerCase()}`);
     const projectRoot = await realpath(options.projectRoot ?? process.cwd());
-    const parent = await ensureContainedDirectory(projectRoot, '.byol/cache/repositories');
+    const parent = await ensureContainedDirectory(projectRoot, '.canon/cache/repositories');
     const cache = join(parent, id);
     let exists = false;
     try { await lstat(cache); exists = true; } catch (error) {
@@ -76,7 +76,7 @@ export async function connectRepository(input: ConnectRepositoryInput, options: 
     if (!exists) {
       await readGit(parent, ['clone', '--no-checkout', '--no-recurse-submodules', '--template=', '--', address.url, cache], 120_000);
     }
-    root = await resolveRepositoryPath(projectRoot, `.byol/cache/repositories/${id}`);
+    root = await resolveRepositoryPath(projectRoot, `.canon/cache/repositories/${id}`);
     const remote = (await readGit(root, ['config', '--get', 'remote.origin.url'])).trim();
     if (remote !== address.url) throw new Error('Managed cache belongs to another repository');
     metadata = { kind: 'github', ...address };

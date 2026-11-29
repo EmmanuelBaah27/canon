@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { Specimen } from '@/specimens'
-import { sourceDraftStore } from '@/byol/source-draft'
+import { sourceDraftStore } from '@/canon/source-draft'
 
 type Phase = { kind: 'idle' } | { kind: 'tossing' } | { kind: 'busy' } | { kind: 'error'; message: string }
 

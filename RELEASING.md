@@ -1,6 +1,6 @@
 # Releasing
 
-For maintainers of byolab itself. Labs made from it are updated with the `lab-update` skill.
+For maintainers of canon itself. Labs made from it are updated with the `lab-update` skill.
 
 1. Add an entry to the top of `CHANGELOG.md`. Mark every change **Automatic**, **Action**, or **Optional**. For each **Action**, write the exact steps an agent should take in someone's lab, and name the files it touches. Anything that changes a film, specimen, or `TASTE.md` format is an **Action**.
 2. Bump `version` in `package.json` with semver: patch for fixes, minor for new commands, kinds, or skills, major when an **Action** is required.

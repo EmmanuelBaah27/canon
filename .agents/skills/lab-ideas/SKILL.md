@@ -1,6 +1,6 @@
 ---
 name: lab-ideas
-description: Propose new component ideas for a byolab design lab, weighted by the owner's past keeps and tosses, then build the one they pick. Use for "give me ideas", "what should I make", or a daily generation run.
+description: Propose new component ideas for a canon design lab, weighted by the owner's past keeps and tosses, then build the one they pick. Use for "give me ideas", "what should I make", or a daily generation run.
 ---
 
 # Ideas

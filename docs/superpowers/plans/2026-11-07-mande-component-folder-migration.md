@@ -172,7 +172,7 @@ Expected: moves, barrels, path-only import edits, and package wildcard change.
 
 **Interfaces:**
 - Consumes: migrated Mande layout.
-- Produces: verified compatibility baseline required by the byolab adapter plan.
+- Produces: verified compatibility baseline required by the canon adapter plan.
 
 - [ ] **Step 1: Run migration utility tests**
 

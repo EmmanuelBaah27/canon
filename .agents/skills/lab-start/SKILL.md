@@ -1,6 +1,6 @@
 ---
 name: lab-start
-description: Show a new owner around their byolab lab and get them to their first judged component. Use when someone asks "what do I do", "how does this work", "help", "get me started", or opens the lab for the first time.
+description: Show a new owner around their canon lab and get them to their first judged component. Use when someone asks "what do I do", "how does this work", "help", "get me started", or opens the lab for the first time.
 ---
 
 # Getting started

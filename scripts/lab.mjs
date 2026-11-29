@@ -6,7 +6,7 @@ import { root } from './lib.mjs'
 import { KINDS, scaffold } from './templates.mjs'
 import { keep, readEntry, SLUG, toss } from './verdict.mjs'
 
-const HELP = `byolab: build UI components with an agent, judge them, and film them.
+const HELP = `canon: build UI components with an agent, judge them, and film them.
 
 Usage: pnpm lab <command> [args] [--json]
 

@@ -1,4 +1,4 @@
-import type { ComponentManifest } from '@byol/core';
+import type { ComponentManifest } from '@canon/core';
 
 export const manifest: ComponentManifest = {
   schemaVersion: 1,

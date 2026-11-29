@@ -1,6 +1,6 @@
 # Changelog
 
-Every release of byolab, newest first. Your agent reads this to update your lab, so each entry says what changed and what to do about it.
+Every release of canon, newest first. Your agent reads this to update your lab, so each entry says what changed and what to do about it.
 
 Each change is marked with how to apply it:
 
@@ -10,8 +10,8 @@ Each change is marked with how to apply it:
 
 ## Unreleased
 
-- **Automatic:** BYOL now expands the original lab with connected local/GitHub design-system discovery; there is no separate application or replacement shell.
-- **Automatic:** the internal design system is formalized in `DESIGN_SYSTEM.md` and `byol.design-system.json`, with strict token and shared-component enforcement.
+- **Automatic:** Canon now expands the original lab with connected local/GitHub design-system discovery; there is no separate application or replacement shell.
+- **Automatic:** the internal design system is formalized in `DESIGN_SYSTEM.md` and `canon.design-system.json`, with strict token and shared-component enforcement.
 - **Automatic:** owner-reviewed connected manifests, source-pinned component drafts, one issue rail, real DialKit controls, and exact draft-scoped approvals.
 - **Automatic:** approval invalidation covers repository, commit, draft revision, component, rule/property, and exact value changes.
 - **Action:** agents handling connected-source work must load `.agents/skills/lab-source/SKILL.md`; the route is registered in `AGENTS.md`.

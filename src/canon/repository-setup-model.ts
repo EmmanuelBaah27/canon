@@ -1,4 +1,4 @@
-import type { DesignSystemManifest } from '@byol/core'
+import type { DesignSystemManifest } from '@canon/core'
 
 export type ManifestRole = 'tokens' | 'components' | 'rules'
 

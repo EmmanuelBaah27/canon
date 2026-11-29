@@ -7,7 +7,7 @@ import { FitFrame } from './fit-frame'
 import { ThemeToggle } from './chrome'
 import { DraftVerdict } from './draft-verdict'
 import { KindMenu, type KindFilter } from './kind-menu'
-import { RepositoryActions } from '@/byol/repository-actions'
+import { RepositoryActions } from '@/canon/repository-actions'
 import { TasteReviewPrompt } from './taste-review'
 
 const EASE = 'ease-[cubic-bezier(0.23,1,0.32,1)]'

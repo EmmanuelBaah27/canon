@@ -1,6 +1,6 @@
-# BYOL
+# Canon
 
-BYOL connects a design system to a local component workbench so components can be inspected, configured, and revised from committed source.
+Canon connects a design system to a local component workbench so components can be inspected, configured, and revised from committed source.
 
 ## Component extraction
 

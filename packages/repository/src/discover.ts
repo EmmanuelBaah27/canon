@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
 import ts from 'typescript';
-import { ComponentManifestSchema, type ComponentManifest, type RepositoryConnection } from '@byol/core';
+import { ComponentManifestSchema, type ComponentManifest, type RepositoryConnection } from '@canon/core';
 import { assertActiveRepository, getRepositorySource, readGit, type RepositorySource } from './connect';
 import { cssDependencies, hasCssTokenReference, parseCssSource } from './css-source';
 

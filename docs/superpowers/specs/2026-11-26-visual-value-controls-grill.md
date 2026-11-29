@@ -95,7 +95,7 @@ Each extracted value is a `VisualSlot`:
   iframe).
 - **Phase 3:** two-gate write-back.
   - Gate 1 writes the approved tokens into the design system.
-  - Gate 2 writes the token-only component patch through BYOL's approval and write-branch
+  - Gate 2 writes the token-only component patch through Canon's approval and write-branch
     flow.
 - **Canvas phase:** a state switch on each component on the canvas, the layout of
   subcomponents on the canvas, and zoom.

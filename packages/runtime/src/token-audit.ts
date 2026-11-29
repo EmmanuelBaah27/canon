@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { ComponentManifestSchema, type ComponentManifest, type Issue } from '@byol/core';
+import { ComponentManifestSchema, type ComponentManifest, type Issue } from '@canon/core';
 
 /** Exact approved source expressions, including composite CSS declarations. */
 export interface SystemToken {

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { DraftApprovalSchema, DesignFindingSchema, type DesignFinding, type DraftApproval } from '@byol/core';
+import { DraftApprovalSchema, DesignFindingSchema, type DesignFinding, type DraftApproval } from '@canon/core';
 
 function exactValue(value: unknown): string {
   if (value === undefined) return 'undefined';

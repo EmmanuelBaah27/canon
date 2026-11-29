@@ -2,11 +2,11 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import type { Issue } from '@byol/core';
+import type { Issue } from '@canon/core';
 import { DraftService } from './drafts';
 import { manifest, tokenIndex } from './test-fixtures';
 let projectRoot: string, service: DraftService;
-beforeEach(async () => { projectRoot = await mkdtemp(join(tmpdir(), 'byol-issue-recovery-')); service = await DraftService.open({ projectRoot, sessionId: 'recovery', tokenIndex }); });
+beforeEach(async () => { projectRoot = await mkdtemp(join(tmpdir(), 'canon-issue-recovery-')); service = await DraftService.open({ projectRoot, sessionId: 'recovery', tokenIndex }); });
 afterEach(async () => { await rm(projectRoot, { recursive: true, force: true }); });
 const reopen = () => DraftService.open({ projectRoot, sessionId: 'recovery', tokenIndex });
 function failure(draftId: string, draftRevision: number): Issue { return { id: 'verification:approval', draftId, draftRevision, type: 'validation', severity: 'blocker', target: { kind: 'draft', id: draftId }, message: 'Native checks failed', resolutionActions: ['retry-verification'], createdAt: '2026-11-10T00:00:00.000Z' }; }
@@ -42,7 +42,7 @@ it('rejects unscoped or stale verification issue persistence', async () => {
   expect((await reopen()).issues.list()).toEqual([]);
 });
 it.each(['draftId', 'draftRevision'] as const)('rejects recovery issue records associated with a foreign %s', async (field) => {
-  const draft = await service.createDraft(manifest), path = join(projectRoot, '.byol/cache/sessions/recovery', `${draft.id}.json`);
+  const draft = await service.createDraft(manifest), path = join(projectRoot, '.canon/cache/sessions/recovery', `${draft.id}.json`);
   const record = JSON.parse(await readFile(path, 'utf8'));
   record.savedIssues = [{ ...failure(draft.id, draft.revision), [field]: field === 'draftId' ? 'foreign' : 100 }];
   await writeFile(path, JSON.stringify(record));

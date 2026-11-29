@@ -17,7 +17,7 @@ import {
 } from './index';
 
 const designSystemManifest = {
-  $schema: 'https://byol.dev/schemas/design-system.v1.json' as const,
+  $schema: 'https://canon.dev/schemas/design-system.v1.json' as const,
   version: 1 as const,
   tokens: ['src/tokens.css'], components: ['src/components'], rules: ['DESIGN_SYSTEM.md'], themes: ['light'],
   validation: { hardcodedVisualValues: 'approval' as const, sharedComponentBypass: 'approval' as const, unknownBehavioralValues: 'notice' as const },

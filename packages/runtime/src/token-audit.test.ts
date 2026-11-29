@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { IssueSchema } from '@byol/core';
+import { IssueSchema } from '@canon/core';
 import { auditTokens } from './token-audit';
 import { manifest, tokenIndex } from './test-fixtures';
 

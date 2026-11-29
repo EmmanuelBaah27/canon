@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Issue } from '@byol/core';
+import type { Issue } from '@canon/core';
 import { IssueService, type IssueEvent } from './issues';
 
 const issue = (id: string, type: Issue['type'], severity: Issue['severity']): Issue => ({

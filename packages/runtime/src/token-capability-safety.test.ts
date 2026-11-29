@@ -4,21 +4,21 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { extractTokenValues } from './source-evidence';
-import { startByolSession, requestByol } from '../../cli/src/index';
+import { startCanonSession, requestCanon } from '../../cli/src/index';
 import type { RuntimeState } from './protocol';
 const component=(key:string)=>`import * as Check from '@radix-ui/react-checkbox'; import {tokens as palette} from './values'; import './consumer'; export const Checkbox=(props:{checked?:boolean})=><Check.Root checked={props.checked} style={{width:palette.size.${key}}}/>;`;
 async function inspect(key:string,definition:string,consumer:string,supported:boolean){
   const sources={'Checkbox.tsx':component(key),'values.ts':definition,'consumer.ts':consumer},token=`palette.size.${key}`;
   const values=extractTokenValues(sources,'Checkbox.tsx');
   if(supported)expect(values).toHaveProperty(token,24);else expect(Object.hasOwn(values,token)).toBe(false);
-  const root=await mkdtemp(join(tmpdir(),'byol-capability-')),project=join(root,'project'),repository=join(root,'source');await mkdir(project);await mkdir(repository);
+  const root=await mkdtemp(join(tmpdir(),'canon-capability-')),project=join(root,'project'),repository=join(root,'source');await mkdir(project);await mkdir(repository);
   for(const [path,text] of Object.entries(sources))await writeFile(join(repository,path),text);
   const git=(...args:string[])=>execFileSync('git',['-c','core.hooksPath=/dev/null','-C',repository,...args],{encoding:'utf8'}).trim();git('init','-b','main');git('add','.');git('-c','user.name=Fixture','-c','user.email=fixture@example.com','commit','-m','capability evidence');const before=git('show-ref');
-  const session=await startByolSession({projectRoot:project});
-  try{const connected=await requestByol<RuntimeState>(project,'connect',{path:repository}),state=await requestByol<RuntimeState>(project,'draft',{componentId:connected.components.find(c=>c.name==='Checkbox')!.id}),item=state.drafts[0];
+  const session=await startCanonSession({projectRoot:project});
+  try{const connected=await requestCanon<RuntimeState>(project,'connect',{path:repository}),state=await requestCanon<RuntimeState>(project,'draft',{componentId:connected.components.find(c=>c.name==='Checkbox')!.id}),item=state.drafts[0];
     expect(item.ready).toBe(supported);
-    if(supported){expect(state.issues).toEqual([]);expect(item.preview?.kind).toBe('checkbox');await expect(requestByol(project,'prepare',{draftId:item.draft.id})).resolves.toMatchObject({draftId:item.draft.id});}
-    else{expect(item.preview).toBeUndefined();expect(state.issues).toContainEqual(expect.objectContaining({id:`token-evidence:${item.draft.id}`,severity:'blocker'}));await expect(requestByol(project,'prepare',{draftId:item.draft.id})).rejects.toThrow(/issue|ready/i);}
+    if(supported){expect(state.issues).toEqual([]);expect(item.preview?.kind).toBe('checkbox');await expect(requestCanon(project,'prepare',{draftId:item.draft.id})).resolves.toMatchObject({draftId:item.draft.id});}
+    else{expect(item.preview).toBeUndefined();expect(state.issues).toContainEqual(expect.objectContaining({id:`token-evidence:${item.draft.id}`,severity:'blocker'}));await expect(requestCanon(project,'prepare',{draftId:item.draft.id})).rejects.toThrow(/issue|ready/i);}
     expect(git('show-ref')).toBe(before);
   }finally{await session.stop();await rm(root,{recursive:true,force:true});}
 }

@@ -1,6 +1,6 @@
 ---
 name: lab-film
-description: Make, retime, check, or render a byolab film that drives a real component, such as an interaction loop, an explainer, or an anatomy reveal. Use for any video, clip, storyboard, still, contact sheet, or export in this repository.
+description: Make, retime, check, or render a canon film that drives a real component, such as an interaction loop, an explainer, or an anatomy reveal. Use for any video, clip, storyboard, still, contact sheet, or export in this repository.
 ---
 
 # Films

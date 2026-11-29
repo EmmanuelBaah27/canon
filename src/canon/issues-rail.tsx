@@ -1,6 +1,6 @@
 import { AlertCircleIcon, ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import type { Issue } from '@byol/core'
+import type { Issue } from '@canon/core'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 

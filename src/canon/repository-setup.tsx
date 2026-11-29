@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import type { DesignSystemManifest, DesignSystemProposal } from '@byol/core'
+import type { DesignSystemManifest, DesignSystemProposal } from '@canon/core'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -37,7 +37,7 @@ export function RepositorySetup({ proposal, onApprove }: RepositorySetupProps) {
           <h2 id="repository-setup-title" className="text-[15px] font-semibold tracking-[-0.01em]">Review design system</h2>
           <Badge variant="secondary">{proposal.origin === 'manifest' ? 'Manifest found' : 'Inferred'}</Badge>
         </div>
-        <p className="text-[14px] text-muted-foreground">Confirm what BYOL should treat as the connected repository’s source of truth.</p>
+        <p className="text-[14px] text-muted-foreground">Confirm what Canon should treat as the connected repository’s source of truth.</p>
       </div>
 
       {proposal.ambiguities.length > 0 && (

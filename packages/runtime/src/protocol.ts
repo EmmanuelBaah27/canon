@@ -6,7 +6,7 @@ import type {
   Issue,
   PreviewOverride,
   RepositoryConnection,
-} from "@byol/core";
+} from "@canon/core";
 import type { TokenValue } from "./source-evidence";
 import type { DerivedControl } from "./control-derivation";
 export interface CanvasDraft {

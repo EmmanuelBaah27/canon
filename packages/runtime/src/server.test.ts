@@ -2,10 +2,10 @@ import { it, expect } from "vitest";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startByolRuntime } from "./server";
+import { startCanonRuntime } from "./server";
 it("binds loopback and requires session auth plus exact Origin without CORS", async () => {
-  const root = await mkdtemp(join(tmpdir(), "byol-api-"));
-  const runtime = await startByolRuntime({
+  const root = await mkdtemp(join(tmpdir(), "canon-api-"));
+  const runtime = await startCanonRuntime({
     projectRoot: root,
     idleTimeoutMs: 10000,
   });
@@ -37,8 +37,8 @@ it("binds loopback and requires session auth plus exact Origin without CORS", as
   }
 });
 it("cleans up automatically after idle timeout", async () => {
-  const root = await mkdtemp(join(tmpdir(), "byol-idle-"));
-  const runtime = await startByolRuntime({
+  const root = await mkdtemp(join(tmpdir(), "canon-idle-"));
+  const runtime = await startCanonRuntime({
     projectRoot: root,
     idleTimeoutMs: 30,
   });
@@ -50,7 +50,7 @@ it("keeps connection failures in the unified rail until a successful reconnect a
   const { cp, mkdir } = await import("node:fs/promises");
   const { execFileSync } = await import("node:child_process");
   const { fileURLToPath } = await import("node:url");
-  const root = await mkdtemp(join(tmpdir(), "byol-flow-"));
+  const root = await mkdtemp(join(tmpdir(), "canon-flow-"));
   const repository = join(root, "mande");
   const project = join(root, "project");
   await mkdir(project);
@@ -78,7 +78,7 @@ it("keeps connection failures in the unified rail until a successful reconnect a
     "-m",
     "fixture",
   );
-  const runtime = await startByolRuntime({ projectRoot: project });
+  const runtime = await startCanonRuntime({ projectRoot: project });
   const post = async (action: string, body: unknown = {}) =>
     fetch(runtime.url + "/api/" + action, {
       method: "POST",
@@ -184,8 +184,8 @@ it("keeps connection failures in the unified rail until a successful reconnect a
 
 it("rejects non-ASCII malformed auth without crashing or hanging the local server", async () => {
   const { request } = await import("node:http");
-  const root = await mkdtemp(join(tmpdir(), "byol-auth-"));
-  const runtime = await startByolRuntime({ projectRoot: root });
+  const root = await mkdtemp(join(tmpdir(), "canon-auth-"));
+  const runtime = await startCanonRuntime({ projectRoot: root });
   try {
     const status = await new Promise<number | undefined>((resolve, reject) => {
       const req = request(
@@ -218,7 +218,7 @@ it("clears reconstruction blockers after keep, stop, restart, and exact source r
   const { cp, mkdir } = await import("node:fs/promises");
   const { execFileSync } = await import("node:child_process");
   const { fileURLToPath } = await import("node:url");
-  const root = await mkdtemp(join(tmpdir(), "byol-reconnect-"));
+  const root = await mkdtemp(join(tmpdir(), "canon-reconnect-"));
   const repository = join(root, "mande");
   const project = join(root, "project");
   await mkdir(project);
@@ -246,7 +246,7 @@ it("clears reconstruction blockers after keep, stop, restart, and exact source r
     "-m",
     "fixture",
   );
-  let runtime = await startByolRuntime({ projectRoot: project });
+  let runtime = await startCanonRuntime({ projectRoot: project });
   const post = async (action: string, body: unknown = {}) => {
     const response = await fetch(runtime.url + "/api/" + action, {
       method: "POST",
@@ -270,7 +270,7 @@ it("clears reconstruction blockers after keep, stop, restart, and exact source r
     await post("drafts/control", { draftId, target: "checked", value: true });
     await post("drafts/keep", { draftId });
     await runtime.stop();
-    runtime = await startByolRuntime({ projectRoot: project });
+    runtime = await startCanonRuntime({ projectRoot: project });
     state = await post("state");
     expect(
       state.issues.some((issue: any) => issue.id === `preview:${draftId}`),
@@ -325,7 +325,7 @@ it.each([
   async (scenario) => {
     const { mkdir, writeFile } = await import("node:fs/promises");
     const { execFileSync } = await import("node:child_process");
-    const root = await mkdtemp(join(tmpdir(), "byol-state-proof-"));
+    const root = await mkdtemp(join(tmpdir(), "canon-state-proof-"));
     const repository = join(root, "repository");
     const project = join(root, "project");
     await mkdir(repository);
@@ -351,7 +351,7 @@ it.each([
       "-m",
       "state proof",
     );
-    const runtime = await startByolRuntime({ projectRoot: project });
+    const runtime = await startCanonRuntime({ projectRoot: project });
     const post = async (action: string, body: unknown = {}) => {
       const response = await fetch(runtime.url + "/api/" + action, {
         method: "POST",
@@ -425,7 +425,7 @@ it.each([false, true])(
   async (forwarded) => {
     const { mkdir, writeFile } = await import("node:fs/promises");
     const { execFileSync } = await import("node:child_process");
-    const root = await mkdtemp(join(tmpdir(), "byol-wrapper-proof-"));
+    const root = await mkdtemp(join(tmpdir(), "canon-wrapper-proof-"));
     const repository = join(root, "repository");
     const project = join(root, "project");
     await mkdir(repository);
@@ -455,7 +455,7 @@ it.each([false, true])(
       "-m",
       "wrapper proof",
     );
-    const runtime = await startByolRuntime({ projectRoot: project });
+    const runtime = await startCanonRuntime({ projectRoot: project });
     const post = async (action: string, body: unknown = {}) => {
       const response = await fetch(runtime.url + "/api/" + action, {
         method: "POST",

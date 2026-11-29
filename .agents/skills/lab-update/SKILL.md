@@ -1,13 +1,13 @@
 ---
 name: lab-update
-description: Update a byolab lab to a newer release without touching the owner's work. Use when the owner asks to update, upgrade, pull the latest byolab, or asks what changed in a new version.
+description: Update a canon lab to a newer release without touching the owner's work. Use when the owner asks to update, upgrade, pull the latest canon, or asks what changed in a new version.
 ---
 
 # Updating
 
 <context>
 
-A lab starts as a copy of byolab and becomes the owner's own, so an update is a patch, not a reinstall. Releases are git tags (`v0.1.0`, `v0.2.0`) on `https://github.com/jal-co/byolab`. `CHANGELOG.md` lists every change and marks it **Automatic**, **Action**, or **Optional**. The owner's current version is `version` in `package.json`.
+A lab starts as a copy of canon and becomes the owner's own, so an update is a patch, not a reinstall. Releases are git tags (`v0.1.0`, `v0.2.0`) on `https://github.com/EmmanuelBaah27/canon`. `CHANGELOG.md` lists every change and marks it **Automatic**, **Action**, or **Optional**. The owner's current version is `version` in `package.json`.
 
 </context>
 
@@ -29,8 +29,8 @@ Everything else (`scripts/`, `src/film/`, `src/lab/`, `src/anatomy/`, `vite/`, a
 1. **Check the tree is clean** with `git status --porcelain`. If it isn't, ask the owner to commit or stash first, because a patch on top of uncommitted work is hard to undo.
 2. **Fetch releases:**
    ```bash
-   git remote get-url byolab 2>/dev/null || git remote add byolab https://github.com/jal-co/byolab.git
-   git fetch byolab --tags --force
+   git remote get-url canon 2>/dev/null || git remote add canon https://github.com/EmmanuelBaah27/canon.git
+   git fetch canon --tags --force
    git tag -l 'v*' --sort=-v:refname | head -5
    ```
    `FROM` is `v` plus `version` in `package.json`. `TO` is the newest tag, or the one the owner named. If they're equal, say they're up to date and stop.

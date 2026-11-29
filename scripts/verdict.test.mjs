@@ -6,7 +6,7 @@ import test from 'node:test'
 import { toss } from './verdict.mjs'
 
 test('toss records the judgment without changing curated taste', () => {
-  const root = mkdtempSync(resolve(tmpdir(), 'byolab-verdict-'))
+  const root = mkdtempSync(resolve(tmpdir(), 'canon-verdict-'))
   try {
     const draft = resolve(root, 'src/drafts/copy-button')
     mkdirSync(draft, { recursive: true })

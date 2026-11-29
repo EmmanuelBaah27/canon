@@ -1,4 +1,4 @@
-# byolab
+# canon
 
 <context>
 
@@ -13,7 +13,7 @@ A design lab you build with an agent. It holds:
 
 <instructions>
 
-- MUST read `TASTE.md`, `GRID.md`, `DESIGN_SYSTEM.md`, and `byol.design-system.json` before building or reviewing anything. They define the owner's taste, measurable constraints, component/token contract, and authoritative sources.
+- MUST read `TASTE.md`, `GRID.md`, `DESIGN_SYSTEM.md`, and `canon.design-system.json` before building or reviewing anything. They define the owner's taste, measurable constraints, component/token contract, and authoritative sources.
 - Create work with `pnpm lab new <slug>`. MUST NOT hand-create a draft folder: the command writes the registry entry, component, and film in the shape the lab and renderer expect.
 - New work starts as a draft. Only the owner keeps or tosses it, in the gallery or by asking you to run `pnpm lab keep` / `pnpm lab toss`. MUST NOT judge for them.
 - Record keep/toss history in `LEDGER.md`. Never add a raw toss reason directly to `TASTE.md`; after five unreviewed judgments, propose reusable Mande rules and add only those the owner approves.

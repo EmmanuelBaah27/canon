@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ComponentManifestSchema, RepositoryConnectionSchema } from '@byol/core';
+import { ComponentManifestSchema, RepositoryConnectionSchema } from '@canon/core';
 import { connectRepository } from './connect';
 import { discoverComponents, buildComponentManifest } from './discover';
 import { resolveRepositoryPath } from './safe-path';
@@ -27,7 +27,7 @@ async function checkbox() {
   return { connection, components, component: component! };
 }
 beforeEach(async () => {
-  sandbox = await mkdtemp(join(tmpdir(), 'byol-repository-'));
+  sandbox = await mkdtemp(join(tmpdir(), 'canon-repository-'));
   repository = join(sandbox, 'mande-system');
   await cp(fixture, repository, { recursive: true });
   git('init', '--initial-branch=main');
@@ -63,7 +63,7 @@ describe('safe repository connections', () => {
     expect(connection).not.toHaveProperty('path');
     const components = await discoverComponents(connection);
     expect(components.map((entry) => entry.name)).toContain('Checkbox');
-    const cache = join(projectRoot, '.byol/cache/repositories', connection.id);
+    const cache = join(projectRoot, '.canon/cache/repositories', connection.id);
     await expect(readFile(join(cache, 'src/components/Checkbox.tsx'))).rejects.toThrow();
     expect((await buildComponentManifest(components.find((entry) => entry.name === 'Checkbox')!.id)).source.commit).toBe(git('rev-parse', 'HEAD'));
     expect((await connectRepository({ kind: 'github', url: connection.kind === 'github' ? connection.url : '' }, { projectRoot })).id).toBe(connection.id);
@@ -117,7 +117,7 @@ describe('safe repository connections', () => {
     const outside = join(sandbox, 'outside');
     await mkdir(projectRoot);
     await mkdir(outside);
-    await symlink(outside, join(projectRoot, '.byol'));
+    await symlink(outside, join(projectRoot, '.canon'));
     await expect(connectRepository({ kind: 'github', url: 'https://github.com/mande/system' }, { projectRoot })).rejects.toThrow(/outside|escape|contain/i);
     await expect(readFile(join(outside, 'cache/repositories'))).rejects.toThrow();
   });

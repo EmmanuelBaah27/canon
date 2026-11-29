@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
-import { ComponentManifestSchema, DraftApprovalSchema, DraftSchema, IssueSchema, PreviewOverrideSchema, type ComponentManifest, type DesignFinding, type Draft, type DraftApproval, type Issue, type PreviewOverride } from '@byol/core';
+import { ComponentManifestSchema, DraftApprovalSchema, DraftSchema, IssueSchema, PreviewOverrideSchema, type ComponentManifest, type DesignFinding, type Draft, type DraftApproval, type Issue, type PreviewOverride } from '@canon/core';
 import { ApprovalService, approvalResolves } from './approvals';
 import { IssueService } from './issues';
 import { auditTokens, type SystemToken } from './token-audit';
@@ -122,8 +122,8 @@ export class DraftService {
   private constructor(options: DraftServiceOptions) {
     if (!/^[a-zA-Z0-9_-]+$/.test(options.sessionId)) throw new Error('Invalid session ID');
     this.projectRoot = options.projectRoot;
-    this.keptRoot = join(options.projectRoot, '.byol/drafts');
-    this.sessionRoot = join(options.projectRoot, '.byol/cache/sessions', options.sessionId);
+    this.keptRoot = join(options.projectRoot, '.canon/drafts');
+    this.sessionRoot = join(options.projectRoot, '.canon/cache/sessions', options.sessionId);
     this.tokenIndex = options.tokenIndex === undefined ? undefined : structuredClone(options.tokenIndex);
   }
 

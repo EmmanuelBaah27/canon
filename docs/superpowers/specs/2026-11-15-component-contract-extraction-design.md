@@ -2,17 +2,17 @@
 
 ## Purpose
 
-BYOL must reconstruct a connected component's public contract from committed source, then expose a curated, immediate preview configuration without executing repository code. The current Mande Input result demonstrates the failure mode: local CVA variants are available, but inherited properties behind `Omit<React.InputHTMLAttributes<...>>` are lost because the active extractor manually walks types with `noLib: true`.
+Canon must reconstruct a connected component's public contract from committed source, then expose a curated, immediate preview configuration without executing repository code. The current Mande Input result demonstrates the failure mode: local CVA variants are available, but inherited properties behind `Omit<React.InputHTMLAttributes<...>>` are lost because the active extractor manually walks types with `noLib: true`.
 
 ## Architecture
 
 One Extraction Service produces an immutable Extraction Artifact for every connected-component workflow. TypeScript resolves semantics; framework adapters and static syntax analysis attach design meaning. Public Contract extraction is complete and property-granular. Control Selection is deterministic and selective.
 
-The service consumes only the approved commit, its minimal exact locked Declaration Closure, the BYOL-owned pinned compiler and standard library, connected design-system rules, and versioned framework/platform policies. It never executes repository scripts, plugins, configuration, decorators, proxies, or schema generators.
+The service consumes only the approved commit, its minimal exact locked Declaration Closure, the Canon-owned pinned compiler and standard library, connected design-system rules, and versioned framework/platform policies. It never executes repository scripts, plugins, configuration, decorators, proxies, or schema generators.
 
 ## Public contract
 
-Property Evidence records type, origin, declaration provenance, default, Evidence State, Applicability Conditions, and transformation history. Verified sibling properties survive partial or unresolved branches. A component is blocked only when BYOL cannot identify the root export or props contract, cannot preserve artifact integrity, or cannot execute the preview safely.
+Property Evidence records type, origin, declaration provenance, default, Evidence State, Applicability Conditions, and transformation history. Verified sibling properties survive partial or unresolved branches. A component is blocked only when Canon cannot identify the root export or props contract, cannot preserve artifact integrity, or cannot execute the preview safely.
 
 The semantic resolver supports aliases, interfaces, intersections, mapped and conditional utility types, generic substitution, discriminated unions, overloads, re-exports, workspace aliases, and known transparent wrappers. Unknown HOCs and runtime-generated APIs require committed metadata or reviewed fixtures.
 

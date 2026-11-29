@@ -75,7 +75,7 @@ export async function blobBytes(root: string, hash: string): Promise<Buffer> {
 }
 /** An independent Git worktree avoids even transient writes to source .git/worktrees. */
 export async function isolatedWorktree<T>(sourceRoot: string, proposal: IntegrationProposal, operation: (root: string) => Promise<T>): Promise<T> {
-  const temporary = await realpath(await mkdtemp(join(tmpdir(), 'byol-verification-')));
+  const temporary = await realpath(await mkdtemp(join(tmpdir(), 'canon-verification-')));
   const root = join(temporary, 'repository');
   try {
     await git(temporary, ['clone', '--no-checkout', '--no-local', '--no-hardlinks', '--no-recurse-submodules', '--template=', '--', sourceRoot, root]);

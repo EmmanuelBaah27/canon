@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, realpath, readdir, writeFile, rm, rename } from 'node:fs/promises';
 import { dirname, join, relative, isAbsolute, sep } from 'node:path';
 import ts from 'typescript';
-import { IntegrationApprovalSchema, RepositoryConnectionSchema, type IntegrationApproval, type RepositoryConnection } from '@byol/core';
-import type { DraftService } from '@byol/runtime';
+import { IntegrationApprovalSchema, RepositoryConnectionSchema, type IntegrationApproval, type RepositoryConnection } from '@canon/core';
+import type { DraftService } from '@canon/runtime';
 import { assertActiveRepository, getRepositorySource } from '../../repository/src/connect';
-import { parseCssSource } from '@byol/repository';
+import { parseCssSource } from '@canon/repository';
 import { git, tree, blob, assertTreePath } from './worktree';
 import { detectVerificationCommands, type VerificationCommand } from './verify';
 
@@ -70,7 +70,7 @@ export class IntegrationService {
   static async open(options: IntegrationServiceOptions): Promise<IntegrationService> {
     const connection = RepositoryConnectionSchema.parse(options.connection), source = await getRepositorySource(connection);
     const service = new IntegrationService(await realpath(options.projectRoot), options.drafts, connection, source.root);
-    await service.directory(join(service.projectRoot, '.byol/integration')); return service;
+    await service.directory(join(service.projectRoot, '.canon/integration')); return service;
   }
   private async directory(path: string): Promise<void> {
     const subpath = relative(this.projectRoot, path); if (isAbsolute(subpath) || subpath === '..' || subpath.startsWith(`..${sep}`)) throw new Error('Integration storage containment failure');
@@ -78,7 +78,7 @@ export class IntegrationService {
     for (const part of subpath.split(sep).filter(Boolean)) { current = join(current, part); try { await mkdir(current); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; } const stat = await lstat(current); if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error('Integration storage directory must not be a symlink'); }
   }
   private async checkFile(path: string): Promise<void> { await this.directory(dirname(path)); try { const stat = await lstat(path); if (!stat.isFile() || stat.isSymbolicLink()) throw new Error('Integration storage file must not be a symlink'); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; } }
-  private file(kind: string, id: string): string { if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error('Invalid integration approval ID'); return join(this.projectRoot, '.byol/integration', kind, `${id}.json`); }
+  private file(kind: string, id: string): string { if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error('Invalid integration approval ID'); return join(this.projectRoot, '.canon/integration', kind, `${id}.json`); }
   /** Persisted audit-record location, also suitable for display by host adapters. */
   approvalPath(id: string): string { return this.file('approvals', id); }
   private async save(path: string, record: unknown): Promise<void> {
@@ -87,7 +87,7 @@ export class IntegrationService {
   }
   private async read<T>(path: string): Promise<T> { await this.checkFile(path); return JSON.parse(await readFile(path, 'utf8')) as T; }
   async listApprovals(): Promise<IntegrationApproval[]> {
-    const directory = join(this.projectRoot, '.byol/integration/approvals'); await this.directory(directory);
+    const directory = join(this.projectRoot, '.canon/integration/approvals'); await this.directory(directory);
     const records = await Promise.all((await readdir(directory)).filter((name) => /^[0-9a-f-]{36}\.json$/.test(name)).sort().map((name) => this.read<ApprovedIntegration>(join(directory, name)))); return records.map((record) => IntegrationApprovalSchema.parse(record.approval));
   }
   async sourceRoot(): Promise<string> { return (await getRepositorySource(this.sourceConnection)).root; }
@@ -143,7 +143,7 @@ export class IntegrationService {
     return proposal;
   }
   async prepareIntegration(draftId: string, options: { branchName?: string } = {}): Promise<IntegrationProposal> {
-    const id = randomUUID(), branchName = options.branchName ?? `codex/byol-draft-${draftId.replace(/[^a-zA-Z0-9-]/g, '').slice(0, 36)}-r${this.drafts.getDraft(draftId).revision}-${id.slice(0, 8)}`;
+    const id = randomUUID(), branchName = options.branchName ?? `codex/canon-draft-${draftId.replace(/[^a-zA-Z0-9-]/g, '').slice(0, 36)}-r${this.drafts.getDraft(draftId).revision}-${id.slice(0, 8)}`;
     const proposal = await this.derive(draftId, id, branchName); this.assertLiveCurrent(proposal); await this.save(this.file('proposals', id), proposal); return structuredClone(proposal);
   }
   async approve(id: string, action: 'Approve integration'): Promise<IntegrationApproval> {

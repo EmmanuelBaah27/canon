@@ -7,7 +7,7 @@ import {
   type DesignSystemManifest,
   type DesignSystemProposal,
   type RepositoryConnection,
-} from '@byol/core';
+} from '@canon/core';
 import { getRepositorySource, readGit } from './connect';
 
 type Role = DesignSystemCandidate['role'];
@@ -57,7 +57,7 @@ function pathExistsAsRegularSource(path: string, entries: TreeEntry[]): boolean 
 
 function explicitCandidates(manifest: DesignSystemManifest): DesignSystemCandidate[] {
   return (['tokens', 'components', 'rules'] as const).flatMap((role) => manifest[role].map((path) => ({
-    path, role, confidence: 'explicit' as const, evidence: ['declared in committed root byol.design-system.json'],
+    path, role, confidence: 'explicit' as const, evidence: ['declared in committed root canon.design-system.json'],
   })));
 }
 
@@ -65,11 +65,11 @@ export async function discoverDesignSystem(connection: RepositoryConnection): Pr
   const source = await getRepositorySource(connection);
   const entries = await committedTree(source.root, source.commit);
   const blobs = regularBlobs(entries);
-  const rootManifest = blobs.find((entry) => entry.path === 'byol.design-system.json');
+  const rootManifest = blobs.find((entry) => entry.path === 'canon.design-system.json');
   if (rootManifest) {
     let manifest: DesignSystemManifest;
     try {
-      const text = await readGit(source.root, ['show', `${source.commit}:byol.design-system.json`]);
+      const text = await readGit(source.root, ['show', `${source.commit}:canon.design-system.json`]);
       manifest = DesignSystemManifestSchema.parse(JSON.parse(text));
     } catch {
       throw new Error('Committed design-system manifest is invalid');
@@ -102,7 +102,7 @@ export async function discoverDesignSystem(connection: RepositoryConnection): Pr
   }
   const forRole = (role: Role) => candidates.filter((candidate) => candidate.role === role).map((candidate) => candidate.path);
   const manifest = DesignSystemManifestSchema.parse({
-    $schema: 'https://byol.dev/schemas/design-system.v1.json', version: 1,
+    $schema: 'https://canon.dev/schemas/design-system.v1.json', version: 1,
     tokens: forRole('tokens'), components: forRole('components'), rules: forRole('rules'), themes: [], validation: defaultValidation,
   });
   return DesignSystemProposalSchema.parse({

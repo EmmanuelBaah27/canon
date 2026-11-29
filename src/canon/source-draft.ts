@@ -1,4 +1,4 @@
-import type { ComponentManifest, Issue } from '@byol/core'
+import type { ComponentManifest, Issue } from '@canon/core'
 import type { DerivedControl } from '../../packages/runtime/src/control-derivation'
 
 export interface SourceDraft {
@@ -40,7 +40,7 @@ export function createSourceDraft(input: CreateSourceDraftInput): SourceDraft {
   })
 }
 
-const storageKey = 'byol.source-drafts.v1'
+const storageKey = 'canon.source-drafts.v1'
 const listeners = new Set<() => void>()
 let memory: SourceDraft[] | undefined
 

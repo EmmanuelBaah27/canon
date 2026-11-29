@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { ApprovedDesignSystem, DesignSystemManifest, DesignSystemProposal, RepositoryConnection } from '@byol/core'
+import type { ApprovedDesignSystem, DesignSystemManifest, DesignSystemProposal, RepositoryConnection } from '@canon/core'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -18,8 +18,8 @@ async function post<T>(action: string, body: object): Promise<T> {
 export function RepositoryActions() {
   const [stored] = useState(() => {
     if (typeof sessionStorage === 'undefined') return undefined
-    try { return JSON.parse(sessionStorage.getItem('byol.connected-repository') ?? 'null') as { connection: RepositoryConnection; components: ComponentChoice[] } | undefined }
-    catch { sessionStorage.removeItem('byol.connected-repository'); return undefined }
+    try { return JSON.parse(sessionStorage.getItem('canon.connected-repository') ?? 'null') as { connection: RepositoryConnection; components: ComponentChoice[] } | undefined }
+    catch { sessionStorage.removeItem('canon.connected-repository'); return undefined }
   })
   const [connection, setConnection] = useState<RepositoryConnection | undefined>(stored?.connection)
   const [proposal, setProposal] = useState<DesignSystemProposal>()
@@ -44,7 +44,7 @@ export function RepositoryActions() {
     await post<{ approved: ApprovedDesignSystem }>('repository/approve', { connection, proposal, manifest })
     const listed = await post<{ components: ComponentChoice[] }>('repository/components', { connection })
     setComponents(listed.components); setProposal(undefined); setApproved(true); setOpen(false)
-    sessionStorage.setItem('byol.connected-repository', JSON.stringify({ connection, components: listed.components }))
+    sessionStorage.setItem('canon.connected-repository', JSON.stringify({ connection, components: listed.components }))
   }
 
   const select = async (component: ComponentChoice) => {

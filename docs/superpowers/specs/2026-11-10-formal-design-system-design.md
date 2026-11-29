@@ -2,14 +2,14 @@
 
 ## Intent
 
-BYOL is the expanded form of the original byolab application. It must have one formal, enforceable internal design system rather than a loose collection of tokens and shared files. Connected repositories bring their own independent design systems into isolated component drafts. BYOL must preserve and enforce both systems without allowing either one to style the other.
+Canon is the expanded form of the original canon application. It must have one formal, enforceable internal design system rather than a loose collection of tokens and shared files. Connected repositories bring their own independent design systems into isolated component drafts. Canon must preserve and enforce both systems without allowing either one to style the other.
 
 The system exists to make agents follow design-system decisions by default. A violation is never silently normalized or ignored: it becomes visible evidence requiring resolution or explicit owner approval.
 
 ## Goals
 
-- Formalize the original byolab tokens, shared components, `TASTE.md`, and `GRID.md` as BYOL's internal design-system contract.
-- Make every internal BYOL interface change use semantic tokens and shared components.
+- Formalize the original canon tokens, shared components, `TASTE.md`, and `GRID.md` as Canon's internal design-system contract.
+- Make every internal Canon interface change use semantic tokens and shared components.
 - Import a connected repository's design-system assets and rules alongside its components.
 - Generate a proposed design-system manifest on first connection and require owner approval before treating it as authoritative.
 - Detect hardcoded visual values and shared-component bypasses.
@@ -19,26 +19,26 @@ The system exists to make agents follow design-system decisions by default. A vi
 ## Non-goals
 
 - Publishing the internal design system as a standalone package.
-- Allowing connected repository tokens to style BYOL's application interface.
-- Allowing BYOL tokens to restyle imported source components automatically.
+- Allowing connected repository tokens to style Canon's application interface.
+- Allowing Canon tokens to restyle imported source components automatically.
 - Automatically adding approved draft deviations to either design system.
 - Tokenizing every numeric literal or implementation detail.
 - Executing arbitrary connected-repository scripts during discovery.
 
 ## One Application, Two Design-System Boundaries
 
-BYOL is one application. The original byolab specimen shell, theme system, shared UI primitives, and Dialkit integration remain the application foundation.
+Canon is one application. The original canon specimen shell, theme system, shared UI primitives, and Dialkit integration remain the application foundation.
 
 There are two independent design-system namespaces:
 
-1. **BYOL internal system** governs the application shell, gallery, canvas, dialogs, issue rail, repository connection flow, navigation, and other product UI.
+1. **Canon internal system** governs the application shell, gallery, canvas, dialogs, issue rail, repository connection flow, navigation, and other product UI.
 2. **Connected system** governs the imported component rendered inside the isolated preview.
 
-The preview boundary prevents token leakage in either direction. A connected system may define a token with the same name as a BYOL token without creating an identity relationship between them.
+The preview boundary prevents token leakage in either direction. A connected system may define a token with the same name as a Canon token without creating an identity relationship between them.
 
-## Internal BYOL Design System
+## Internal Canon Design System
 
-The formal internal system begins with the original byolab assets:
+The formal internal system begins with the original canon assets:
 
 - Semantic light and dark theme tokens in `src/index.css`.
 - Geist and Geist Mono typography.
@@ -61,13 +61,13 @@ Each shared component must document its variants, sizes, states, accessibility b
 
 ## Connected Repository Manifest
 
-On first connection, BYOL discovers design-system evidence and generates a proposed manifest. The owner reviews and approves it before it becomes the repository contract. The approved manifest is intended to be committed to the connected repository so future sessions resolve the same sources deterministically.
+On first connection, Canon discovers design-system evidence and generates a proposed manifest. The owner reviews and approves it before it becomes the repository contract. The approved manifest is intended to be committed to the connected repository so future sessions resolve the same sources deterministically.
 
 The manifest points to existing truth; it does not duplicate token values or component implementations.
 
 ```json
 {
-  "$schema": "https://byol.dev/schemas/design-system.v1.json",
+  "$schema": "https://canon.dev/schemas/design-system.v1.json",
   "version": 1,
   "tokens": ["packages/ui/src/tokens.css"],
   "components": ["packages/ui/src/components"],
@@ -95,7 +95,7 @@ Connected files are scoped design evidence. Discovery does not execute repositor
 
 ## Evidence Precedence
 
-When sources disagree, BYOL uses this order:
+When sources disagree, Canon uses this order:
 
 1. Explicit owner decisions and draft approvals.
 2. Approved connected-repository manifest.
@@ -104,11 +104,11 @@ When sources disagree, BYOL uses this order:
 5. Evidence inferred from implementation.
 6. An ambiguity issue when no source establishes an answer.
 
-BYOL's internal design system is never a fallback for an unresolved connected-system decision.
+Canon's internal design system is never a fallback for an unresolved connected-system decision.
 
 ## Enforcement
 
-The validator inspects every new or changed internal BYOL component and every imported or modified component draft within its own namespace.
+The validator inspects every new or changed internal Canon component and every imported or modified component draft within its own namespace.
 
 ### Approval issues
 
@@ -179,25 +179,25 @@ Closing an unkept draft discards its overrides immediately. Keeping a draft pres
 ## First-Connection Workflow
 
 1. The owner connects a local path or repository URL.
-2. BYOL scans for tokens, components, rules, themes, and existing enforcement configuration.
-3. BYOL generates a proposed manifest with evidence for every entry and highlights ambiguities.
+2. Canon scans for tokens, components, rules, themes, and existing enforcement configuration.
+3. Canon generates a proposed manifest with evidence for every entry and highlights ambiguities.
 4. The owner corrects or approves the manifest.
-5. BYOL uses the approved manifest to catalogue components and generate drafts.
+5. Canon uses the approved manifest to catalogue components and generate drafts.
 6. The manifest can be committed to the connected repository for deterministic future connections.
 7. Later source changes trigger manifest and approval revalidation.
 
 ## Migration Direction
 
-The original byolab repository and history are the surviving foundation. Existing specimen shell, theme behavior, components, skills, `TASTE.md`, and `GRID.md` are preserved. Useful BYOL repository analysis, draft lifecycle, token fidelity, issue, and integration logic are migrated into that application.
+The original canon repository and history are the surviving foundation. Existing specimen shell, theme behavior, components, skills, `TASTE.md`, and `GRID.md` are preserved. Useful Canon repository analysis, draft lifecycle, token fidelity, issue, and integration logic are migrated into that application.
 
-The duplicate BYOL shell, temporary primitive layer, copied theme CSS, and separate application identity are not retained. No repository is deleted until migration parity is verified and the owner explicitly confirms removal.
+The duplicate Canon shell, temporary primitive layer, copied theme CSS, and separate application identity are not retained. No repository is deleted until migration parity is verified and the owner explicitly confirms removal.
 
 ## Success Criteria
 
-- BYOL's own UI contains no unapproved design-system bypasses.
+- Canon's own UI contains no unapproved design-system bypasses.
 - Internal light and dark themes use one token contract.
 - Connected system rules and assets are imported through an owner-approved manifest.
-- Imported previews remain isolated from BYOL styling.
+- Imported previews remain isolated from Canon styling.
 - Every hardcoded visual value is either structurally classified, token-backed, resolved, or explicitly approved.
 - New behavioral values without existing rules create non-blocking notices.
 - Approvals invalidate on relevant draft, value, rule, or source changes.

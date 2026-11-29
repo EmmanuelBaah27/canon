@@ -14,7 +14,7 @@ export async function writeApprovedBranch(service: IntegrationService, approvalI
       await git(root, ['add', '--', ...proposal.changes.map((change) => change.path)]);
       await assertApprovedTree(root, proposal, (await git(root, ['write-tree'])).trim());
       // Explicit fixed author and approval timestamp keep output independent of local identity/config.
-      await git(root, ['-c', 'user.name=BYOL', '-c', 'user.email=byol@localhost', 'commit', '--no-verify', '--date', approval.approvedAt, '-m', `Integrate approved BYOL draft ${proposal.draftId} revision ${proposal.draftRevision}`], approval.approvedAt);
+      await git(root, ['-c', 'user.name=Canon', '-c', 'user.email=canon@localhost', 'commit', '--no-verify', '--date', approval.approvedAt, '-m', `Integrate approved Canon draft ${proposal.draftId} revision ${proposal.draftRevision}`], approval.approvedAt);
       commit = (await git(root, ['rev-parse', 'HEAD'])).trim();
     }
     await assertApprovedTree(root, proposal, commit);

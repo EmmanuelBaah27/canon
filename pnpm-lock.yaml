@@ -8,10 +8,10 @@ importers:
 
   .:
     dependencies:
-      '@byol/core':
+      '@canon/core':
         specifier: workspace:*
         version: link:packages/core
-      '@byol/repository':
+      '@canon/repository':
         specifier: workspace:*
         version: link:packages/repository
       '@fontsource-variable/geist-mono':
@@ -102,13 +102,13 @@ importers:
 
   packages/integration:
     dependencies:
-      '@byol/core':
+      '@canon/core':
         specifier: workspace:*
         version: link:../core
-      '@byol/repository':
+      '@canon/repository':
         specifier: workspace:*
         version: link:../repository
-      '@byol/runtime':
+      '@canon/runtime':
         specifier: workspace:*
         version: link:../runtime
       typescript:
@@ -117,7 +117,7 @@ importers:
 
   packages/repository:
     dependencies:
-      '@byol/core':
+      '@canon/core':
         specifier: workspace:*
         version: link:../core
       typescript:
@@ -126,10 +126,10 @@ importers:
 
   packages/runtime:
     dependencies:
-      '@byol/core':
+      '@canon/core':
         specifier: workspace:*
         version: link:../core
-      '@byol/repository':
+      '@canon/repository':
         specifier: workspace:*
         version: link:../repository
       typescript:

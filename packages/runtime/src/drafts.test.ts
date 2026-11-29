@@ -2,14 +2,14 @@ import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { DraftSchema, PreviewOverrideSchema, type DesignFinding } from '@byol/core';
+import { DraftSchema, PreviewOverrideSchema, type DesignFinding } from '@canon/core';
 import { DraftService, createDraft, keepDraft, closeDraft, applyOverride, resolveOverride, tokenBindingTarget } from './drafts';
 import { manifest, tokenIndex } from './test-fixtures';
 
 let projectRoot: string;
 let service: DraftService;
 beforeEach(async () => {
-  projectRoot = await mkdtemp(join(tmpdir(), 'byol-runtime-'));
+  projectRoot = await mkdtemp(join(tmpdir(), 'canon-runtime-'));
   service = await DraftService.open({ projectRoot, sessionId: 'open-session', tokenIndex });
 });
 afterEach(async () => { await rm(projectRoot, { recursive: true, force: true }); });
@@ -25,7 +25,7 @@ describe('draft lifetime', () => {
     draft.status = 'kept';
     expect(service.getDraft(draft.id).status).toBe('temporary');
     expect(service.getSourceManifest(draft.id).tokens).toEqual(manifest.tokens);
-    expect(await readdir(join(projectRoot, '.byol/drafts'))).toEqual([]);
+    expect(await readdir(join(projectRoot, '.canon/drafts'))).toEqual([]);
   });
 
   it('recovers temporary drafts and preview config only for the same still-open session', async () => {
@@ -47,8 +47,8 @@ describe('draft lifetime', () => {
     expect(service.issues.count()).toBe(0);
     const recovered = await DraftService.open({ projectRoot, sessionId: 'open-session', tokenIndex });
     expect(() => recovered.getDraft(draft.id)).toThrow(/unknown/i);
-    expect(await readdir(join(projectRoot, '.byol/drafts'))).toEqual([]);
-    expect(await readdir(join(projectRoot, '.byol/cache/sessions/open-session'))).toEqual([]);
+    expect(await readdir(join(projectRoot, '.canon/drafts'))).toEqual([]);
+    expect(await readdir(join(projectRoot, '.canon/cache/sessions/open-session'))).toEqual([]);
   });
 
   it('persists only explicitly kept drafts and their revisions across preview and session close', async () => {
@@ -62,7 +62,7 @@ describe('draft lifetime', () => {
     expect(reopened.getDraft(kept.id)).toMatchObject({ status: 'kept', revision: 2 });
     expect(reopened.getOverrides(kept.id)).toHaveLength(1);
     expect(() => reopened.getDraft(temporary.id)).toThrow(/unknown/i);
-    expect(await readdir(join(projectRoot, '.byol/drafts', kept.id))).toHaveLength(2);
+    expect(await readdir(join(projectRoot, '.canon/drafts', kept.id))).toHaveLength(2);
     const oldSession = await DraftService.open({ projectRoot, sessionId: 'open-session', tokenIndex });
     expect(() => oldSession.getDraft(temporary.id)).toThrow(/unknown/i);
     await expect(createDraft(service, manifest)).rejects.toThrow(/closed/i);
@@ -70,11 +70,11 @@ describe('draft lifetime', () => {
 
   it('rejects session path traversal and storage symlinks before writing outside the project', async () => {
     await expect(DraftService.open({ projectRoot, sessionId: '../outside' })).rejects.toThrow(/session/i);
-    const outside = await mkdtemp(join(tmpdir(), 'byol-outside-'));
+    const outside = await mkdtemp(join(tmpdir(), 'canon-outside-'));
     try {
       const nested = join(projectRoot, 'nested');
       await mkdir(nested);
-      await symlink(outside, join(nested, '.byol'));
+      await symlink(outside, join(nested, '.canon'));
       await expect(DraftService.open({ projectRoot: nested, sessionId: 'safe' })).rejects.toThrow(/symlink|outside|escape/i);
       expect(await readdir(outside)).toEqual([]);
     } finally {
@@ -91,13 +91,13 @@ describe('draft lifetime', () => {
     ]);
     expect(service.getDraft(draft.id).revision).toBe(3);
     expect(service.getOverrides(draft.id)).toHaveLength(2);
-    expect(await readdir(join(projectRoot, '.byol/drafts', draft.id))).toHaveLength(3);
+    expect(await readdir(join(projectRoot, '.canon/drafts', draft.id))).toHaveLength(3);
   });
 
   it('rejects recovery records that move canonical source metadata away from the immutable baseline', async () => {
     const draft = await createDraft(service, manifest);
     await keepDraft(service, draft.id);
-    const path = join(projectRoot, '.byol/drafts', draft.id, '1.json');
+    const path = join(projectRoot, '.canon/drafts', draft.id, '1.json');
     const stored = JSON.parse(await readFile(path, 'utf8'));
     stored.canonicalManifest.source.path = 'another-component.tsx';
     await writeFile(path, JSON.stringify(stored));
@@ -106,7 +106,7 @@ describe('draft lifetime', () => {
 
   it('clears crash leftovers on clean session close while retaining a completed keep', async () => {
     const draft = await createDraft(service, manifest);
-    const directory = join(projectRoot, '.byol/cache/sessions/open-session');
+    const directory = join(projectRoot, '.canon/cache/sessions/open-session');
     const recovery = await readFile(join(directory, `${draft.id}.json`), 'utf8');
     await keepDraft(service, draft.id);
     // Simulate interruption after the kept revision was written but before recovery cleanup.
@@ -193,8 +193,8 @@ describe('preview isolation and resolution', () => {
       const original = await applyOverride(service, draft.id, { target: 'width', category: 'size', value: 20 });
       const before = service.getDraft(draft.id);
       const path = status === 'kept'
-        ? join(projectRoot, '.byol/drafts', draft.id, `${before.revision}.json`)
-        : join(projectRoot, '.byol/cache/sessions/open-session', `${draft.id}.json`);
+        ? join(projectRoot, '.canon/drafts', draft.id, `${before.revision}.json`)
+        : join(projectRoot, '.canon/cache/sessions/open-session', `${draft.id}.json`);
       const beforeFile = await readFile(path, 'utf8');
       let getterReads = 0;
       const input = {
@@ -209,7 +209,7 @@ describe('preview isolation and resolution', () => {
       const reopened = await DraftService.open({ projectRoot, sessionId: 'open-session', tokenIndex });
       expect(reopened.getDraft(draft.id)).toEqual(before);
       expect(reopened.getOverrides(draft.id)).toEqual([original]);
-      if (status === 'kept') expect(await readdir(join(projectRoot, '.byol/drafts', draft.id))).toHaveLength(before.revision);
+      if (status === 'kept') expect(await readdir(join(projectRoot, '.canon/drafts', draft.id))).toHaveLength(before.revision);
     });
 
     it.each(invalidValues)('rejects %s without changing durable state or breaking recovery', async (_name, value) => {
@@ -218,8 +218,8 @@ describe('preview isolation and resolution', () => {
       const original = await applyOverride(service, draft.id, { target: 'width', category: 'size', value: 24 });
       const before = service.getDraft(draft.id);
       const path = status === 'kept'
-        ? join(projectRoot, '.byol/drafts', draft.id, `${before.revision}.json`)
-        : join(projectRoot, '.byol/cache/sessions/open-session', `${draft.id}.json`);
+        ? join(projectRoot, '.canon/drafts', draft.id, `${before.revision}.json`)
+        : join(projectRoot, '.canon/cache/sessions/open-session', `${draft.id}.json`);
       const beforeFile = await readFile(path, 'utf8');
       await expect(async () => applyOverride(service, draft.id, { target: 'width', category: 'size', value })).rejects.toThrow(/JSON/i);
       expect(await readFile(path, 'utf8')).toBe(beforeFile);
@@ -228,7 +228,7 @@ describe('preview isolation and resolution', () => {
       const reopened = await DraftService.open({ projectRoot, sessionId: 'open-session', tokenIndex });
       expect(reopened.getDraft(draft.id)).toEqual(before);
       expect(reopened.getOverrides(draft.id)).toEqual([original]);
-      if (status === 'kept') expect(await readdir(join(projectRoot, '.byol/drafts', draft.id))).toHaveLength(before.revision);
+      if (status === 'kept') expect(await readdir(join(projectRoot, '.canon/drafts', draft.id))).toHaveLength(before.revision);
     });
 
     it('reopens nested JSON values with false, zero, empty strings and null intact', async () => {
@@ -278,7 +278,7 @@ describe('preview isolation and resolution', () => {
     await keepDraft(service, draft.id);
     const reopened = await DraftService.open({ projectRoot, sessionId: 'another', tokenIndex });
     expect(reopened.getCanonicalManifest(draft.id).tokens[0].token).toBe('tokens.color.accent');
-    expect(JSON.parse(await readFile(join(projectRoot, '.byol/drafts', draft.id, '3.json'), 'utf8')).sourceManifest).toEqual(manifest);
+    expect(JSON.parse(await readFile(join(projectRoot, '.canon/drafts', draft.id, '3.json'), 'utf8')).sourceManifest).toEqual(manifest);
   });
 
   it('keeps proposed tokens noncanonical and blocking until repository approval exists', async () => {

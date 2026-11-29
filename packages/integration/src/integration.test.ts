@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { connectRepository, discoverComponents, buildComponentManifest } from '../../repository/src/index';
 import { DraftService } from '../../runtime/src/index';
-import { IntegrationApprovalSchema } from '@byol/core';
+import { IntegrationApprovalSchema } from '@canon/core';
 import { IntegrationService, approveIntegration, verifyInIsolatedWorktree, writeApprovedBranch, detectVerificationCommands, assertApprovedTree } from './index';
 import { git as isolatedGit, isolatedWorktree, publishBranch, runCommand } from './worktree';
 let root: string, repository: string, project: string, drafts: DraftService, service: IntegrationService, draftId: string;
@@ -18,7 +18,7 @@ async function replace() { const override = await drafts.applyOverride(draftId, 
 async function reload() { const connection = await connectRepository({ kind: 'local', path: repository }); const component = (await discoverComponents(connection))[0]; const manifest = await buildComponentManifest(component.id); draftId = (await drafts.createDraft(manifest)).id; service = await IntegrationService.open({ projectRoot: project, drafts, connection }); }
 async function scripts(values: Record<string, string>) { await writeFile(join(repository, 'package.json'), JSON.stringify({ name: 'fixture', scripts: values })); git('add', '.'); git('commit', '-m', 'commands'); await reload(); }
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'byol-integration-')); repository = join(root, 'source with spaces'); project = join(root, 'project'); await mkdir(repository); await mkdir(project);
+  root = await mkdtemp(join(tmpdir(), 'canon-integration-')); repository = join(root, 'source with spaces'); project = join(root, 'project'); await mkdir(repository); await mkdir(project);
   git('init', '-b', 'main'); git('config', 'user.email', 'fixture@example.com'); git('config', 'user.name', 'Fixture');
   await writeFile(join(repository, 'Checkbox.tsx'), original); await writeFile(join(repository, 'tokens.ts'), "export const tokens = { color: { border: '#000', accent: '#fff' }, size: { control: 16 } };\n");
   await writeFile(join(repository, 'package.json'), JSON.stringify({ name: 'fixture', scripts: {} })); git('add', '.'); git('commit', '-m', 'baseline');
@@ -27,7 +27,7 @@ beforeEach(async () => {
 afterEach(async () => { vi.useRealTimers(); await rm(root, { recursive: true, force: true }); });
 describe('auditable approval boundary', () => {
   it('shows exact source/revision/destination before explicit approval and persists core approval', async () => {
-    const before = await snapshot(), proposal = await prepare(); expect(proposal).toMatchObject({ draftId, draftRevision: 0, sourceCommit: before.head, baseCommit: before.head, destinationRepositoryId: drafts.getSourceManifest(draftId).repositoryId }); expect(proposal.branchName).toMatch(/^codex\/byol-/);
+    const before = await snapshot(), proposal = await prepare(); expect(proposal).toMatchObject({ draftId, draftRevision: 0, sourceCommit: before.head, baseCommit: before.head, destinationRepositoryId: drafts.getSourceManifest(draftId).repositoryId }); expect(proposal.branchName).toMatch(/^codex\/canon-/);
     await expect(approveIntegration(service, proposal.id, 'yes' as 'Approve integration')).rejects.toThrow(/Approve integration/); expect(await service.listApprovals()).toEqual([]);
     const approval = await approveIntegration(service, proposal.id, 'Approve integration'); expect(IntegrationApprovalSchema.parse(approval)).toMatchObject({ draftId, sourceCommit: before.head, draftRevision: 0, destinationRepositoryId: proposal.destinationRepositoryId });
     const reopened = await IntegrationService.open({ projectRoot: project, drafts, connection: service.connection }); expect(await reopened.listApprovals()).toEqual([approval]); expect(await snapshot()).toEqual(before);
@@ -41,8 +41,8 @@ describe('auditable approval boundary', () => {
 });
 describe('isolated source branches', () => {
   it('writes only canonical exact tokens while preserving dirty staged and untracked source files', async () => {
-    await replace(); const approval = await approve('byol/checkbox'); await writeFile(join(repository, 'Checkbox.tsx'), original + '// unsaved\n'); git('add', 'Checkbox.tsx'); await writeFile(join(repository, 'notes.txt'), 'local'); const before = await snapshot();
-    const result = await writeApprovedBranch(service, approval.id); expect(result.branchName).toBe('byol/checkbox'); expect(git('show', 'byol/checkbox:Checkbox.tsx')).toBe(original.replace('tokens.color.border', 'tokens.color.accent').trim()); expect(git('diff', 'main', 'byol/checkbox', '--name-only')).toBe('Checkbox.tsx'); const after = await snapshot(); expect({ ...after, refs: before.refs, objects: before.objects }).toEqual(before); expect(git('rev-parse', 'byol/checkbox^')).toBe(before.head); expect(result.verification.notices).toHaveLength(4); expect(result.notices.join(' ')).toMatch(/pull.request|remote/i);
+    await replace(); const approval = await approve('canon/checkbox'); await writeFile(join(repository, 'Checkbox.tsx'), original + '// unsaved\n'); git('add', 'Checkbox.tsx'); await writeFile(join(repository, 'notes.txt'), 'local'); const before = await snapshot();
+    const result = await writeApprovedBranch(service, approval.id); expect(result.branchName).toBe('canon/checkbox'); expect(git('show', 'canon/checkbox:Checkbox.tsx')).toBe(original.replace('tokens.color.border', 'tokens.color.accent').trim()); expect(git('diff', 'main', 'canon/checkbox', '--name-only')).toBe('Checkbox.tsx'); const after = await snapshot(); expect({ ...after, refs: before.refs, objects: before.objects }).toEqual(before); expect(git('rev-parse', 'canon/checkbox^')).toBe(before.head); expect(result.verification.notices).toHaveLength(4); expect(result.notices.join(' ')).toMatch(/pull.request|remote/i);
   });
   it('creates a branch for unchanged drafts without invented changes', async () => { const before = await snapshot(); const result = await writeApprovedBranch(service, (await approve()).id); expect(git('rev-parse', result.branchName)).toBe(before.head); expect(git('diff', 'main', result.branchName)).toBe(''); });
   it.each(['HEAD', 'base'] as const)('rejects %s drift without source mutation', async (kind) => {
@@ -50,10 +50,10 @@ describe('isolated source branches', () => {
     const approval = await approve(); if (kind === 'base') git('update-ref', 'refs/heads/main', git('commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'upstream')); else { await writeFile(join(repository, 'new.txt'), 'upstream'); git('add', '.'); git('commit', '-m', 'upstream'); }
     const before = await snapshot(); await expect(writeApprovedBranch(service, approval.id)).rejects.toThrow(/drift|stale|commit/i); expect(await snapshot()).toEqual(before);
   });
-  it('rejects post-approval collision and never moves the existing ref', async () => { const approval = await approve('byol/collision'); git('branch', 'byol/collision'); const before = await snapshot(); await expect(writeApprovedBranch(service, approval.id)).rejects.toThrow(/exist|collision/i); expect(await snapshot()).toEqual(before); });
-  it.each(['-bad', '../escape', 'main', 'byol/a;touch marker', 'refs/heads/bad', 'byol/../x'])('rejects unsafe or colliding branch %s', async (branchName) => { const before = await snapshot(); await expect(prepare(branchName)).rejects.toThrow(); expect(await snapshot()).toEqual(before); });
+  it('rejects post-approval collision and never moves the existing ref', async () => { const approval = await approve('canon/collision'); git('branch', 'canon/collision'); const before = await snapshot(); await expect(writeApprovedBranch(service, approval.id)).rejects.toThrow(/exist|collision/i); expect(await snapshot()).toEqual(before); });
+  it.each(['-bad', '../escape', 'main', 'canon/a;touch marker', 'refs/heads/bad', 'canon/../x'])('rejects unsafe or colliding branch %s', async (branchName) => { const before = await snapshot(); await expect(prepare(branchName)).rejects.toThrow(); expect(await snapshot()).toEqual(before); });
   it('blocks approval reuse', async () => { const approval = await approve(); await writeApprovedBranch(service, approval.id); const before = await snapshot(); await expect(writeApprovedBranch(service, approval.id)).rejects.toThrow(/exist|used|completed|collision/i); expect(await snapshot()).toEqual(before); });
-  it('rejects storage symlink escape', async () => { await rm(join(project, '.byol/integration'), { recursive: true, force: true }); await symlink(repository, join(project, '.byol/integration')); const before = await snapshot(); await expect(prepare()).rejects.toThrow(/symlink|contain|directory/i); expect(await snapshot()).toEqual(before); });
+  it('rejects storage symlink escape', async () => { await rm(join(project, '.canon/integration'), { recursive: true, force: true }); await symlink(repository, join(project, '.canon/integration')); const before = await snapshot(); await expect(prepare()).rejects.toThrow(/symlink|contain|directory/i); expect(await snapshot()).toEqual(before); });
 });
 describe('native verification gates', () => {
   it('runs detected build/typecheck/test/a11y in isolation without lifecycle hooks', async () => {
@@ -120,10 +120,10 @@ describe('security and exact-source regressions', () => {
 
 describe('last-boundary state guarantees', () => {
   it.each(['collision', 'drift'] as const)('rejects concurrent %s before importing even loose source objects', async (kind) => {
-    await replace(); const approval = await approve('byol/atomic'), { proposal } = await service.assertCurrent(approval.id);
+    await replace(); const approval = await approve('canon/atomic'), { proposal } = await service.assertCurrent(approval.id);
     await isolatedWorktree(await service.sourceRoot(), proposal, async (isolated) => {
       await isolatedGit(isolated, ['add', '--', 'Checkbox.tsx']); await isolatedGit(isolated, ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', 'commit', '-m', 'candidate']); const commit = (await isolatedGit(isolated, ['rev-parse', 'HEAD'])).trim();
-      if (kind === 'collision') git('branch', 'byol/atomic'); else git('commit', '--allow-empty', '-m', 'concurrent source update');
+      if (kind === 'collision') git('branch', 'canon/atomic'); else git('commit', '--allow-empty', '-m', 'concurrent source update');
       const before = await snapshot(); await expect(publishBranch(await service.sourceRoot(), isolated, proposal, commit)).rejects.toThrow(/collision|drift/i); expect(await snapshot()).toEqual(before);
     });
   });

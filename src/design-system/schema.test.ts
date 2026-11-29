@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { DesignSystemManifestSchema } from './schema'
 
 const validManifest = {
-  $schema: 'https://byol.dev/schemas/design-system.v1.json',
+  $schema: 'https://canon.dev/schemas/design-system.v1.json',
   version: 1,
   tokens: ['src/index.css'],
   components: ['src/components/ui'],

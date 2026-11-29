@@ -1,13 +1,13 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import type { DesignSystemProposal } from '@byol/core'
+import type { DesignSystemProposal } from '@canon/core'
 import { RepositorySetup } from './repository-setup'
 import { updateManifestPath } from './repository-setup-model'
 
 const proposal: DesignSystemProposal = {
   repositoryId: 'repo-1', sourceCommit: 'a'.repeat(40), origin: 'inferred',
   manifest: {
-    $schema: 'https://byol.dev/schemas/design-system.v1.json', version: 1,
+    $schema: 'https://canon.dev/schemas/design-system.v1.json', version: 1,
     tokens: ['src/tokens.css'], components: ['src/components/Button.tsx'], rules: ['DESIGN_SYSTEM.md'], themes: [],
     validation: { hardcodedVisualValues: 'approval', sharedComponentBypass: 'approval', unknownBehavioralValues: 'notice' },
   },

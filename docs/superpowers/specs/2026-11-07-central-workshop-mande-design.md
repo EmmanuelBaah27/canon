@@ -1,25 +1,25 @@
-# Central Byolab Workshop with Mande Design
+# Central Canon Workshop with Mande Design
 
 ## Intent
 
-Turn the standalone byolab repository into a shareable local workshop that can safely import, refine, judge, and apply React design-system components owned by separate product repositories. Mande is the first product integration and Button is the pilot component.
+Turn the standalone canon repository into a shareable local workshop that can safely import, refine, judge, and apply React design-system components owned by separate product repositories. Mande is the first product integration and Button is the pilot component.
 
-The workshop must preserve a hard boundary: product repositories own production components and tokens; byolab owns only isolated drafts, specimens, films, taste notes, and apply metadata. Editing a draft in byolab must not change Mande until the user explicitly chooses **Apply**.
+The workshop must preserve a hard boundary: product repositories own production components and tokens; canon owns only isolated drafts, specimens, films, taste notes, and apply metadata. Editing a draft in canon must not change Mande until the user explicitly chooses **Apply**.
 
 ## Why
 
-The owner wants one workshop for shaping multiple independent design systems without forcing those products to share visual language or repository structure. The workflow must also be usable by multiple engineers through a shared byolab Git repository, with each engineer running a local instance and mapping product repositories through private machine-local configuration.
+The owner wants one workshop for shaping multiple independent design systems without forcing those products to share visual language or repository structure. The workflow must also be usable by multiple engineers through a shared canon Git repository, with each engineer running a local instance and mapping product repositories through private machine-local configuration.
 
 ## Goals
 
-- Keep byolab as one standalone, shareable Git repository.
-- Let product adapters import existing components into isolated byolab drafts.
+- Keep canon as one standalone, shareable Git repository.
+- Let product adapters import existing components into isolated canon drafts.
 - Keep Mande authoritative for approved production components.
 - Prove the full import-to-Apply workflow with Mande's Button.
 - Reorganize all existing Mande UI components into folder-per-component units without changing the public `@mande/ui` API.
 - Require explicit review before writing any file into Mande.
 - Leave applied Mande changes uncommitted for the engineer's normal Git and PR workflow.
-- Reuse byolab's existing CLI, specimen registry, verdict flow, Vite API, gallery, and validation conventions.
+- Reuse canon's existing CLI, specimen registry, verdict flow, Vite API, gallery, and validation conventions.
 
 ## Non-goals
 
@@ -29,12 +29,12 @@ The owner wants one workshop for shaping multiple independent design systems wit
 - No two-way live synchronization.
 - No SwiftUI support.
 - No hosted or simultaneous real-time collaboration.
-- No transfer of ownership for all existing Mande components; only Button is piloted in byolab.
+- No transfer of ownership for all existing Mande components; only Button is piloted in canon.
 - No attempt to support unknown external consumers of Mande deep imports in the first migration.
 
 ## Current Codebase Constraints
 
-### Byolab
+### Canon
 
 - `scripts/lab.mjs` is the CLI front door and already owns command parsing, JSON output, and delegation.
 - `scripts/templates.mjs` owns new-draft scaffolding.
@@ -95,16 +95,16 @@ Acceptance requires:
 
 ## Button Import Workflow
 
-An import command reads Mande's Button folder and creates an isolated byolab draft. The draft stores:
+An import command reads Mande's Button folder and creates an isolated canon draft. The draft stores:
 
 - product ID and component ID;
 - source and story destination paths relative to the Mande checkout;
 - SHA-256 hashes of every imported source file;
 - the imported component and story content needed for Apply;
-- specimen metadata and a byolab preview wrapper;
+- specimen metadata and a canon preview wrapper;
 - film metadata when present.
 
-The workbench must render the actual imported Mande Button, not a visual approximation. A Vite adapter resolves Mande's source aliases, token stylesheet, dependencies, and shared React instance from the configured checkout. A preview wrapper may add DialKit controls and realistic specimen state around the actual component, but byolab-specific preview code must never be applied into Mande unless it is explicitly part of the mapped output.
+The workbench must render the actual imported Mande Button, not a visual approximation. A Vite adapter resolves Mande's source aliases, token stylesheet, dependencies, and shared React instance from the configured checkout. A preview wrapper may add DialKit controls and realistic specimen state around the actual component, but canon-specific preview code must never be applied into Mande unless it is explicitly part of the mapped output.
 
 ## Judgment
 
@@ -118,7 +118,7 @@ The existing keep/toss lifecycle remains authoritative:
 
 ## Apply Preview
 
-Before Apply, byolab performs read-only checks:
+Before Apply, canon performs read-only checks:
 
 1. Resolve the configured Mande checkout and verify it is an allowlisted Git repository.
 2. Require an entirely clean working tree, including untracked files.
@@ -141,7 +141,7 @@ The adapter then:
 3. Runs the configured Mande validation commands.
 4. Restores all original files and removes newly created files if any validation fails.
 5. On success, leaves the Mande working tree modified and uncommitted.
-6. Records applied source and target hashes in byolab's manifest.
+6. Records applied source and target hashes in canon's manifest.
 
 After success the UI states: **Applied locally · Not committed · Not on GitHub**. It may show suggested Git commands but must never execute them.
 
@@ -152,7 +152,7 @@ After success the UI states: **Applied locally · Not committed · Not on GitHub
 - Missing dependency: refuse with the exact missing package.
 - Destination outside the allowlist: refuse.
 - Validation failure: roll back the entire file set.
-- Existing byolab draft with the same product/component identity: refuse.
+- Existing canon draft with the same product/component identity: refuse.
 - Starting another iteration: require **Edit**, which imports the latest Mande source into a new draft revision while preserving the prior kept specimen as history.
 
 ## Reuse Strategy
@@ -167,18 +167,18 @@ After success the UI states: **Applied locally · Not committed · Not on GitHub
 
 ## Team Model
 
-The byolab repository is shareable by default:
+The canon repository is shareable by default:
 
 - machine paths and credentials are gitignored;
 - adapter definitions, drafts, specimens, taste rules, and manifests are committed;
-- every engineer runs a local byolab instance;
-- engineers use normal branches and PRs for byolab changes;
+- every engineer runs a local canon instance;
+- engineers use normal branches and PRs for canon changes;
 - Apply targets each engineer's separate local product checkout.
 
 ## Delivery Sequence
 
 1. Migrate all Mande components into folders while preserving its public API.
-2. Add shareable product configuration and safety primitives to byolab.
+2. Add shareable product configuration and safety primitives to canon.
 3. Add the Mande adapter and Button import workflow.
 4. Add Apply preview and exact diff UI.
 5. Add atomic Apply, validation, rollback, and manifest recording.

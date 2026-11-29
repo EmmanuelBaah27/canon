@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { DesignFindingSchema, IssueSchema, type DesignFinding, type DesignSystemManifest, type Issue } from '@byol/core';
+import { DesignFindingSchema, IssueSchema, type DesignFinding, type DesignSystemManifest, type Issue } from '@canon/core';
 
 export interface ValidateDesignContractInput {
   repositoryId: string;

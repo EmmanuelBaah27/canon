@@ -1,4 +1,4 @@
-import type { ComponentManifest, Issue } from "@byol/core";
+import type { ComponentManifest, Issue } from "@canon/core";
 export interface PropertyEvidence {
   name: string;
   kind:

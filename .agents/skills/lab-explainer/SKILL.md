@@ -1,6 +1,6 @@
 ---
 name: lab-explainer
-description: Build a without-versus-with explainer in a byolab design lab, where one input plays with a UI detail off, then on, and the hidden mechanism is drawn in. Use for "explain this detail" or teaching posts about invisible interaction details.
+description: Build a without-versus-with explainer in a canon design lab, where one input plays with a UI detail off, then on, and the hidden mechanism is drawn in. Use for "explain this detail" or teaching posts about invisible interaction details.
 ---
 
 # Explainers
