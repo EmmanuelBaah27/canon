@@ -153,4 +153,4 @@ export function deriveControls(
     });
   return { controls, issues };
 }
-export { extractPublicProperties, extractPreviewAxes } from "./source-evidence";
+export { componentBodyRange, extractPublicProperties, extractPreviewAxes } from "./source-evidence";

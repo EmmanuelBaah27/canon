@@ -1,0 +1,184 @@
+import { randomUUID } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
+import { lstatSync, readFileSync, realpathSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { discoverColorSlots } from '../src/canon/visual-source.ts'
+import { borderProposalName } from '../src/canon/semantic-token-name.ts'
+
+type Config = Parameters<typeof discoverColorSlots>[2]
+type Change = { path: string; before: string; after: string }
+type Span = { offset: number; before: string; after: string }
+
+export function pinnedText(root: string, commit: string, path: string) {
+  if (!/^[\da-f]{40}$/.test(commit) || !/^[\w./-]+$/.test(path)
+    || path.split('/').some((segment) => !segment || segment === '.' || segment === '..')) {
+    throw new Error('Expected a pinned, repository-relative source file.')
+  }
+  const tree = execFileSync('git', ['ls-tree', commit, '--', path], { cwd: root, encoding: 'utf8' })
+  if (!/^100(?:644|755) blob [a-f\d]+\t/.test(tree)) throw new Error('The source must be a committed regular file.')
+  return execFileSync('git', ['show', `${commit}:${path}`], { cwd: root, encoding: 'utf8' })
+}
+
+function assertCurrent(root: string, changes: Change[]) {
+  if (realpathSync(root) !== root) throw new Error('The connected checkout moved. Reconnect before applying.')
+  for (const { path, before } of changes) {
+    const file = resolve(root, path)
+    try {
+      execFileSync('git', ['diff', '--cached', '--quiet', '--', path], { cwd: root, stdio: 'pipe' })
+    } catch {
+      throw new Error(`There are staged changes at ${path}. Review them before applying this patch.`)
+    }
+    if (!file.startsWith(root + '/') || realpathSync(file) !== file || !lstatSync(file).isFile()
+      || readFileSync(file, 'utf8') !== before) {
+      throw new Error(`Source changed at ${path}. Reconnect and review the new source.`)
+    }
+  }
+}
+
+function patchFor({ path, before, after }: Change) {
+  const lines = (text: string, prefix: string) => {
+    if (!text) return { count: 0, patch: [] }
+    const content = text.split('\n')
+    const newline = content.at(-1) === ''
+    if (newline) content.pop()
+    const patch = content.map((line) => prefix + line)
+    if (!newline) patch.push('\\ No newline at end of file')
+    return { count: content.length, patch }
+  }
+  const old = lines(before, '-')
+  const next = lines(after, '+')
+  return [`--- a/${path}`, `+++ b/${path}`, `@@ -${old.count ? 1 : 0},${old.count} +${next.count ? 1 : 0},${next.count} @@`,
+    ...old.patch, ...next.patch, ''].join('\n')
+}
+
+export const checkoutCommit = (root: string) => execFileSync('git', ['rev-parse', '--verify', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
+type Proposal = { id: string; draftId: string; revision: number; root: string; head: string; changes: Change[]; applied?: boolean }
+
+export function sourceApprovals() {
+  const reviews = new Map<string, Proposal>()
+  return {
+    prepare(root: string, draftId: string, revision: number, changes: Change[]) {
+      if (!changes.length) throw new Error('There are no source changes to approve for this configuration.')
+      assertCurrent(root, changes)
+      const id = randomUUID()
+      for (const [key, review] of reviews) if (review.draftId === draftId && !review.applied) reviews.delete(key)
+      reviews.set(id, { id, root, head: checkoutCommit(root), draftId, revision, changes })
+      return { id, files: changes.map(({ path, before, after }) => {
+        const oldLines = before.split('\n')
+        const newLines = after.split('\n')
+        let start = 0
+        while (start < oldLines.length && start < newLines.length && oldLines[start] === newLines[start]) start++
+        let end = 0
+        while (end < oldLines.length - start && end < newLines.length - start
+          && oldLines[oldLines.length - 1 - end] === newLines[newLines.length - 1 - end]) end++
+        const removed = oldLines.slice(start, oldLines.length - end).map((line) => '- ' + line)
+        const added = newLines.slice(start, newLines.length - end).map((line) => '+ ' + line)
+        return { path, diff: [`Line ${start + 1}`, ...removed, ...added].join('\n') }
+      }) }
+    },
+    apply(id: unknown, draftId: unknown, revision: unknown) {
+      const review = typeof id === 'string' ? reviews.get(id) : undefined
+      if (!review || review.draftId !== draftId || review.revision !== revision) throw new Error('The draft changed. Review the current edits again.')
+      if (review.applied) return review.changes.map(({ path }) => path)
+      if (checkoutCommit(review.root) !== review.head) throw new Error('The checkout changed. Review the source again.')
+      assertCurrent(review.root, review.changes)
+      try {
+        const patch = review.changes.map(patchFor).join('')
+        execFileSync('git', ['apply', '--check', '--whitespace=nowarn', '-'], { cwd: review.root, input: patch, stdio: 'pipe' })
+        execFileSync('git', ['apply', '--whitespace=nowarn', '-'], { cwd: review.root, input: patch, stdio: 'pipe' })
+      } catch {
+        throw new Error('Git could not apply the reviewed patch. Check the listed files and review the draft again.')
+      }
+      review.applied = true
+      return review.changes.map(({ path }) => path)
+    },
+  }
+}
+
+export function planSourceEdits(input: {
+  root: string; commit: string; path: string; source: string; editedSource: string; tokenPaths: string[]
+  name: string; values: Record<string, unknown>; configuration: Config; range?: { start: number; end: number }
+}) {
+  const { root, commit, path, source, editedSource, values, configuration, range, name } = input
+  const themes = input.tokenPaths.filter((file) => file.endsWith('.css')).map((file) => ({ path: file, before: pinnedText(root, commit, file) }))
+  const theme = themes.map(({ before }) => before).join('\n')
+  const part = range ? editedSource.slice(range.start, range.end) : editedSource
+  const slots = discoverColorSlots(part, theme, configuration)
+  const spans: Span[] = []
+  const definitions = new Map<string, string>()
+  const add = (offset: number, before: string, after: string) => {
+    if (before === after) return
+    if (offset < 0 || part.slice(offset, offset + before.length) !== before) throw new Error('The edit cannot be mapped to one source location.')
+    spans.push({ offset: offset + (range?.start ?? 0), before, after })
+  }
+  const border = slots.border
+  const width = values.borderVisible === false ? '0' : values.borderWidth
+  if (typeof width === 'string' && /^(?:0|1|2|4|8)$/.test(width) && width !== String(border?.borderWidth)) {
+    if (!border) throw new Error('This border width has no exact source binding.')
+    const start = part.lastIndexOf('"', border.offset)
+    const end = part.indexOf('"', border.offset)
+    const snippet = part.slice(start + 1, end)
+    const candidates = [...snippet.matchAll(/(?:^|\s)((?:(?:dark|hover|focus-visible|active|disabled|aria-invalid|md):)*border(?:-[0-9]+)?)(?=\s|$)/g)]
+      .filter((match) => match[1].startsWith(border.context) && !match[1].slice(border.context.length).includes(':'))
+    if (candidates.length === 1) {
+      const match = candidates[0]
+      add(start + 1 + match.index + match[0].indexOf(match[1]), match[1], border.context + (width === '1' ? 'border' : `border-${width}`))
+    } else if (!candidates.length && border.context) {
+      add(border.offset, border.original, border.original + ' ' + border.context + (width === '1' ? 'border' : `border-${width}`))
+    } else throw new Error('This border width has no unique source binding.')
+  }
+  if (border && typeof values.borderColor === 'string' && values.borderColor !== border.original.slice(border.context.length + 7)) {
+    const next = border.context + 'border-' + values.borderColor
+    if (!border.choices.includes(next)) throw new Error('Select a border color from the connected design system.')
+    add(border.offset, border.original, next)
+  }
+  for (const [property, slot, prefix] of [
+    ['Border', slots.border, 'border'], ['Background', slots.background, 'bg'], ['Text', slots.text, 'text'], ['Icon', undefined, 'text'],
+  ] as const) {
+    const trial = values[`try${property}Color`]
+    if (typeof trial !== 'string' || trial === 'current') continue
+    if (property === 'Border' && values.borderVisible === false) continue
+    const proposal = values[property.toLowerCase() + 'Proposal']
+    if (!proposal || typeof proposal !== 'object' || !('primitive' in proposal) || proposal.primitive !== trial) {
+      throw new Error(`Propose a semantic token for the ${property.toLowerCase()} color before review.`)
+    }
+    if (!/^[a-z]+(?:-\d+)?$/.test(trial)) throw new Error('The trial does not identify a supported primitive.')
+    const primitive = `--color-${trial}`
+    if (!theme.includes(primitive + ':') && !(/@import\s+["']tailwindcss["']/.test(theme)
+      && /^(?:(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-(?:50|[1-9]00|950)|black|white)$/.test(trial))) {
+      throw new Error('The proposed primitive is missing from the connected theme.')
+    }
+    const token = borderProposalName(name, property)
+    const definition = `var(${primitive})`
+    const saved = theme.match(new RegExp(`${token}\\s*:\\s*([^;]+);`))
+    if (saved && saved[1].trim() !== definition) throw new Error(`The semantic token ${token} already has a different value.`)
+    if (!saved) definitions.set(token, definition)
+    if (slot) {
+      add(slot.offset, slot.original, `${slot.context}${prefix}-${token.slice(8)}`)
+    } else if (property === 'Icon') {
+      const candidates = [...part.matchAll(/(?:\[&_svg\]:|data-\[variant=destructive\]:\*:\[svg\]:)text-[\w-]+/g)]
+      if (candidates.length !== 1) throw new Error('This icon color has no unique source binding.')
+      const match = candidates[0]
+      add(match.index, match[0], match[0].replace(/text-[\w-]+$/, 'text-' + token.slice(8)))
+    } else throw new Error(`This ${property.toLowerCase()} color has no exact source binding.`)
+  }
+  // A color trial previews an opaque primitive, so its source replacement does not copy an old opacity suffix.
+  let after = editedSource
+  let previous = after.length
+  for (const span of spans.sort((a, b) => b.offset - a.offset)) {
+    if (span.offset + span.before.length > previous) throw new Error('Two changes target the same source location. Review them separately.')
+    after = after.slice(0, span.offset) + span.after + after.slice(span.offset + span.before.length)
+    previous = span.offset
+  }
+  const changes: Change[] = source === after ? [] : [{ path, before: source, after }]
+  if (definitions.size) {
+    const owners = themes.filter(({ before }) => /@theme(?:\s+inline)?\s*\{/.test(before))
+    if (owners.length !== 1) throw new Error('The connected design system needs one declared CSS theme for new semantic tokens.')
+    const owner = owners[0]
+    const block = /@theme(?:\s+inline)?\s*\{/.exec(owner.before)!
+    const offset = block.index + block[0].length
+    const text = [...definitions].map(([token, value]) => `\n  ${token}: ${value};`).join('')
+    changes.push({ ...owner, after: owner.before.slice(0, offset) + text + owner.before.slice(offset) })
+  }
+  return changes
+}

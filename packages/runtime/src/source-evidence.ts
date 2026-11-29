@@ -229,6 +229,20 @@ export function extractPublicProperties(
   return properties;
 }
 
+export function componentBodyRange(source: string, exportName: string): { start: number; end: number } | undefined {
+  const file = ts.createSourceFile("component.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const component = selectedFunction(file, exportName);
+  if (!component) return;
+  const start = component.getStart(file);
+  const bound = /VariantProps\s*<\s*typeof\s+([\w$]+)/.exec(component.parameters[0]?.type?.getText(file) ?? "")?.[1];
+  const variants = bound && file.statements.filter(ts.isVariableStatement)
+    .find((statement) => statement.declarationList.declarations.some(({ name }) => name.getText(file) === bound));
+  return {
+    start: variants && variants.end <= start && !source.slice(variants.end, start).trim() ? variants.getStart(file) : start,
+    end: component.end,
+  };
+}
+
 /** Read public literal choices and CVA choices declared by this export. */
 export function extractPreviewAxes(source: string, exportName: string): PreviewAxis[] {
   const file = ts.createSourceFile("component.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);

@@ -4,9 +4,7 @@ export type ColorEditor = 'Background' | 'Text' | 'Icon'
 export type BorderEvidence = { original?: string; choices: string[]; width?: number; primitives?: Record<string, string>; colors?: Partial<Record<ColorEditor, string>> }
 const borderWidths = ['1', '2', '4', '8']
 
-export function borderProposalName(component: string, property = 'Border') {
-  return `--color-${component.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${property.toLowerCase()}`
-}
+export { borderProposalName } from './semantic-token-name'
 
 export function borderControls(border: BorderEvidence): DerivedControl[] {
   const controls: DerivedControl[] = [

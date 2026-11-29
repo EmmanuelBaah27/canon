@@ -14,6 +14,7 @@ import { markTasteReviewed, tasteReviewStatus } from '../scripts/taste-review.mj
 import type { PreviewAxis } from '../packages/runtime/src/preview-axis.ts'
 import { discoverColorEditors } from '../src/canon/visual-source.ts'
 import { applyImportHistory, importHistory, type ImportedRevision } from '../src/canon/import-revision-history.ts'
+import { checkoutCommit, pinnedText, planSourceEdits, sourceApprovals } from './source-approval.ts'
 import { externalPreview, type ExternalSource } from './external-preview.ts'
 
 function deriveBorderEditor(source: string, css: string, exportName: string, config: Parameters<typeof discoverColorEditors>[2]) {
@@ -78,6 +79,7 @@ interface RepositoryApi {
 }
 
 interface RuntimeApi {
+  componentBodyRange: (source: string, exportName: string) => { start: number; end: number } | undefined
   extractPreviewAxes: (source: string, exportName: string) => PreviewAxis[]
   extractPublicProperties: (source: string, exportName: string) => unknown[]
   deriveControls: (manifest: import('../packages/core/src/schemas.ts').ComponentManifest, properties?: readonly unknown[]) => { controls: unknown[]; issues: import('../packages/core/src/schemas.ts').Issue[] }
@@ -92,23 +94,24 @@ const send = (res: ServerResponse, status: number, body: object) => {
 }
 
 export function labApi(root: string): Plugin {
+  const approvals = sourceApprovals()
   const localId = createHash('sha256').update(`local:${root}`).digest('hex').slice(0, 24)
+  function matchesCheckout(repositoryId: unknown) {
+    if (repositoryId === localId) return true
+    let origin: string
+    try {
+      origin = execFileSync('git', ['config', '--local', '--get', 'remote.origin.url'], {
+        cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+      }).trim().toLowerCase()
+    } catch { return false }
+    const address = /^https:\/\/github\.com\/([a-z0-9_-]+\/[a-z0-9_.-]+?)(?:\.git)?\/?$/.exec(origin)
+    if (!address) return false
+    const originId = createHash('sha256').update(`github:https://github.com/${address[1]}.git`).digest('hex').slice(0, 24)
+    return repositoryId === originId
+  }
   function hasLocalPreview(repositoryId: unknown, path: unknown, exportName: unknown, commit: unknown): boolean {
-    if (typeof path !== 'string' || typeof commit !== 'string' || !localPreviewExports.has(path)
-      || localPreviewExports.get(path) !== exportName) return false
-    if (repositoryId !== localId) {
-      let origin: string
-      try {
-        origin = execFileSync('git', ['config', '--local', '--get', 'remote.origin.url'], {
-          cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
-        }).trim().toLowerCase()
-      } catch { return false }
-      const address = /^https:\/\/github\.com\/([a-z0-9_-]+\/[a-z0-9_.-]+?)(?:\.git)?\/?$/.exec(origin)
-      if (!address) return false
-      const originId = createHash('sha256').update(`github:https://github.com/${address[1]}.git`).digest('hex').slice(0, 24)
-      if (repositoryId !== originId) return false
-    }
-    return pinnedLocalPreview(root, commit)
+    return typeof path === 'string' && typeof commit === 'string' && localPreviewExports.has(path)
+      && localPreviewExports.get(path) === exportName && matchesCheckout(repositoryId) && pinnedLocalPreview(root, commit)
   }
   const external = new Map<string, ExternalSource>()
   const bundles = new Map<string, ReturnType<typeof externalPreview>>()
@@ -137,6 +140,68 @@ export function labApi(root: string): Plugin {
           let body = ''
           for await (const chunk of req) body += chunk
           const payload = JSON.parse(body || '{}') as Record<string, unknown>
+          if (action === 'draft/review-source' || action === 'draft/apply-source') {
+            const host = req.headers.host ?? ''
+            if (!/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(host) || req.headers.origin !== `http://${host}`) {
+              return send(res, 403, { error: 'Source approval is only available in the local Canon browser.' })
+            }
+            const { draftId, draftRevision } = payload
+            if (typeof draftId !== 'string' || typeof draftRevision !== 'number' || !Number.isSafeInteger(draftRevision)) {
+              return send(res, 400, { error: 'A current draft revision is required.' })
+            }
+            if (action === 'draft/apply-source') {
+              if (payload.confirmation !== 'Approve and apply') return send(res, 400, { error: 'Approve the reviewed source changes first.' })
+              return send(res, 200, { files: approvals.apply(payload.proposalId, draftId, draftRevision) })
+            }
+            const repository = await server.ssrLoadModule('/packages/repository/src/index.ts') as RepositoryApi
+            const connection = payload.connection as RepositoryConnection
+            const commit = payload.commit
+            const componentId = payload.componentId
+            const approved = connection && repository.getApprovedDesignSystem(connection.id)
+            if (typeof componentId !== 'string' || typeof commit !== 'string' || !approved || approved.sourceCommit !== commit) {
+              return send(res, 409, { error: 'Reconnect and approve the design system at this draft’s commit before reviewing changes.' })
+            }
+            const manifest = await repository.buildComponentManifest(componentId)
+            if (manifest.repositoryId !== connection.id || manifest.source.commit !== commit || !draftId.startsWith(componentId + '-')) {
+              return send(res, 409, { error: 'The draft does not match the approved source.' })
+            }
+            const { getRepositorySource } = await server.ssrLoadModule('/packages/repository/src/connect.ts') as {
+              getRepositorySource: (connection: RepositoryConnection) => Promise<{ root: string; commit: string }>
+            }
+            const attached = await getRepositorySource(connection)
+            if (attached.commit !== commit || checkoutCommit(attached.root) !== commit) {
+              return send(res, 409, { error: 'Reconnect to the current source before reviewing changes.' })
+            }
+            const destination = connection.kind === 'local' ? attached.root : matchesCheckout(connection.id) ? root : undefined
+            if (!destination) return send(res, 409, { error: 'Connect a writable local checkout of this repository to apply the patch.' })
+            const { path, exportName } = manifest.source
+            const source = pinnedText(destination, commit, path)
+            const revisions = JSON.parse(readFileSync(root + '/src/canon/import-revisions.json', 'utf8')) as ImportedRevision[]
+            const revision = payload.sourceRevision
+            const editedSource = typeof revision === 'string'
+              ? applyImportHistory(source, importHistory(revisions, { repositoryId: connection.id, path, exportName, commit, draftId }), revision)
+              : source
+            const runtime = await server.ssrLoadModule('/packages/runtime/src/index.ts') as RuntimeApi
+            const part = payload.part
+            if (typeof part !== 'string' || (part !== exportName && !(exportName === 'DropdownMenu'
+              && ['DropdownMenuContent', 'DropdownMenuItem'].includes(part)))) {
+              return send(res, 400, { error: 'The edit does not match a source-owned layer.' })
+            }
+            const range = runtime.componentBodyRange(editedSource, part)
+            if (!range && editedSource === source) return send(res, 409, { error: 'Canon cannot locate this source definition.' })
+            const axes = runtime.extractPreviewAxes(editedSource, exportName)
+            const choices = payload.choices as Record<string, unknown> | undefined
+            const selected = (id: PreviewAxis['id']) => {
+              const axis = axes.find((entry) => entry.id === id)
+              return axis?.options.find((option) => option.id === choices?.[id])?.id ?? axis?.defaultId
+            }
+            const values = payload.values && typeof payload.values === 'object' ? payload.values as Record<string, unknown> : {}
+            const changes = planSourceEdits({
+              root: destination, commit, path, source, editedSource, tokenPaths: approved.manifest.tokens, name: part, values, range,
+              configuration: { variant: selected('variant'), size: selected('size'), state: selected('state') },
+            })
+            return send(res, 200, approvals.prepare(destination, draftId, draftRevision, changes))
+          }
           if (action === 'draft/preview-module') {
             const { extractPreviewAxes } = await server.ssrLoadModule('/packages/runtime/src/index.ts') as RuntimeApi
             const { repositoryId, commit, path, exportName, revision, draftId } = payload

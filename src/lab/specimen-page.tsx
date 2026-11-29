@@ -19,6 +19,7 @@ import { WorkbenchToolbar } from '@/canon/workbench-toolbar'
 import type { RenderedLayer } from '@/canon/rendered-layers'
 import { WorkbenchLayers, type WorkbenchLayer } from '@/canon/workbench-layers'
 import { hasDialControls } from '@/canon/dialkit-model'
+import { SourceApproval } from '@/canon/source-approval'
 import { SourceDialkit } from '@/canon/dialkit'
 import { sourceDraftStore } from '@/canon/source-draft'
 import { DraftVerdict } from './draft-verdict'
@@ -161,7 +162,7 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || isTypingTarget(event.target)) return
-      if (event.target instanceof Element && event.target.closest('[data-preview-configuration], [role="menu"]')) return
+      if (event.target instanceof Element && event.target.closest('[data-preview-configuration], [role="menu"], [role="dialog"]')) return
       const key = event.key.toLowerCase()
       const step = (delta: number) => (location.hash = `#/s/${specimens[(index + delta + specimens.length) % specimens.length].slug}`)
       if (event.key === 'ArrowRight') step(1)
@@ -211,6 +212,10 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
               </a>
             </Button>
           ))}
+          {source && (layer || revision) && <SourceApproval key={source.id}
+            draft={source} part={layer?.source.exportName ?? source.manifest.source.exportName}
+            choices={choices} sourceRevision={revision}
+            values={layerId === 'content' ? workbenchValues(workbenchValues(source.values, scope), 'workbenchContent') : workbenchValues(source.values, scope)} />}
           {specimen.sourceDraft?.status === 'temporary' && <DraftVerdict specimen={specimen} />}
           <ThemeToggle />
         </div>

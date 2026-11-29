@@ -85,7 +85,7 @@ export function discover(source: string, css: string) {
   return slots
 }
 
-export function discoverColorEditors(source: string, css: string, { variant = 'default', size = 'default', state = 'default' } = {}) {
+export function discoverColorSlots(source: string, css: string, { variant = 'default', size = 'default', state = 'default' } = {}) {
   const context = state === 'invalid' ? 'aria-invalid:' : state === 'disabled' ? 'disabled:' : ''
   const slots = discover(source, css).filter((slot) =>
     (!slot.context || slot.context === context) && (!slot.variant || slot.variant === variant) && (!slot.size || slot.size === size))
@@ -94,6 +94,11 @@ export function discoverColorEditors(source: string, css: string, { variant = 'd
   const border = byContext((slot) => Boolean(slot.borderOff) && slot.opacity === null)
   const background = byContext((slot) => slot.label === 'Background color')
   const text = byContext((slot) => slot.label === 'Text color')
+  return { border, background, text }
+}
+
+export function discoverColorEditors(source: string, css: string, configuration?: { variant?: string; size?: string; state?: string }) {
+  const { border, background, text } = discoverColorSlots(source, css, configuration)
   if (!border && !background && !text) return
   const original = border?.original.slice(border.context.length)
   return {
