@@ -37,7 +37,7 @@ All reusable product controls live in `src/components/ui`. Use an existing compo
 
 | Component | Variants and sizes | Required states and accessibility |
 | --- | --- | --- |
-| Badge | default, secondary, destructive, outline, ghost, link | focus and invalid when interactive; semantic text remains visible |
+| Badge | informative, success, destructive, warning, neutral (default) | focus and invalid when interactive; semantic text remains visible |
 | Button | default, outline, secondary, ghost, destructive, link; xs, sm, default, lg and icon sizes | hover, active, focus, disabled, invalid; native button or Slot semantics |
 | Dropdown menu | item, checkbox, radio, sub-menu and destructive item | roving keyboard focus, checked state, disabled state, Escape dismissal |
 | Dialog | modal content with overlay, title, description and close control | focus trap, labelled title, Escape dismissal, focus return |

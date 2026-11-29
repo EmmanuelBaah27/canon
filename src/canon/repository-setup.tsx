@@ -35,7 +35,7 @@ export function RepositorySetup({ proposal, onApprove }: RepositorySetupProps) {
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
           <h2 id="repository-setup-title" className="text-[15px] font-semibold tracking-[-0.01em]">Review design system</h2>
-          <Badge variant="secondary">{proposal.origin === 'manifest' ? 'Manifest found' : 'Inferred'}</Badge>
+          <Badge variant="neutral">{proposal.origin === 'manifest' ? 'Manifest found' : 'Inferred'}</Badge>
         </div>
         <p className="text-[14px] text-muted-foreground">Confirm what Canon should treat as the connected repository’s source of truth.</p>
       </div>

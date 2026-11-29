@@ -91,7 +91,7 @@ export function RepositoryActions() {
 
   return (
     <div className="flex items-center gap-2">
-      {connection && approved && <><Badge variant="secondary">Design system connected</Badge><ComponentPicker components={components} onSelect={select} /></>}
+      {connection && approved && <><Badge variant="success">Design system connected</Badge><ComponentPicker components={components} onSelect={select} /></>}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogTrigger asChild><Button size="sm" variant={connection ? 'ghost' : 'default'}>{connection ? 'Change' : 'Connect design system'}</Button></DialogTrigger>
         <DialogContent>

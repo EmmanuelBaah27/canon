@@ -53,6 +53,8 @@
   --color-tooltip: var(--tooltip);
   --color-tooltip-foreground: var(--tooltip-foreground);
   --color-signal: var(--signal);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
   --color-signal-foreground: var(--signal-foreground);
   --color-skeleton: var(--skeleton);
   --color-sidebar: var(--sidebar);
@@ -135,6 +137,8 @@
   --input: oklch(0.2 0.0036 70 / 0.12);
   --ring: oklch(0.55 0.0048 70);
   --signal: oklch(0.6 0.19 256);
+  --success: var(--color-green-800);
+  --warning: var(--color-amber-800);
   --signal-foreground: oklch(0.985 0.0012 70);
   --tooltip: oklch(0.2 0.0036 70);
   --tooltip-foreground: oklch(0.97 0.0012 70);
@@ -211,6 +215,8 @@
   --input: oklch(1 0 0 / 0.11);
   --ring: oklch(0.6 0 0);
   --signal: oklch(0.682 0.178 246.6);
+  --success: var(--color-green-300);
+  --warning: var(--color-amber-300);
   --signal-foreground: oklch(0.145 0 0);
   --tooltip: oklch(0.255 0 0);
   --tooltip-foreground: oklch(0.985 0 0);
