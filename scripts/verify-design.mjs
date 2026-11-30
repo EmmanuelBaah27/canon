@@ -73,7 +73,7 @@ function inspect(path, source, changed, theme, defaults) {
       if (structuralValue.test(value) || (prefix === 'text' && textKeyword.test(value))) continue
       const types = {
         bg: ['color'], text: ['color', 'text'], border: ['color'], ring: ['color'], fill: ['color'], stroke: ['color'],
-        rounded: ['radius'], shadow: ['shadow'], font: ['font', 'font-weight'], duration: ['duration'],
+        rounded: ['radius'], shadow: ['shadow'], font: ['font', 'font-weight'], duration: ['transition-duration'],
       }[prefix] ?? ['spacing', 'container']
       if (!types.some((kind) => theme.has(`--${kind}-${value}`) || (kind !== 'color' && defaults.has(`--${kind}-${value}`)))) {
         report(line, 'unknown-token', item)
@@ -82,7 +82,7 @@ function inspect(path, source, changed, theme, defaults) {
   }
   if (path.endsWith('.css')) {
     const visible = source.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ' '))
-    for (const match of visible.matchAll(/(?:^|[;{\n])\s*([\w-]+)\s*:\s*([^;{}]+);/g)) {
+    for (const match of visible.matchAll(/(?:^|[;{\n])\s*([\w-]+)\s*:\s*([^;{}]+)(?=[;}])/g)) {
       const [, property, value] = match
       const line = source.slice(0, match.index + match[0].indexOf(property)).split('\n').length
       checkVars(line, value)
@@ -121,6 +121,20 @@ function inspect(path, source, changed, theme, defaults) {
     classText(node)
     ts.forEachChild(node, (child) => scanClasses(child, seen))
   }
+  function resolveStyle(node, seen = new Set()) {
+    while (node && !seen.has(node)) {
+      seen.add(node)
+      if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) ||
+          ts.isTypeAssertionExpression(node) || ts.isSatisfiesExpression(node) ||
+          ts.isNonNullExpression(node)) {
+        node = node.expression
+      } else if (ts.isIdentifier(node)) {
+        node = constants.get(node.text)
+      } else {
+        return ts.isObjectLiteralExpression(node) ? node : undefined
+      }
+    }
+  }
   function visit(node) {
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const tag = node.tagName.getText(tree)
@@ -132,9 +146,8 @@ function inspect(path, source, changed, theme, defaults) {
       const name = node.name.getText(tree)
       if (name === 'className') scanClasses(node.initializer)
       if (name === 'style' && ts.isJsxExpression(node.initializer) && node.initializer.expression) {
-        const expression = node.initializer.expression
-        const style = ts.isIdentifier(expression) ? constants.get(expression.text) : expression
-        if (!style || !ts.isObjectLiteralExpression(style)) return
+        const style = resolveStyle(node.initializer.expression)
+        if (!style) return
         for (const prop of style.properties) {
           if (!ts.isPropertyAssignment(prop)) continue
           const property = prop.name.getText(tree).replace(/^['"]|['"]$/g, '').replace(/[A-Z]/g, (letter) => '-' + letter.toLowerCase())
