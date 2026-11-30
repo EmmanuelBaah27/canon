@@ -1,4 +1,4 @@
-import { HouseIcon, Redo2Icon, Undo2Icon } from '@/components/ui/icons'
+import { LabGridIcon, Redo2Icon, Undo2Icon } from '@/components/ui/icons'
 import type { ComponentProps, ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
@@ -35,9 +35,9 @@ export function WorkbenchShell({ specimen, dark, index, count, mode, onMode, his
     <div className="grid h-dvh grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden bg-background">
       <header className="flex min-h-14 flex-wrap items-center gap-2 px-4 py-2">
         <Hint label="Back to the lab" keys="Esc">
-          <Button variant="ghost" size="icon-sm" asChild>
+          <Button variant="ghost" size="icon" asChild>
             <a href="#/" aria-label="Lab">
-              <HouseIcon aria-hidden="true" className="text-muted-foreground" />
+              <LabGridIcon aria-hidden="true" className="text-muted-foreground" />
             </a>
           </Button>
         </Hint>
@@ -58,11 +58,11 @@ export function WorkbenchShell({ specimen, dark, index, count, mode, onMode, his
           {history.redo && <Button size="sm" variant="outline" disabled={history.pending} onClick={history.redo.run}>Redo {history.redo.label}</Button>}
           {specimen.sourceDraft && (
             <div role="group" aria-label="DialKit edit history" className="flex items-center gap-1">
-              <Button size="icon-sm" variant="ghost" aria-label="Undo DialKit edit" title="Undo DialKit edit"
+              <Button size="icon" variant="ghost" aria-label="Undo DialKit edit" title="Undo DialKit edit"
                 disabled={history.pending || !history.undoTune} onClick={history.undoTune}>
                 <Undo2Icon className="text-muted-foreground" />
               </Button>
-              <Button size="icon-sm" variant="ghost" aria-label="Redo DialKit edit" title="Redo DialKit edit"
+              <Button size="icon" variant="ghost" aria-label="Redo DialKit edit" title="Redo DialKit edit"
                 disabled={history.pending || !history.redoTune} onClick={history.redoTune}>
                 <Redo2Icon className="text-muted-foreground" />
               </Button>

@@ -101,7 +101,7 @@ export function RepositoryActions() {
             {error && <p role="alert" className="mt-2 text-xs text-destructive">{error}</p>}
           </div> : (
             <div className="flex flex-col gap-4 p-5">
-              <div className="flex flex-col gap-1 pr-8"><DialogTitle className="text-[15px] font-semibold">Connect design system</DialogTitle><DialogDescription className="text-[13px] text-muted-foreground">Use a local repository path or credential-free GitHub URL.</DialogDescription></div>
+              <div className="flex flex-col gap-1 pr-8"><DialogTitle>Connect design system</DialogTitle><DialogDescription className="text-sm text-muted-foreground">Use a local repository path or credential-free GitHub URL.</DialogDescription></div>
               <Input value={path} onChange={(event) => setPath(event.target.value)} placeholder="/path/to/repository or https://github.com/…" />
               {progress && <p role="status" className="text-xs text-muted-foreground">{progress}</p>}
               {error && <p role="alert" className="text-xs text-destructive">{error}</p>}

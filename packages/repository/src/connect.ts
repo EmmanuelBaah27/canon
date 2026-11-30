@@ -96,7 +96,12 @@ export async function connectRepository(input: ConnectRepositoryInput, options: 
     id, name: metadata.kind === 'local' ? basename(root) : metadata.repository,
     defaultBranch, createdAt: (activeSource?.connection.id === id ? activeSource.connection.createdAt : undefined) ?? new Date().toISOString(), ...metadata,
   });
-  activeSource = { root, commit, connection: RepositoryConnectionSchema.parse(connection) };
+  // Concurrent requests can reconnect while discovery is reading the active source.
+  // Keep that snapshot alive when the checkout and its connection are unchanged.
+  if (activeSource?.root !== root || activeSource.commit !== commit
+    || JSON.stringify(activeSource.connection) !== JSON.stringify(connection)) {
+    activeSource = { root, commit, connection: RepositoryConnectionSchema.parse(connection) };
+  }
   return connection;
 }
 

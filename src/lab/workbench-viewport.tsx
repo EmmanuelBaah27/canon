@@ -11,6 +11,46 @@ const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 const point = (event: { clientX: number; clientY: number }) => ({ x: event.clientX, y: event.clientY })
 const difference = (next: Point, previous: Point) => ({ x: next.x - previous.x, y: next.y - previous.y })
 
+function PreviewDimensions({ target, viewport, camera }: { target: HTMLElement; viewport: HTMLElement; camera: Camera }) {
+  const [measurement, setMeasurement] = useState<{ x: number; y: number; width: number; height: number; screenWidth: number; screenHeight: number }>()
+  useLayoutEffect(() => {
+    const measure = () => {
+      if (!viewport.contains(target) || !target.offsetWidth || !target.offsetHeight) {
+        setMeasurement(undefined)
+        return
+      }
+      const box = target.getBoundingClientRect()
+      const canvas = viewport.getBoundingClientRect()
+      setMeasurement({
+        x: box.left - canvas.left,
+        y: box.top - canvas.top,
+        screenWidth: box.width,
+        screenHeight: box.height,
+        width: target.offsetWidth,
+        height: target.offsetHeight,
+      })
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(target)
+    observer.observe(viewport)
+    return () => observer.disconnect()
+  }, [camera, target, viewport])
+  if (!measurement) return null
+  return (
+    <>
+      <span data-preview-bounds aria-hidden="true"
+        className="pointer-events-none absolute z-10 border border-signal/50"
+        style={{ left: measurement.x, top: measurement.y, width: measurement.screenWidth, height: measurement.screenHeight }} />
+      <span data-preview-dimensions aria-hidden="true"
+        className="pointer-events-none absolute z-10 mt-1 -translate-x-1/2 whitespace-nowrap bg-signal px-1.5 py-0.5 font-mono text-xs text-signal-foreground"
+        style={{ left: measurement.x + measurement.screenWidth / 2, top: measurement.y + measurement.screenHeight }}>
+        {measurement.width} × {measurement.height} px
+      </span>
+    </>
+  )
+}
+
 export function WorkbenchViewport({ width, height, padding, className, overlay, zoomHost, onEmptyClick, children }: {
   width: number; height: number; padding: number; className?: string; overlay?: ReactNode; zoomHost?: HTMLElement | null; onEmptyClick?: () => void; children: ReactNode
 }) {
@@ -24,6 +64,7 @@ export function WorkbenchViewport({ width, height, padding, className, overlay, 
   const pointers = useRef(new Map<number, Point>())
   const moved = useRef(false)
   const hovered = useRef(false)
+  const [dimensionTarget, setDimensionTarget] = useState<HTMLElement | null>(null)
 
   const fit = useCallback(() => {
     const node = surface.current
@@ -167,13 +208,23 @@ export function WorkbenchViewport({ width, height, padding, className, overlay, 
     setCamera((current) => zoomCamera(current, current.scale + amount, origin, fitScale.current))
   }
 
+  function trackDimensions(event: PointerEvent<HTMLDivElement>) {
+    const target = event.target
+    const specimen = target instanceof Element && target.closest('[data-specimen]')
+    const managed = target instanceof Element && target.closest('[data-canon-preview-root], [data-canon-layer-dimensions]')
+    const component = !managed && target instanceof Element ? target.closest(`[data-slot], ${interactive}`) ?? target : null
+    setDimensionTarget(event.pointerType !== 'touch' && !event.buttons && !space && specimen
+      && component instanceof HTMLElement && component !== specimen && component.tagName !== 'IFRAME'
+      && event.currentTarget.contains(component) ? component : null)
+  }
+
   return (
     <section aria-label="Preview canvas" data-workbench-viewport data-zoom={camera.scale} className={cn('relative min-h-0 min-w-0 overflow-hidden', className)}>
       <div ref={surface} tabIndex={0}
         className={cn('absolute inset-0 touch-none overscroll-contain outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', space && '[&_iframe]:pointer-events-none', dragging ? 'cursor-grabbing' : space && 'cursor-grab')}
         onPointerEnter={() => { hovered.current = true }}
-        onPointerLeave={() => { hovered.current = false }}
-        onPointerDown={start} onPointerMove={move} onPointerUp={stop} onPointerCancel={stop} onLostPointerCapture={(event) => { if (event.target === event.currentTarget) stop(event) }}
+        onPointerLeave={() => { hovered.current = false; setDimensionTarget(null) }}
+        onPointerDown={(event) => { setDimensionTarget(null); start(event) }} onPointerMove={(event) => { move(event); trackDimensions(event) }} onPointerUp={stop} onPointerCancel={stop} onLostPointerCapture={(event) => { if (event.target === event.currentTarget) stop(event) }}
         onClickCapture={(event) => {
           const target = event.target
           if (!(target instanceof Element) || !event.currentTarget.contains(target)) return
@@ -190,6 +241,8 @@ export function WorkbenchViewport({ width, height, padding, className, overlay, 
             visibility: camera.scale ? undefined : 'hidden' }}>
           {children}
         </div>
+        {dimensionTarget && surface.current && !dragging && !space &&
+          <PreviewDimensions target={dimensionTarget} viewport={surface.current} camera={camera} />}
       </div>
       {overlay && (
         <div className="pointer-events-none absolute inset-x-0 top-4 z-20 flex justify-center px-2">
@@ -198,9 +251,9 @@ export function WorkbenchViewport({ width, height, padding, className, overlay, 
       )}
       {zoomHost && createPortal(
         <div role="group" aria-label="Canvas zoom" className="flex items-center gap-2">
-          <Button size="icon-sm" variant="ghost" className="border-0 text-muted-foreground shadow-none" aria-label="Zoom out" onClick={() => zoomBy(-0.1)}>−</Button>
+          <Button size="icon" variant="ghost" className="border-0 text-muted-foreground shadow-none" aria-label="Zoom out" onClick={() => zoomBy(-0.1)}>−</Button>
           <output className="text-center text-xs tabular-nums">{Math.round(camera.scale * 100)}%</output>
-          <Button size="icon-sm" variant="ghost" className="border-0 text-muted-foreground shadow-none" aria-label="Zoom in" onClick={() => zoomBy(0.1)}>+</Button>
+          <Button size="icon" variant="ghost" className="border-0 text-muted-foreground shadow-none" aria-label="Zoom in" onClick={() => zoomBy(0.1)}>+</Button>
           <Button size="sm" variant="ghost" className="border-0 text-muted-foreground shadow-none" aria-label="Fit preview" onClick={() => { fitted.current = true; fit() }}>Fit</Button>
         </div>,
         zoomHost,

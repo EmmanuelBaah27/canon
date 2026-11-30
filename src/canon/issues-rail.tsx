@@ -15,7 +15,7 @@ export function IssuesRail({ issues, embedded = false }: { issues: Issue[]; embe
       {open || embedded ? (
         <div className="flex min-w-0 flex-1 flex-col">
           {!embedded && <div className="flex h-11 items-center gap-2 px-3">
-            <AlertCircleIcon className="size-4 text-muted-foreground" />
+            <AlertCircleIcon className="text-muted-foreground" />
             <span className="text-[13px] font-medium">Issues · {issues.length}</span>
             <Button variant="ghost" size="icon-xs" className="ml-auto" aria-label="Collapse issues" onClick={() => setOpen(false)}><ChevronLeftIcon /></Button>
           </div>}

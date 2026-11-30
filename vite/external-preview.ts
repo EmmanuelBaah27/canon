@@ -5,6 +5,7 @@ import { dirname, posix, resolve } from 'node:path'
 import { compile } from 'tailwindcss'
 import { build } from 'vite'
 import { collectRenderedLayers } from '../src/canon/rendered-layers.ts'
+import { hitRenderedLayer } from '../src/canon/rendered-layer-hit.ts'
 import { discoverColorEditors, importedThemeColors } from '../src/canon/visual-source.ts'
 
 export type ExternalSource = {
@@ -73,6 +74,7 @@ export async function externalPreview(snapshot: ExternalSource, source: string) 
           const target = document.getElementById('preview');
           const root = createRoot(target);
           const collectLayers = (${collectRenderedLayers.toString()});
+          const hitLayer = (${hitRenderedLayer.toString()});
           let describeLayers = false;
           const publishLayers = () => {
             if (describeLayers) parent.postMessage({ type: 'canon-rendered-layers', channel,
@@ -85,6 +87,11 @@ export async function externalPreview(snapshot: ExternalSource, source: string) 
           let gestures = false;
           let space = false;
           let dragged = false;
+          target.addEventListener('click', (event) => {
+            if (!describeLayers || dragged || space) return;
+            const id = hitLayer(collectLayers, Array.from(target.children), 'root', event);
+            if (id) parent.postMessage({ type: 'canon-select-layer', channel, id }, '*');
+          });
           const pointers = new Map();
           const interactive = 'button, a, input, select, textarea, [contenteditable], [role="slider"], [role="menuitem"]';
           const relayPointer = (event, phase) => parent.postMessage({

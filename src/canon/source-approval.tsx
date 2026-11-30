@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
+import { ChevronDownIcon, SmallCheckIcon } from '@/components/ui/icons'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import type { SourceDraft } from './source-draft'
@@ -52,11 +54,12 @@ function reviewTargets(draft: SourceDraft) {
   })
 }
 
-export function SourceApproval({ draft, sourceRevision }: { draft: SourceDraft; sourceRevision?: string }) {
+export function SourceApproval({ draft, sourceRevision, comparison }: { draft: SourceDraft; sourceRevision?: string; comparison?: ReactNode }) {
+  const fileGroup = useId()
   const [open, setOpen] = useState(false)
   const [review, setReview] = useState<{ result: Review; fingerprint: string }>()
+  const [copyStatus, setCopyStatus] = useState('')
   const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [applied, setApplied] = useState('')
   const targets = reviewTargets(draft)
@@ -94,25 +97,48 @@ export function SourceApproval({ draft, sourceRevision }: { draft: SourceDraft; 
       })
       setApplied(fingerprint)
       setReview(undefined)
-      setMessage('Applied to the shared source in your local checkout.')
+      setOpen(false)
+      setCopyStatus('')
+      toast.success('Changes applied to shared source.')
     } catch (cause) { setError((cause as Error).message) }
     finally { setBusy(false) }
+  }
+
+  useEffect(() => {
+    if (!copyStatus) return
+    const timer = window.setTimeout(() => setCopyStatus(''), 2000)
+    return () => window.clearTimeout(timer)
+  }, [copyStatus])
+
+  async function copyDiff() {
+    if (!currentReview) return
+    try {
+      const patch = currentReview.files.map(({ path, diff }) => {
+        const lines = diff.split('\n').map((line) => /^[+-] /.test(line) ? line[0] + line.slice(2) : line)
+        if (lines.at(-1) !== '') lines.push('')
+        return [`--- a/${path}`, `+++ b/${path}`, ...lines].join('\n')
+      }).join('')
+      await navigator.clipboard.writeText(patch)
+      setCopyStatus('Copied')
+    } catch {
+      setCopyStatus('Could not copy the source diff.')
+    }
   }
 
   if (!open && (!payload || fingerprint === applied || (!currentReview?.files.length && !error))) return null
   return (
     <Dialog open={open} onOpenChange={(next) => {
       setOpen(next)
-      if (!next) setMessage('')
+      if (!next) setCopyStatus('')
     }}>
       <DialogTrigger asChild><Button size="sm">Review edits</Button></DialogTrigger>
-      <DialogContent>
+      <DialogContent className="top-1/2 max-h-dvh -translate-y-1/2">
         <div className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4">
           <DialogTitle>Review shared source edits</DialogTitle>
-          <DialogDescription>Review the pending source changes across this draft before applying them to the connected checkout.</DialogDescription>
+          <DialogDescription className="text-sm">Review the pending source changes across this draft before applying them to the connected checkout.</DialogDescription>
           {busy && <p role="status" className="text-sm text-muted-foreground">Working on the source patch…</p>}
           {(error || currentReview?.applyBlocked) && <p role="alert" className="text-sm text-destructive">{error || currentReview?.applyBlocked}</p>}
-          {message && <p role="status" className="text-sm text-foreground">{message}</p>}
+          {open && currentReview?.files.length ? comparison : null}
           {Boolean(currentReview?.semanticTokens?.length) && (
             <section className="flex flex-col gap-2">
               <h3 className="text-sm font-medium">Proposed semantic tokens</h3>
@@ -121,23 +147,43 @@ export function SourceApproval({ draft, sourceRevision }: { draft: SourceDraft; 
               </ul>
             </section>
           )}
-          {currentReview?.files.map(({ path, diff }) => (
-            <section key={path} className="flex flex-col gap-2">
-              <h3 className="font-mono text-xs">{path}</h3>
-              <pre className="max-h-48 min-w-0 overflow-x-hidden overflow-y-auto rounded-md bg-muted p-2 text-xs whitespace-pre-wrap wrap-anywhere">
-                {diff.split('\n').map((line, index) => (
-                  <span key={index} className={line.startsWith('+ ') ? 'review-diff-added' : line.startsWith('- ') ? 'text-destructive' : undefined}>
-                    {index > 0 ? '\n' : ''}{line}
-                  </span>
-                ))}
-              </pre>
-            </section>
-          ))}
-          <div className="flex justify-end gap-2">
-            {currentReview?.id &&
-              <Button size="sm" disabled={busy} onClick={() => void apply()}>Approve and apply</Button>}
-          </div>
+          {Boolean(currentReview?.files.length) && <div className="flex flex-col gap-2">
+            <h3 className="text-sm font-medium">Source diff</h3>
+            <div className="review-diff-files flex min-w-0 flex-col overflow-hidden rounded-md border border-border/60">
+              {currentReview?.files.map(({ path, diff }) => (
+                <details key={path} name={fileGroup} className="group min-w-0">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-2 py-1 hover:bg-muted [&::-webkit-details-marker]:hidden">
+                    <span className="min-w-0 font-mono text-xs wrap-anywhere">{path}</span>
+                    <ChevronDownIcon aria-hidden="true" className="shrink-0 -rotate-90 text-muted-foreground group-open:rotate-0" />
+                  </summary>
+                  <pre className="max-h-48 min-w-0 overflow-x-hidden overflow-y-auto review-diff-surface py-2 text-xs whitespace-pre-wrap wrap-anywhere">
+                    {diff.split('\n').map((line, index) => {
+                      const changed = line.startsWith('+ ') || line.startsWith('- ')
+                      const tone = line[0] === '+' ? 'review-diff-added' : 'review-diff-removed text-destructive'
+                      return <span key={index} className={changed ? "block" : "block px-2 text-muted-foreground"}>
+                        {changed ? <span className={tone + " px-2"}>
+                          <span className="review-diff-marker">{line[0]}</span>{line.slice(1)}
+                        </span> : line || '\u00a0'}
+                      </span>
+                    })}
+                  </pre>
+                </details>
+              ))}
+            </div>
+          </div>}
         </div>
+        {Boolean(currentReview?.files.length) && (
+          <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 pb-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="outline" size="sm" aria-live="polite" onClick={() => void copyDiff()}>
+                {copyStatus === 'Copied' && <SmallCheckIcon aria-hidden="true" data-icon="inline-start" />}
+                {copyStatus || 'Copy diff'}
+              </Button>
+            </div>
+            {currentReview?.id &&
+              <Button className="ml-auto" disabled={busy} onClick={() => void apply()}>Approve and apply</Button>}
+          </footer>
+        )}
       </DialogContent>
     </Dialog>
   )

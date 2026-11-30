@@ -181,7 +181,7 @@ function collectSourceEdits(editedSource: string, theme: string, { values, confi
   }
   const border = slots.border
   const borderUtility = border?.original.slice(border.context.length)
-  const visibleByDefault = borderVisibleByDefault(borderUtility)
+  const visibleByDefault = borderVisibleByDefault(borderUtility, border?.borderWidth)
   const setBorderColor = (value: string) => {
     if (!border) return
     const variant = configuration?.variant
@@ -189,9 +189,10 @@ function collectSourceEdits(editedSource: string, theme: string, { values, confi
     if (branch) add(branch.start + branch.length, '', ' ' + value)
     else add(border.offset, border.original, value)
   }
-  const width = values.borderVisible === false && visibleByDefault ? '0' : values.borderWidth
+  const width = values.borderVisible === false && visibleByDefault ? '0'
+    : values.borderWidth ?? (values.borderVisible === true && border?.borderWidth === 0 ? '1' : undefined)
   const proposal = values.borderProposal
-  if (border && values.borderVisible === true && !visibleByDefault
+  if (border && values.borderVisible === true && !borderVisibleByDefault(borderUtility)
     && !(proposal && typeof proposal === 'object' && 'primitive' in proposal && proposal.primitive === values.tryBorderColor)) {
     setBorderColor(border.context + 'border-current')
   }
@@ -245,7 +246,11 @@ function collectSourceEdits(editedSource: string, theme: string, { values, confi
     if (!saved) definitions.set(token, definition)
     if (slot) {
       const utility = `${slot.context}${prefix}-${token.slice(8)}`
-      if (property === 'Border' && !visibleByDefault) setBorderColor(utility)
+      const opacitySpans = property === 'Background' ? spans.filter((span) =>
+        span.offset === slot.offset + (range?.start ?? 0) && span.before === slot.original) : []
+      if (opacitySpans.length) {
+        for (const span of opacitySpans) span.after = utility + '/' + span.after.split('/').at(-1)
+      } else if (property === 'Border' && !visibleByDefault) setBorderColor(utility)
       else add(slot.offset, slot.original, utility)
     } else if (property === 'Icon') {
       const candidates = [...part.matchAll(/(?:\[&_svg\]:|data-\[variant=destructive\]:\*:\[svg\]:)text-[\w-]+/g)]

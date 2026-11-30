@@ -1,4 +1,4 @@
-import { CheckIcon, SaveIcon } from 'lucide-react'
+import { CheckIcon, SaveIcon } from '@/components/ui/icons'
 import type { ReactNode } from 'react'
 import presentation from './visual-editor.json'
 
@@ -9,7 +9,7 @@ type Example = (context: { saved: boolean }) => {
 
 const examples: Record<string, Example> = {
   saveIcon: ({ saved }) => ({
-    children: saved ? <CheckIcon aria-hidden="true" /> : <SaveIcon aria-hidden="true" />,
+    children: saved ? <CheckIcon size={16} aria-hidden="true" /> : <SaveIcon size={16} aria-hidden="true" />,
     accessibleLabel: saved ? 'Saved' : 'Save name',
   }),
 }

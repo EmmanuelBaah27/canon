@@ -128,8 +128,8 @@ export function selectVisualProperties(slots: VisualSlot[], state = '') {
   return properties
 }
 
-const visualGroups: Record<string, 'Layout' | 'Typography' | 'Appearance' | 'Behavior' | 'Icon'> = {
-  Padding: 'Layout', 'Horizontal padding': 'Layout', 'Vertical padding': 'Layout', Gap: 'Layout', Size: 'Layout', 'Icon size': 'Icon',
+const visualGroups: Record<string, 'Layout' | 'Typography' | 'Appearance' | 'Behavior' | 'Icon' | 'Background'> = {
+  Opacity: 'Background', Padding: 'Layout', 'Horizontal padding': 'Layout', 'Vertical padding': 'Layout', Gap: 'Layout', Size: 'Layout', 'Icon size': 'Icon',
   'Text size': 'Typography', 'Font weight': 'Typography', 'Transition duration': 'Behavior', 'Focus ring width': 'Appearance', Radius: 'Appearance', Elevation: 'Appearance',
 }
 
@@ -138,8 +138,16 @@ export function visualControls(source: string, css: string, configuration: {
 } = {}) {
   const state = configuration.state === 'invalid' ? 'aria-invalid' : configuration.state === 'default' ? '' : configuration.state ?? ''
   const properties = selectVisualProperties(scopeVisualSlots(discover(source, css), configuration), state)
-  return [...properties.values()]
-    .filter((slot) => Object.hasOwn(visualGroups, slot.label) && (!state || visualState(slot.context) === state))
+  const background = properties.get('Background color')
+  const opacity = background?.opacity
+  const editable = [...properties.values()].filter((slot) =>
+    Object.hasOwn(visualGroups, slot.label) && (!state || visualState(slot.context) === state))
+    .map(({ id, label, original, choices }) => ({ id, label, original, choices }))
+  if (background && opacity != null) {
+    const token = background.original.split('/')[0]
+    editable.push({ id: background.id, original: background.original, label: 'Opacity', choices: Array.from({ length: 21 }, (_, index) => token + '/' + index * 5) })
+  }
+  return editable
     .map(({ id, label, original, choices }) => ({
       id, label, original, choices, group: visualGroups[label],
       focusColor: label === 'Focus ring width' ? properties.get('Focus ring color')?.original.split(':').at(-1)?.slice(5) : undefined,
@@ -148,11 +156,25 @@ export function visualControls(source: string, css: string, configuration: {
 
 export type VisualControl = ReturnType<typeof visualControls>[number]
 
+export function previewBackgroundOpacity(control: VisualControl | undefined, value: unknown, trial?: string, useSourceColor = false) {
+  if (!control || typeof value !== 'string' || value === control.original || !control.choices.includes(value)) return trial
+  const match = /(?:^|:)bg-([\w-]+)\/(\d+)$/.exec(value)
+  if (!match) return trial
+  const [, token, opacity] = match
+  const color = trial ?? (useSourceColor ? token === 'transparent' ? token : `var(--color-${token}, var(--${token}))` : undefined)
+  return color && `color-mix(in oklab, ${color} ${opacity}%, transparent)`
+}
+
 export function discoverColorSlots(source: string, css: string, configuration?: Parameters<typeof scopeVisualSlots>[1] & { state?: string }) {
   const state = configuration?.state === 'invalid' ? 'aria-invalid'
     : configuration?.state === 'default' ? '' : configuration?.state ?? ''
   const properties = selectVisualProperties(scopeVisualSlots(discover(source, css), configuration), state)
-  return { border: properties.get('Border'), background: properties.get('Background color'), text: properties.get('Text color') }
+  const border = properties.get('Border')
+  const branch = border && variantBranches(source, 'variant').find(({ name }) => name === configuration?.variant)
+  const width = branch && [...source.slice(branch.start, branch.start + branch.length)
+    .matchAll(/(?:^|\s)border(?:-(\d+))?(?=\s|$)/g)].at(-1)
+  return { border: border && width ? { ...border, borderWidth: Number(width[1] ?? 1) } : border,
+    background: properties.get('Background color'), text: properties.get('Text color') }
 }
 
 export function discoverColorEditors(source: string, css: string, configuration?: Parameters<typeof discoverColorSlots>[2]) {
@@ -202,8 +224,8 @@ export function codeDiff(path: string, source: string, updated: string) {
     `@@ -1,${before.length} +1,${after.length} @@`, ...lines, ''].join('\n')
 }
 
-export function borderVisibleByDefault(original?: string) {
-  return Boolean(original && original.split('/')[0] !== 'border-transparent' && !original.endsWith('/0'))
+export function borderVisibleByDefault(original?: string, width?: number) {
+  return Boolean(width !== 0 && original && original.split('/')[0] !== 'border-transparent' && !original.endsWith('/0'))
 }
 
 // Resolve colors from an isolated import's own theme, including custom-property aliases.

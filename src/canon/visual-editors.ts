@@ -12,11 +12,11 @@ export { borderVisibleByDefault } from './visual-source'
 
 export function borderControls(border: BorderEvidence): DerivedControl[] {
   const controls: DerivedControl[] = [
-    { id: 'borderVisible', label: 'Border Visible', control: 'switch', section: 'properties', structural: false, defaultValue: borderVisibleByDefault(border.original) },
+    { id: 'borderVisible', label: 'Border Visible', control: 'switch', section: 'properties', structural: false, defaultValue: borderVisibleByDefault(border.original, border.width) },
   ]
   if (border.width !== undefined) controls.push({
     id: 'borderWidth', label: 'Border Width', control: 'select', section: 'properties', structural: false,
-    options: [...new Set([String(border.width), ...borderWidths])], defaultValue: String(border.width),
+    options: [...new Set([String(border.width || 1), ...borderWidths])], defaultValue: String(border.width || 1),
   })
   if (!border.primitives) controls.push({
     id: 'borderColor', label: 'Border Color', control: 'select', section: 'properties', structural: false,
@@ -26,10 +26,10 @@ export function borderControls(border: BorderEvidence): DerivedControl[] {
 }
 
 export function borderWidthOverride(border: BorderEvidence, values: Record<string, unknown>) {
-  if (values.borderVisible === false || border.width === undefined) return
+  if (values.borderVisible === false || border.width === undefined || (border.width === 0 && values.borderVisible !== true)) return
   const width = values.borderWidth
   return typeof width === 'string' && borderWidths.includes(width) && Number(width) !== border.width
-    ? Number(width) : undefined
+    ? Number(width) : values.borderVisible === true && border.width === 0 ? 1 : undefined
 }
 
 export function borderClass(border: BorderEvidence, values: Record<string, unknown>) {
@@ -45,7 +45,7 @@ export function primitiveBorderTrial(border: BorderEvidence, value: unknown) {
 }
 
 export function borderColorOverride(border: BorderEvidence, values: Record<string, unknown>) {
-  if (!(values.borderVisible ?? borderVisibleByDefault(border.original))) return
+  if (!(values.borderVisible ?? borderVisibleByDefault(border.original, border.width))) return
   return primitiveBorderTrial(border, values.tryBorderColor)?.value
     ?? (values.borderVisible === true && !borderVisibleByDefault(border.original) ? 'currentColor' : undefined)
 }

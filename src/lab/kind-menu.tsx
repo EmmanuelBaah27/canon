@@ -1,4 +1,4 @@
-import { CheckIcon, ChevronDownIcon } from '@/components/ui/icons'
+import { ChevronDownIcon, SmallCheckIcon } from '@/components/ui/icons'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { kindOrder, kinds, type Kind } from '@/specimens/kinds'
@@ -29,7 +29,7 @@ export function KindMenu({ value, counts, onChange }: { value: KindFilter; count
 function MenuRow({ active, label, count, does, make, onSelect }: { active: boolean; label: string; count: number; does?: string; make?: string; onSelect: () => void }) {
   return (
     <DropdownMenuItem onSelect={onSelect} className="items-start gap-2.5 rounded-[8px] px-2 py-2">
-      <span className="grid size-4 shrink-0 place-items-center pt-0.5">{active && <CheckIcon className="size-3.5" />}</span>
+      <span className="grid size-4 shrink-0 place-items-center pt-0.5">{active && <SmallCheckIcon className="size-4 text-popover-foreground!" aria-hidden="true" />}</span>
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="flex items-baseline gap-2">
           <span className="text-[13px] font-medium">{label}</span>

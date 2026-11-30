@@ -24,7 +24,7 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
   const { dark, toggle } = useTheme()
   return (
     <Hint label={dark ? 'Light theme' : 'Dark theme'} keys="T">
-      <Button variant={compact ? 'ghost' : 'outline'} size={compact ? 'icon-sm' : 'icon'} onClick={toggle} aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}>
+      <Button variant={compact ? 'ghost' : 'outline'} size="icon" onClick={toggle} aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}>
         {dark ? <SunIcon className={compact ? 'text-muted-foreground' : undefined} /> : <MoonIcon className={compact ? 'text-muted-foreground' : undefined} />}
       </Button>
     </Hint>

@@ -10,7 +10,7 @@ type LayerElement = {
 }
 
 // This function also runs inside the isolated preview document. Keep it self-contained.
-export function collectRenderedLayers<T extends LayerElement>(roots: T[], parentId: string, isDisplayed: (node: T) => boolean): RenderedLayer[] {
+export function collectRenderedLayers<T extends LayerElement>(roots: T[], parentId: string, isDisplayed: (node: T) => boolean, onNode?: (id: string, node: LayerNode) => void): RenderedLayer[] {
   const layers: RenderedLayer[] = []
   const counts = new Map<string, number>()
   const labels: Record<string, string> = {
@@ -33,6 +33,7 @@ export function collectRenderedLayers<T extends LayerElement>(roots: T[], parent
     const role = node.getAttribute('role')
     const label = labels[tag] ?? (node.getAttribute('data-canon-source-label') || slot || role)?.replace(/[-_]+/g, ' ').replace(/^./, (letter) => letter.toUpperCase())
     const id = include && label ? add(parent, slot || role || tag, label, false, slot ?? undefined, tag === 'svg') : parent
+    if (include && label || !include) onNode?.(id, node as unknown as LayerNode)
     if (tag === 'svg' || tag === 'img') return
     let textAdded = false
     for (const child of node.childNodes) {
@@ -46,7 +47,8 @@ export function collectRenderedLayers<T extends LayerElement>(roots: T[], parent
             && !element.hasAttribute('id')))
         visit(element, id, true, inherits)
       } else if (!textAdded && child.nodeType === 3 && child.textContent?.trim()) {
-        add(id, 'text', tag === 'button' || include && inheritsTypography ? 'Label' : 'Text', inheritsTypography)
+        const textId = add(id, 'text', tag === 'button' || include && inheritsTypography ? 'Label' : 'Text', inheritsTypography)
+        onNode?.(textId, child)
         textAdded = true
       }
     }

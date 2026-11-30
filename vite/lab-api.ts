@@ -14,7 +14,7 @@ import { keep, toss } from '../scripts/verdict.mjs'
 import { markTasteReviewed, tasteReviewStatus } from '../scripts/taste-review.mjs'
 import type { PreviewAxis } from '../packages/runtime/src/preview-axis.ts'
 import { workbenchValues } from '../src/canon/workbench-selection.ts'
-import { borderVisibleByDefault, discoverColorEditors, importedThemeColors } from '../src/canon/visual-source.ts'
+import { borderVisibleByDefault, discoverColorEditors, importedThemeColors, previewBackgroundOpacity } from '../src/canon/visual-source.ts'
 import { applyImportHistory, importHistory, type ImportedRevision } from '../src/canon/import-revision-history.ts'
 import { applySpans, checkoutCommit, maskVisualRanges, pinnedText, planDraftSourceEdits, sourceApprovals, visualDraft } from './source-approval.ts'
 import { externalPreview, type ExternalSource } from './external-preview.ts'
@@ -55,10 +55,25 @@ function pinnedLocalPreview(root: string, commit: string) {
     return ['src/lib/utils.ts', 'src/index.css', 'package.json', 'pnpm-lock.yaml'].every((path) => {
       const pinned = execFileSync('git', ['show', `${commit}:${path}`], { cwd: root, encoding: 'utf8' })
       const current = readFileSync(root + '/' + path, 'utf8')
-      const comparable = (css: string) => css
-        .replace(/^  --visual-(?:border-colors|component-color-prefixes):[^;\n]*;\n/gm, '')
-        .replace(/^@source inline\("hover:bg-primary\/\{85,95\} md:text-\{xs,base\}"\);\n/m, '')
-      return path === 'src/index.css' ? comparable(pinned) === comparable(current) : pinned === current
+      // The shell can change its monospace font or toast dependency without changing a pinned component.
+      const comparable = (text: string) => {
+        if (path === 'package.json') return text
+          .replace(/^ +"sonner": "[^"]+",\n/gm, '')
+          .replace(/^ +"@fontsource-variable\/(?:geist-mono|jetbrains-mono)": "[^"]+",\n/gm, '')
+        if (path === 'pnpm-lock.yaml') return text
+          .replace(/^      sonner:\n        specifier: [^\n]+\n        version: [^\n]+\n/gm, '')
+          .replace(/^  sonner@[^\n]+:\n(?:    [^\n]+\n)+\n/gm, '')
+          .replace(/^      '@fontsource-variable\/(?:geist-mono|jetbrains-mono)':\n        specifier: [^\n]+\n        version: [^\n]+\n/gm, '')
+          .replace(/^  '@fontsource-variable\/(?:geist-mono|jetbrains-mono)@[^']+':(?: \{\}|\n    resolution: [^\n]+)\n\n/gm, '')
+        if (path !== 'src/index.css') return text
+        return text
+          .replace(/^@import "@fontsource-variable\/(?:geist-mono|jetbrains-mono)";\n/m, '')
+          .replace(/^  --font-mono: "(?:Geist Mono|JetBrains Mono) Variable",/m, '  --font-mono: ')
+          .replace(/^  --visual-(?:border-colors|component-color-prefixes):[^;\n]*;\n/gm, '')
+          .replace(/^@source inline\("\{dark:,\}bg-destructive\/\{0\.\.100\.\.5\}"\);\n/m, '')
+          .replace(/^@source inline\("hover:bg-primary\/\{85,95\} md:text-\{xs,base\}"\);\n/m, '')
+      }
+      return comparable(pinned) === comparable(current)
     })
   } catch { return false }
 }
@@ -296,12 +311,15 @@ export function labApi(root: string): Plugin {
                   const shade = (value: unknown) => typeof value === 'string' && Object.hasOwn(primitives, value) ? primitives[value] : undefined
                   const width = typeof values.borderWidth === 'string' && /^(?:1|2|4|8)$/.test(values.borderWidth)
                     ? Number(values.borderWidth) : undefined
-                  const visibleByDefault = borderVisibleByDefault(editor.original)
+                  const visibleByDefault = borderVisibleByDefault(editor.original, editor.width)
                   const showBorder = values.borderVisible ?? visibleByDefault
+                  const opacity = visual.controls.find(({ label }) => label === 'Opacity')
                   const style = {
-                    borderWidth: editor.original ? values.borderVisible === false ? 0 : width !== editor.width ? width : undefined : undefined,
-                    borderColor: editor.original && showBorder ? shade(values.tryBorderColor) ?? (!visibleByDefault ? 'currentColor' : undefined) : undefined,
-                    backgroundColor: editor.colors.Background ? shade(values.tryBackgroundColor) : undefined,
+                    borderWidth: editor.original ? values.borderVisible === false ? 0 : width ?? (showBorder && editor.width === 0 ? 1 : undefined) : undefined,
+                    borderColor: editor.original && showBorder ? shade(values.tryBorderColor) ?? (!borderVisibleByDefault(editor.original) ? 'currentColor' : undefined) : undefined,
+                    backgroundColor: editor.colors.Background ? previewBackgroundOpacity(
+                      opacity, opacity && workbenchValues(values, 'visualSlots')[opacity.id], shade(values.tryBackgroundColor), true,
+                    ) : undefined,
                     color: editor.colors.Text ? shade(values.tryTextColor) : undefined,
                   }
                   if (Object.values(style).some((value) => value !== undefined)) {

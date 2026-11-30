@@ -28,7 +28,7 @@ export function WorkbenchPanel({ label, side, open, docked, dark, onOpenChange, 
         {heading && <div className="workbench-panel-heading flex min-w-0 items-center px-4">{heading}</div>}
         {children}
       </motion.div>
-      <Button size={open ? "icon-lg" : "icon-sm"} variant="ghost" className="workbench-panel-toggle border-0 shadow-none"
+      <Button size="icon" variant="ghost" className="workbench-panel-toggle border-0 shadow-none aria-expanded:bg-transparent aria-expanded:hover:bg-muted dark:aria-expanded:hover:bg-muted/50"
         aria-expanded={open} aria-controls={id} aria-label={`${open ? 'Hide' : 'Show'} ${label}`}
         onClick={() => onOpenChange(!open)}>
         <Icon aria-hidden="true" className="text-muted-foreground" />

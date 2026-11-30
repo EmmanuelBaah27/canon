@@ -27,24 +27,27 @@ function currentColorFamily(token: string | undefined, primitives: Record<string
   const parseHue = (color: string) => /^oklch\([\d.%]+\s+([\d.]+)\s+([\d.]+)/.exec(color.trim())
   const current = parseHue(value)
   if (!current || Number(current[1]) < 0.03) return 'gray'
+  const chroma = Number(current[1])
   let closest = 'gray'
   let distance = Infinity
   for (const [shade, color] of Object.entries(primitives)) {
     if (!shade.endsWith('-500')) continue
     const parsed = parseHue(color)
     if (!parsed || Number(parsed[1]) < 0.03) continue
-    const difference = Math.abs(Number(current[2]) - Number(parsed[2])) % 360
-    const angle = Math.min(difference, 360 - difference)
-    if (angle >= distance) continue
+    const hueDifference = (Number(current[2]) - Number(parsed[2])) * Math.PI / 180
+    const candidateChroma = Number(parsed[1])
+    // Compare hue and saturation so a vivid blue does not match a near-gray slate.
+    const difference = chroma ** 2 + candidateChroma ** 2 - 2 * chroma * candidateChroma * Math.cos(hueDifference)
+    if (difference >= distance) continue
     closest = familyOf(shade)
-    distance = angle
+    distance = difference
   }
   return closest
 }
 
 export function SourceDialkit({ draftId, name, title = name, controls, border, visualControls, initialValues, controlled = false, useHostTokens = !controlled, iconInheritsText = false, steppedBorderWidth = false, onChange }: { draftId: string; name: string; title?: string; controls: DerivedControl[]; border?: BorderEvidence; visualControls?: readonly VisualControl[]; initialValues?: Record<string, unknown>; controlled?: boolean; useHostTokens?: boolean; iconInheritsText?: boolean; steppedBorderWidth?: boolean; onChange: (values: Record<string, unknown>) => void }) {
   const [saved] = useState(() => initialValues ?? {})
-  const [borderVisible, setBorderVisible] = useState(() => typeof saved.borderVisible === 'boolean' ? saved.borderVisible : borderVisibleByDefault(border?.original))
+  const [borderVisible, setBorderVisible] = useState(() => typeof saved.borderVisible === 'boolean' ? saved.borderVisible : borderVisibleByDefault(border?.original, border?.width))
   const transparentBorder = Boolean(border?.original && !borderVisibleByDefault(border.original))
   const currentColors = useMemo(() => ({
     Border: transparentBorder && borderVisible ? border?.enabledColor ?? 'current' : border?.original?.slice(7),
@@ -73,7 +76,7 @@ export function SourceDialkit({ draftId, name, title = name, controls, border, v
     })) : []
     const base = Object.fromEntries(borderFields.map((control) => [borderFieldKeys[control.id as keyof typeof borderFieldKeys], controlValue(control)]))
     if (widthStops.length > 1) {
-      const current = String(saved.borderWidth ?? border?.width)
+      const current = String(saved.borderWidth ?? (border?.width || 1))
       base.width = [Math.max(0, widthStops.indexOf(current)), 0, widthStops.length - 1, 1]
     }
     const familyOptions = [...new Set(Object.keys(border?.primitives ?? {}).map(familyOf))].sort()
@@ -98,6 +101,13 @@ export function SourceDialkit({ draftId, name, title = name, controls, border, v
       const fields = { ...objectGroup(result[category]) } as DialConfig
       const choices = [...new Set([control.original, ...control.choices])]
       const previous = objectGroup(saved.visualSlots)[control.id]
+      if (control.label === 'Opacity') {
+        const current = typeof previous === 'string' && choices.includes(previous) ? previous : control.original
+        fields.opacity = [Number(current.split('/').at(-1)), 0, 100, 5]
+        fields.resetOpacity = { type: 'action', label: 'Reset opacity' }
+        result[category] = fields
+        continue
+      }
       if (control.label === 'Elevation') {
         const off = shadowOff(control.original)
         const shadows = choices.filter((value) => value !== off)
@@ -127,7 +137,15 @@ export function SourceDialkit({ draftId, name, title = name, controls, border, v
     return result
   }, [border, controls, defaults, groups, iconInheritsText, saved, visualControls, widthStops])
   const panelId = `source-${draftId}${border?.primitives ? '-border-trials-v3' : '-groups-v2'}`
-  const { values, setValue } = useDialKitController(title, config, { id: controlled ? undefined : panelId, persist: controlled ? undefined : { storage: 'sessionStorage' } })
+  const { values, setValue } = useDialKitController(title, config, {
+    id: controlled ? undefined : panelId,
+    persist: controlled ? undefined : { storage: 'sessionStorage' },
+    onAction: (action) => {
+      if (action !== 'Background.resetOpacity') return
+      const opacity = visualControls?.find(({ label }) => label === 'Opacity')
+      if (opacity) setValue('Background.opacity', Number(opacity.original.split('/').at(-1)))
+    },
+  })
   const hiddenSections = Object.keys(config).filter((group) =>
     typeof objectGroup(config[group]).visible === 'boolean' && objectGroup(values[group]).visible === false).join(',')
   useLayoutEffect(() => {
@@ -177,6 +195,9 @@ export function SourceDialkit({ draftId, name, title = name, controls, border, v
       }
     }
   }, [config, hiddenSections, title])
+  const background = objectGroup(values.Background)
+  const opacity = background.opacity
+  const backgroundShade = background.shade
   useLayoutEffect(() => {
     const panel = document.querySelector('.workbench-tuning')
     if (!panel) return
@@ -207,7 +228,19 @@ export function SourceDialkit({ draftId, name, title = name, controls, border, v
         let swatch: string | undefined
         if (group && border?.primitives) {
           const selected = text.toLowerCase()
-          if (control === 'color family') {
+          if (group.property === 'Background' && (control === 'color family' || control === 'shade')) {
+            const [sourceToken, sourceOpacity] = group.current.split('/')
+            const trial = typeof backgroundShade === 'string' && Object.hasOwn(border.primitives, backgroundShade)
+            const token = trial ? backgroundShade : sourceToken
+            swatch = border.primitives[token] ?? border.themeColors?.[token]
+            if (token === 'transparent') swatch = 'transparent'
+            else if (!swatch && useHostTokens && /^[a-z][\w-]*$/.test(token)) swatch = `var(--color-${token}, var(--${token}))`
+            const alpha = trial && (opacity === undefined || String(opacity) === sourceOpacity)
+              ? undefined : opacity ?? sourceOpacity
+            if (swatch && alpha !== undefined && /^\d{1,3}$/.test(String(alpha))) {
+              swatch = `color-mix(in oklab, ${swatch} ${alpha}%, transparent)`
+            }
+          } else if (control === 'color family') {
             swatch = border.primitives[`${selected}-500`]
               ?? Object.entries(border.primitives).find(([shade]) => familyOf(shade) === selected)?.[1]
           } else if (control?.endsWith('shade')) {
@@ -251,7 +284,7 @@ export function SourceDialkit({ draftId, name, title = name, controls, border, v
       resize.disconnect()
       changes.disconnect()
     }
-  }, [border, groups, useHostTokens])
+  }, [backgroundShade, border, groups, opacity, useHostTokens])
 
   useLayoutEffect(() => {
     if (widthStops.length < 2) return
@@ -306,6 +339,10 @@ export function SourceDialkit({ draftId, name, title = name, controls, border, v
           if (typeof fields.shadow !== 'string' || ![original, ...choices].includes(fields.shadow)) return []
           if (fields.shadow !== original) enabledValues[id] = fields.shadow
           return [[id, fields.visible === false ? shadowOff(original) : fields.shadow]]
+        }
+        if (label === 'Opacity' && typeof fields.opacity === 'number') {
+          const value = original.split('/')[0] + '/' + fields.opacity
+          return value === original || choices.includes(value) ? [[id, value]] : []
         }
         const value = fields[visualKey(label)]
         return typeof value === 'string' && (value === original || choices.includes(value)) ? [[id, value]] : []

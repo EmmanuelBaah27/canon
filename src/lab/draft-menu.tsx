@@ -51,11 +51,11 @@ export function DraftMenu({ specimen, copyCode, filmTheme }: {
     <>
       {filmTheme ? (
         <>
-          {canDiscard && <Button aria-label="Discard draft" title="Discard draft" variant="ghost" size="icon-sm"
+          {canDiscard && <Button aria-label="Discard draft" title="Discard draft" variant="ghost" size="icon"
             onClick={requestDiscard}><Trash2Icon className="text-muted-foreground" /></Button>}
-          {copyCode && <Button aria-label="Copy code" title="Copy code" variant="ghost" size="icon-sm" onClick={copyCode}><CodeXmlIcon className="text-muted-foreground" /></Button>}
+          {copyCode && <Button aria-label="Copy code" title="Copy code" variant="ghost" size="icon" onClick={copyCode}><CodeXmlIcon className="text-muted-foreground" /></Button>}
           {films.map((film) => (
-            <Button key={film} variant="ghost" size="icon-sm" asChild>
+            <Button key={film} variant="ghost" size="icon" asChild>
               <a aria-label={films.length === 1 ? 'Play prototype' : `Play ${film}`} title="Play prototype"
                 href={`/film.html?film=${film}&theme=${filmTheme}&from=${specimen.slug}`}><PlayIcon className="text-muted-foreground" /></a>
             </Button>
@@ -64,7 +64,7 @@ export function DraftMenu({ specimen, copyCode, filmTheme }: {
       ) : (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button aria-label={canDiscard ? 'Draft menu' : 'Workbench menu'} variant="ghost" size="icon-sm">
+            <Button aria-label={canDiscard ? 'Draft menu' : 'Workbench menu'} variant="ghost" size="icon">
               <EllipsisIcon />
             </Button>
           </DropdownMenuTrigger>

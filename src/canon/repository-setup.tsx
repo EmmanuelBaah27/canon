@@ -34,7 +34,7 @@ export function RepositorySetup({ proposal, onApprove }: RepositorySetupProps) {
     <section aria-labelledby="repository-setup-title" className="flex w-full max-w-2xl flex-col gap-6">
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
-          <h2 id="repository-setup-title" className="text-[15px] font-semibold tracking-[-0.01em]">Review design system</h2>
+          <h2 id="repository-setup-title" className="font-medium">Review design system</h2>
           <Badge variant="neutral">{proposal.origin === 'manifest' ? 'Manifest found' : 'Inferred'}</Badge>
         </div>
         <p className="text-[14px] text-muted-foreground">Confirm what Canon should treat as the connected repository’s source of truth.</p>

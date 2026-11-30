@@ -1,5 +1,6 @@
 import type { ComponentProps, NamedExoticComponent } from 'react'
-import { IconHome } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconHome'
+import { IconFloppyDisk1 } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconFloppyDisk1'
+import { IconLayoutGrid2 } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconLayoutGrid2'
 import { IconArrowRedoDown } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconArrowRedoDown'
 import { IconArrowUndoUp } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconArrowUndoUp'
 import { IconLayersThree } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconLayersThree'
@@ -9,6 +10,7 @@ import { IconSettingsSliderHor } from '@central-icons-react/round-outlined-radiu
 import { IconMoon } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconMoon'
 import { IconSun } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconSun'
 import { IconCheckmark1 } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconCheckmark1'
+import { IconCheckmark1Small } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconCheckmark1Small'
 import { IconChevronRightSmall } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconChevronRightSmall'
 import { IconChevronLeftSmall } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconChevronLeftSmall'
 import { IconChevronDownSmall } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconChevronDownSmall'
@@ -22,15 +24,17 @@ import { IconCrossMedium } from '@central-icons-react/round-outlined-radius-2-st
 import { IconMagnifyingGlass } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconMagnifyingGlass'
 import { IconArrowRight } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconArrowRight'
 
-type IconProps = ComponentProps<typeof IconHome>
+import { cn } from '@/lib/utils'
+
+type IconProps = ComponentProps<typeof IconLayoutGrid2>
 
 function icon(Icon: NamedExoticComponent<IconProps>, name: string) {
-  return function CanonIcon(props: IconProps) {
-    return <Icon size={16} {...props} data-canon-icon={name} />
+  return function CanonIcon({ className, size = 20, ...props }: IconProps) {
+    return <Icon size={size} className={cn(size === 20 && 'size-5', className)} {...props} data-canon-icon={name} />
   }
 }
 
-export const HouseIcon = icon(IconHome, 'IconHome')
+export const LabGridIcon = icon(IconLayoutGrid2, 'IconLayoutGrid2')
 export const Redo2Icon = icon(IconArrowRedoDown, 'IconArrowRedoDown')
 export const Undo2Icon = icon(IconArrowUndoUp, 'IconArrowUndoUp')
 export const LayersIcon = icon(IconLayersThree, 'IconLayersThree')
@@ -40,6 +44,7 @@ export const SlidersHorizontalIcon = icon(IconSettingsSliderHor, 'IconSettingsSl
 export const MoonIcon = icon(IconMoon, 'IconMoon')
 export const SunIcon = icon(IconSun, 'IconSun')
 export const CheckIcon = icon(IconCheckmark1, 'IconCheckmark1')
+export const SmallCheckIcon = icon(IconCheckmark1Small, 'IconCheckmark1Small')
 export const ChevronRightIcon = icon(IconChevronRightSmall, 'IconChevronRightSmall')
 export const ChevronLeftIcon = icon(IconChevronLeftSmall, 'IconChevronLeftSmall')
 export const ChevronDownIcon = icon(IconChevronDownSmall, 'IconChevronDownSmall')
@@ -52,3 +57,4 @@ export const ClipboardIcon = icon(IconClipboard, 'IconClipboard')
 export const XIcon = icon(IconCrossMedium, 'IconCrossMedium')
 export const SearchIcon = icon(IconMagnifyingGlass, 'IconMagnifyingGlass')
 export const ArrowRightIcon = icon(IconArrowRight, 'IconArrowRight')
+export const SaveIcon = icon(IconFloppyDisk1, 'IconFloppyDisk1')

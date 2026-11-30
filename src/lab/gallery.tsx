@@ -65,7 +65,7 @@ function Tile({ specimen }: { specimen: Specimen }) {
                 )}
               >
                 Open
-                <ArrowRightIcon className="size-4" />
+                <ArrowRightIcon />
               </span>
             </span>
           )}

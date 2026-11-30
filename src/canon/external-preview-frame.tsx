@@ -9,6 +9,7 @@ type PreviewFrameProps = {
   frame: FramePreview
   props: Record<string, unknown>
   gestures?: boolean
+  onSelectLayer?: (id: string) => void
   onRenderedLayers?: (layers: RenderedLayer[]) => void
   onPreviewReady?: () => void
   onPreviewError?: (message: string) => void
@@ -31,7 +32,7 @@ export function ExternalPreviewFrame({ frame, ...props }: PreviewFrameProps) {
   )
 }
 
-function PreviewFrame({ frame, props, gestures = false, onRenderedLayers, onPreviewError, pending, onReady }: PreviewFrameProps & {
+function PreviewFrame({ frame, props, gestures = false, onSelectLayer, onRenderedLayers, onPreviewError, pending, onReady }: PreviewFrameProps & {
   pending: boolean
   onReady: () => void
 }) {
@@ -49,6 +50,10 @@ function PreviewFrame({ frame, props, gestures = false, onRenderedLayers, onPrev
       if (!iframe || source !== iframe.contentWindow || data?.channel !== frame.channel) return
       if (data.type === 'canon-preview-error') {
         onPreviewError?.('The imported component failed to render.')
+        return
+      }
+      if (data.type === 'canon-select-layer') {
+        if (!pending && typeof data.id === 'string' && (data.id === 'root' || data.id.startsWith('rendered:root/'))) onSelectLayer?.(data.id)
         return
       }
       if (data.type === 'canon-rendered-layers' && Array.isArray(data.layers)) {
@@ -84,7 +89,7 @@ function PreviewFrame({ frame, props, gestures = false, onRenderedLayers, onPrev
     }
     window.addEventListener('message', relay)
     return () => window.removeEventListener('message', relay)
-  }, [frame.channel, gestures, onRenderedLayers, onPreviewError, pending, onReady])
+  }, [frame.channel, gestures, onSelectLayer, onRenderedLayers, onPreviewError, pending, onReady])
   return <iframe ref={node} title={pending ? 'Loading imported component' : 'Imported component preview'} sandbox="allow-scripts"
     aria-hidden={pending || undefined} tabIndex={pending ? -1 : undefined} srcDoc={frame.html} onLoad={publish}
     className={pending ? 'pointer-events-none invisible absolute inset-0 h-24 w-full border-0' : 'block h-24 w-full border-0'} />

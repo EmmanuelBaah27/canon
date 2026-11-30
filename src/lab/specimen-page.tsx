@@ -3,6 +3,7 @@ import { DialRoot, DialStore } from 'dialkit'
 import 'dialkit/styles.css'
 import './workbench-panels.css'
 import { Button } from '@/components/ui/button'
+import { ChevronDownIcon } from '@/components/ui/icons'
 import type { Issue } from '@canon/core'
 import { ConnectedPreview } from '@/canon/connected-preview'
 import { borderVisibleByDefault, type BorderEvidence } from '@/canon/visual-editors'
@@ -285,7 +286,7 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
     const typography = layer.visualControls?.filter(({ group }) => group === 'Typography')
     const textColor = current.editor?.colors?.Text
     const labelEditor = textColor && current.editor?.primitives
-      ? { choices: [], colors: { Text: textColor }, primitives: current.editor.primitives }
+      ? { choices: [], colors: { Text: textColor }, primitives: current.editor.primitives, themeColors: current.editor.themeColors }
       : undefined
     const label = text.length === 1 && (typography?.length || labelEditor) ? text[0] : undefined
     const icons = children.filter((child) => child.parentId === layer.id && child.isIcon)
@@ -295,7 +296,7 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
     const iconColor = independentIconColor ?? textColor
     const iconControls = current.visualControls?.filter(({ group }) => group === 'Icon')
     const iconEditor = icon && iconColor && current.editor?.primitives
-      ? { choices: [], colors: { Icon: iconColor }, primitives: current.editor.primitives }
+      ? { choices: [], colors: { Icon: iconColor }, primitives: current.editor.primitives, themeColors: current.editor.themeColors }
       : undefined
     const parentEditor = current.editor && (labelEditor && label || iconEditor)
       ? { ...current.editor, colors: {
@@ -396,7 +397,7 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
     const layerEdits = workbenchValues(previous, 'layerEdits')
     const owner = slot ? workbenchValues(layerEdits, slot) : isContent ? workbenchValues(previous, 'workbenchContent') : previous
     const defaults: DraftValues = {
-      borderVisible: borderVisibleByDefault(layer?.editor?.original),
+      borderVisible: borderVisibleByDefault(layer?.editor?.original, layer?.editor?.width),
       borderWidth: layer?.editor?.width === undefined ? undefined : String(layer.editor.width),
       borderColor: layer?.editor?.original?.slice('border-'.length),
     }
@@ -473,7 +474,15 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
     redo: localRevisions && localCursor >= 0 && localCursor < localRevisions.ids.length - 1
       ? { label: localRevisions.label, run: () => moveLocalRevision(localCursor + 1) } : undefined,
   }
-  const sourceReview = source ? { draft: source, sourceRevision: revision } : undefined
+  const sourceReview = source ? { draft: source, sourceRevision: revision,
+    comparison: activeEditors && !configurationPending && !revisionPending && !activeEditors.error
+      ? <SourceReviewComparison key={editorKey} payload={{ repositoryId, commit, path, exportName, draftId: sourceId, componentId,
+          arrangement, variant, size, state, dark, medium }}
+        draftId={source.id} beforeProps={{ previewProps, partProps, toolbarControls }}
+        after={<ConnectedPreview draftId={source.id} border={border} previewModule={activeEditors.previewModule} frame={activeEditors.frame}
+          previewProps={previewProps} partProps={partProps} valueScope={visibleScope} toolbarControls={toolbarControls} layers={layers} />} />
+      : <p role="status" className="text-sm text-muted-foreground">The current preview is unavailable for comparison.</p>,
+  } : undefined
   const localPatch = source ? undefined : localWorkbench?.copyCode?.(localValues)
 
   return (
@@ -499,9 +508,15 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
         <WorkbenchLayers key={workbenchId} layers={layers} showIssues={issuesTab === workbenchId}
           selectableLayers={localWorkbench?.layers ?? selectableLayers} selectedId={localLayer?.id ?? layer?.id}
           onSelect={localWorkbench ? selectLocalLayer : selectLayer} issues={issues} />
+        {issuesTab === workbenchId && activeEditors?.error && <div className="p-4">
+          <Button variant="outline" size="sm" onClick={() => setPreviewAttempt((attempt) => attempt + 1)}>Retry preview</Button>
+        </div>}
         {issuesTab === workbenchId && source && (
-          <details key={`preview-details:${source.id}`} className="mx-4 mb-4 rounded-md bg-muted px-3 py-2 text-sm">
-            <summary className="cursor-pointer font-medium">Preview details</summary>
+          <details key={`preview-details:${source.id}`} className="group mx-4 mt-auto mb-4 shrink-0 rounded-md bg-muted px-3 py-2 text-sm">
+            <summary className="flex cursor-pointer list-none items-center gap-1 font-medium [&::-webkit-details-marker]:hidden">
+              <ChevronDownIcon aria-hidden="true" className="shrink-0 -rotate-90 text-muted-foreground group-open:rotate-0" />
+              Preview details
+            </summary>
             <dl className="mt-2 grid gap-1 text-xs text-muted-foreground">
               {previewDetails?.draftId === source.id && <>
                 <dt>Example</dt>
@@ -512,9 +527,6 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
             </dl>
           </details>
         )}
-        {issuesTab === workbenchId && activeEditors?.error && <div className="p-4">
-          <Button variant="outline" size="sm" onClick={() => setPreviewAttempt((attempt) => attempt + 1)}>Retry preview</Button>
-        </div>}
       </WorkbenchPanel>
       <WorkbenchViewport key={`canvas:${workbenchId}`} zoomHost={zoomHost} onEmptyClick={() => setOutlineVisible(false)}
         overlay={<WorkbenchToolbar axes={toolbarAxes} choices={toolbarChoices} onChoose={chooseLayerAxis} />}
@@ -542,4 +554,41 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
       </WorkbenchPanel>
     </WorkbenchShell>
   )
+}
+
+
+function SourceReviewComparison({ payload, draftId, beforeProps, after }: {
+  payload: Record<string, unknown>
+  draftId: string
+  beforeProps: Pick<React.ComponentProps<typeof ConnectedPreview>, 'previewProps' | 'partProps' | 'toolbarControls'>
+  after: React.ReactNode
+}) {
+  const request = JSON.stringify(payload)
+  const [before, setBefore] = useState<PreviewEditors>()
+  const [error, setError] = useState(false)
+  useEffect(() => {
+    const controller = new AbortController()
+    void fetch('/__lab/draft/preview-module', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: request, signal: controller.signal,
+    }).then(async (response) => {
+      const result = await response.json() as PreviewEditors
+      if (!response.ok || result.error || (!result.previewModule && !result.frame)) throw new Error('Original preview unavailable.')
+      if (!controller.signal.aborted) setBefore(result)
+    }).catch(() => { if (!controller.signal.aborted) setError(true) })
+    return () => controller.abort()
+  }, [request])
+
+  return <div className="grid grid-cols-2 gap-2">
+    <section aria-label="Original component" className="flex min-w-0 flex-col gap-2">
+      <h3 className="text-sm font-medium">Original</h3>
+      <div className="grid min-h-24 min-w-0 place-items-center overflow-auto rounded-md bg-canvas p-2">
+        {before ? <ConnectedPreview original draftId={draftId} previewModule={before.previewModule} frame={before.frame} {...beforeProps} />
+          : <p role="status" className="text-xs text-muted-foreground">{error ? 'Original preview unavailable.' : 'Loading original…'}</p>}
+      </div>
+    </section>
+    <section aria-label="Edited component" className="flex min-w-0 flex-col gap-2">
+      <h3 className="text-sm font-medium">Edited</h3>
+      <div className="grid min-h-24 min-w-0 place-items-center overflow-auto rounded-md bg-canvas p-2">{after}</div>
+    </section>
+  </div>
 }
