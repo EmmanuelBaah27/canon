@@ -86,3 +86,38 @@ test('accepts only the exact exception already approved on the base', () => {
   project.write('src/lab/canvas.tsx', candidate.replace('17px', '18px'))
   assert.match(project.check().stderr, /raw-visual.*18px/)
 })
+
+test('accepts defined duration utilities and rejects unknown ones', () => {
+  const project = fixture()
+  project.write('src/index.css', '@theme { --transition-duration-product: 150ms; }')
+  project.write('src/lab/motion.tsx', 'export const Motion = () => <div className="duration-product hover:duration-missing" />;')
+  const result = project.check()
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /unknown-token.*hover:duration-missing/)
+  assert.doesNotMatch(result.stderr, /unknown-token.*duration-product/)
+})
+
+test('checks consecutive CSS declarations on one line', () => {
+  const project = fixture()
+  project.write('src/lab/example.css', '.example { display: flex; padding: 13px; color: var(--color-foreground); gap: 17px }')
+  const result = project.check()
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /example\.css:1.*raw-visual.*13px/)
+  assert.match(result.stderr, /example\.css:1.*raw-visual.*17px/)
+  assert.equal(result.stderr.trim().split('\n').length, 2)
+})
+
+test('checks typed inline style objects and typed style constants', () => {
+  const project = fixture()
+  project.write('src/lab/canvas.tsx', `const spacing = ({ padding: 13 } satisfies React.CSSProperties);
+export const Canvas = () => <>
+  <div style={{ color: '#abcdef' } as React.CSSProperties} />
+  <div style={spacing as React.CSSProperties} />
+  <div style={({ color: 'var(--color-foreground)' } satisfies React.CSSProperties)} />
+</>;`)
+  const result = project.check()
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /canvas\.tsx:3.*raw-visual.*#abcdef/)
+  assert.match(result.stderr, /canvas\.tsx:1.*raw-visual.*13/)
+  assert.equal(result.stderr.trim().split('\n').length, 2)
+})
