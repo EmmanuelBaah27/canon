@@ -52,7 +52,7 @@ body.render #ui {
   bottom: 12px;
   height: 64px;
   color: oklch(0.8 0.0036 70);
-  font: 11px/1 "Geist Mono Variable", ui-monospace, monospace;
+  font: 11px/1 var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 

@@ -13,6 +13,8 @@ A design lab you build with an agent. It holds:
 
 <instructions>
 
+- Delivery: before choosing a planning or implementation skill for Canon work, read [docs/workflow.md](docs/workflow.md). Use its Matt-first route for features, fixes, and reviews. Use the lab skills below for Canon-specific rules.
+
 - Read `GRID.md`, `DESIGN_SYSTEM.md`, and `canon.design-system.json` before building or reviewing. For Canon interface changes, apply `TASTE.md` before design and during review.
 - Create work with `pnpm lab new <slug>`. MUST NOT hand-create a draft folder: the command writes the registry entry, component, and film in the shape the lab and renderer expect.
 - New work starts as a draft. Only the owner keeps or tosses it, in the gallery or by asking you to run `pnpm lab keep` / `pnpm lab toss`. MUST NOT judge for them.
@@ -20,7 +22,8 @@ A design lab you build with an agent. It holds:
 - Use `--json` when you need to read a command's result.
 - `pnpm lab grid <slug>` MUST pass before handing work over.
 - Films MUST stay deterministic: state comes from `useFilmFrame()` and the timeline, never `Math.random`, timers, or wall-clock time. `pnpm lab check <film>` MUST pass before a render is called done.
-- UI uses the shadcn components in `src/components/ui` and the tokens in `src/index.css`. Hardcoded visual values and bypassing a shared component require an issue and owner approval. Change the theme there, not per component. Icons come from `lucide-react`.
+- UI uses the shadcn components in `src/components/ui` and the tokens in `src/index.css`. Hardcoded visual values and bypassing a shared component require an issue and owner approval. Change the theme there, not per component. Canon interface icons come from Central Icons through `src/components/ui/icons.tsx`. Use 20 px icons by default with the 1.5 px stroke preset. Use 32 px square icon buttons in the workbench.
+- Canon base interface text is 14 px. Use `text-sm` for this size.
 - Read a still after rendering it. "It rendered" is not "it looks right".
 - DialKit (`dialkit`) is installed for live tuning. Use `useDialKit` while values are being tuned, and bake the final numbers into plain constants before a film is called done, because films must be deterministic.
 - The lab's version is `version` in `package.json`; releases and what to do about them are in `CHANGELOG.md`.

@@ -25,3 +25,6 @@ dist-ssr
 
 out
 exports
+
+# Local Canon repository and approval cache
+.canon/cache/

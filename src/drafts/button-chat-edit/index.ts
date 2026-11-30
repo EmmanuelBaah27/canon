@@ -1,5 +1,5 @@
 import type { Specimen } from '@/specimens'
-import { ButtonChatEdit } from './button-chat-edit'
+import { ButtonChatEdit, workbench } from './button-chat-edit'
 
 export const specimen: Specimen = {
   slug: 'button-chat-edit',
@@ -11,5 +11,6 @@ export const specimen: Specimen = {
   height: 320,
   films: [],
   Component: ButtonChatEdit,
+  workbench,
   draft: { date: '2026-11-29', ingredients: [] },
 }

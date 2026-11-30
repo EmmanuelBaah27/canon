@@ -1,5 +1,6 @@
 import type { Specimen } from '@/specimens'
-import { VisualValueWorkbench } from './workbench'
+import { VisualValueControls } from './visual-value-controls'
+import { localWorkbench } from './local-workbench'
 
 export const specimen: Specimen = {
   slug: 'visual-value-controls',
@@ -10,6 +11,7 @@ export const specimen: Specimen = {
   width: 640,
   height: 480,
   films: ['visual-value-controls'],
-  Component: VisualValueWorkbench,
+  Component: VisualValueControls,
+  workbench: localWorkbench,
   draft: { date: '2026-11-29', ingredients: [] },
 }

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
-export function FitFrame({ width, height, padding = 0, className, children }: { width: number; height: number; padding?: number; className?: string; children: ReactNode }) {
+export function FitFrame({ width, height, padding = 0, className, overlay, children }: { width: number; height: number; padding?: number; className?: string; overlay?: ReactNode; children: ReactNode }) {
   const outer = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(0)
 
@@ -17,6 +17,7 @@ export function FitFrame({ width, height, padding = 0, className, children }: { 
 
   return (
     <div ref={outer} className={cn('relative grid place-items-center overflow-hidden', className)}>
+      {overlay}
       <div style={{ width: width * scale, height: height * scale }}>
         <div className="relative origin-top-left" style={{ width, height, scale: String(scale), visibility: scale ? undefined : 'hidden' }}>
           {children}

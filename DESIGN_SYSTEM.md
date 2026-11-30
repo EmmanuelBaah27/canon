@@ -13,13 +13,13 @@ The tokens and components here govern Canon chrome: the gallery, specimen shell,
 | Category | Contract |
 | --- | --- |
 | Color | Semantic surface, content, action, feedback, border, and focus tokens in both themes |
-| Typography | Inter for interface text; Geist Mono only for code and measured data; documented size and weight roles |
+| Typography | Inter for interface text. Canon base text is 14 px (`text-sm`). Use `font-medium` for medium weight. JetBrains Mono is for code and measured data. |
 | Spacing and size | The 8px grid and 4px in-control half-step from `GRID.md`; named control, dialog, picker, and issue-rail geometry |
 | Radius | Base radius plus derived control radii; nested radius follows outer minus inset |
 | Elevation | `hairline`, `raised`, `raised-hover`, `floating`, `window`, and `inset` |
 | Motion | Named product durations and easings; product motion remains under 300ms and respects reduced motion |
 | Layer | Named stacking roles; component-local stacking may use the documented Tailwind scale |
-| Icons | Lucide, using the component's named size and inherited stroke |
+| Icons | Central Icons, using 20 px by default, with the 1.5 px stroke preset and inherited color. Workbench icon buttons are 32 px square |
 
 Hardcoded visual values require a design-system issue and owner approval. Structural CSS values and computed runtime geometry are allowed when they do not encode a visual decision. Unknown behavioral values create non-blocking notices when no system rule exists.
 
@@ -37,7 +37,7 @@ All reusable product controls live in `src/components/ui`. Use an existing compo
 
 | Component | Variants and sizes | Required states and accessibility |
 | --- | --- | --- |
-| Badge | default, secondary, destructive, outline, ghost, link | focus and invalid when interactive; semantic text remains visible |
+| Badge | informative, success, destructive, warning, neutral (default) | focus and invalid when interactive; semantic text remains visible |
 | Button | default, outline, secondary, ghost, destructive, link; xs, sm, default, lg and icon sizes | hover, active, focus, disabled, invalid; native button or Slot semantics |
 | Dropdown menu | item, checkbox, radio, sub-menu and destructive item | roving keyboard focus, checked state, disabled state, Escape dismissal |
 | Dialog | modal content with overlay, title, description and close control | focus trap, labelled title, Escape dismissal, focus return |

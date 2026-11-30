@@ -1,14 +1,24 @@
+import { dialSection } from './dialkit-section'
 import { expect, test } from 'playwright/test'
 
 test('updates Button editors from the selected workspace revision', async ({ page }) => {
   await page.goto('/#/s/button-chat-edit')
+  const header = page.getByRole('banner')
+  await expect(header.getByRole('heading')).toHaveText('Button chat edit')
+  await expect(header.getByRole('button')).toHaveText(['Undo background', '', ''])
+  const layers = page.getByRole('group', { name: 'Component layers' })
+  await expect(layers.getByRole('button', { name: 'Button', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('region', { name: 'Preview canvas' })).toBeVisible()
+  await expect(page.getByRole('complementary', { name: 'Tuning' }).locator('.dialkit-panel')).toHaveCount(1)
+  await expect(page.getByRole('contentinfo').getByRole('button', { name: 'Fit preview' })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Preview configuration' })).toHaveCount(0)
   const button = page.getByRole('button', { name: 'Save workspace', exact: true })
-  const background = page.getByRole('button', { name: /^Background Shade/i })
-  const text = page.getByRole('button', { name: /^Text Shade/i })
+  const background = dialSection(page, 'Background').getByRole('button', { name: /^Shade/i })
+  const text = dialSection(page, 'Typography').getByRole('button', { name: /^Shade/i })
   await expect(button).toHaveClass(/bg-accent/)
   await expect(background).toBeVisible()
   await expect(text).toBeVisible()
-  await page.getByRole('button', { name: 'Undo background' }).click()
+  await page.getByRole('banner').getByRole('button', { name: 'Undo background' }).click()
   await expect(button).not.toHaveClass(/bg-accent/)
   await expect(background).toHaveCount(0)
   await expect(text).toBeVisible()

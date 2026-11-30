@@ -1,4 +1,4 @@
-import { CheckIcon, ClipboardIcon, XIcon } from 'lucide-react'
+import { CheckIcon, ClipboardIcon, XIcon } from '@/components/ui/icons'
 import { useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 

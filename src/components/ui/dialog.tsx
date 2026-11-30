@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { XIcon } from 'lucide-react'
+import { XIcon } from '@/components/ui/icons'
 import { Dialog as DialogPrimitive } from 'radix-ui'
 import { cn } from '@/lib/utils'
 
@@ -17,15 +17,17 @@ function DialogContent({ className, children, ...props }: React.ComponentProps<t
         {...props}
       >
         {children}
-        <DialogPrimitive.Close aria-label="Close" className="absolute top-3 right-3 grid size-7 place-items-center rounded-control-sm text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
-          <XIcon className="size-4" />
+        <DialogPrimitive.Close aria-label="Close" className="absolute top-2.5 right-2.5 grid size-8 place-items-center rounded-control-sm text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+          <XIcon />
         </DialogPrimitive.Close>
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
   )
 }
 
-const DialogTitle = DialogPrimitive.Title
+function DialogTitle({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Title>) {
+  return <DialogPrimitive.Title className={cn('font-medium', className)} {...props} />
+}
 const DialogDescription = DialogPrimitive.Description
 
 export { Dialog, DialogTrigger, DialogClose, DialogContent, DialogTitle, DialogDescription }

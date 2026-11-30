@@ -64,7 +64,10 @@ describe("source-evidenced controls", () => {
       ),
     ).toEqual([]);
     expect(result.issues).toHaveLength(1);
-    expect(result.issues[0].severity).toBe("blocker");
+    expect(result.issues[0]).toMatchObject({
+      severity: "warning",
+      message: expect.stringContaining("skipped the unknown control"),
+    });
     expect(result.controls.some((c) => c.control === "state")).toBe(true);
     expect(
       result.controls.find((c) => c.id === "token-binding:0")?.tokens,
@@ -77,12 +80,14 @@ describe("source-evidenced controls", () => {
     ).toEqual(["checked", "size", "label"]);
   });
   it("reports unsupported unresolved public evidence instead of guessing a control", () => {
-    expect(
-      extractPublicProperties(
-        "export const Checkbox = (props: Missing) => <input/>;",
-        "Checkbox",
-      )[0].ambiguous,
-    ).toBe(true);
+    const properties = extractPublicProperties(
+      'export const Badge = (props: React.ComponentProps<"span"> & VariantProps<typeof badgeVariants>) => <span/>;',
+      "Badge",
+    );
+    expect(deriveControls(manifest, properties).issues[0]).toMatchObject({
+      severity: "warning",
+      message: expect.stringContaining("VariantProps<typeof badgeVariants>"),
+    });
   });
 });
 it("only exposes editable visual bindings while preserving the complete canonical token choices", () => {

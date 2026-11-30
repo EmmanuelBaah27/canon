@@ -1,5 +1,5 @@
 import type { Specimen } from '@/specimens'
-import { CardStroke } from './card-stroke'
+import { CardStroke, workbench } from './card-stroke'
 
 export const specimen: Specimen = {
   slug: 'card-stroke',
@@ -11,5 +11,6 @@ export const specimen: Specimen = {
   height: 320,
   films: [],
   Component: CardStroke,
+  workbench,
   draft: { date: '2026-11-29', ingredients: [] },
 }

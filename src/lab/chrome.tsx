@@ -1,4 +1,4 @@
-import { MoonIcon, SunIcon } from 'lucide-react'
+import { MoonIcon, SunIcon } from '@/components/ui/icons'
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
@@ -20,12 +20,12 @@ export function Hint({ label, keys, children }: { label: string; keys: string; c
   )
 }
 
-export function ThemeToggle() {
+export function ThemeToggle({ compact = false }: { compact?: boolean }) {
   const { dark, toggle } = useTheme()
   return (
     <Hint label={dark ? 'Light theme' : 'Dark theme'} keys="T">
-      <Button variant="outline" size="icon" onClick={toggle} aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}>
-        {dark ? <SunIcon /> : <MoonIcon />}
+      <Button variant={compact ? 'ghost' : 'outline'} size="icon" onClick={toggle} aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}>
+        {dark ? <SunIcon className={compact ? 'text-muted-foreground' : undefined} /> : <MoonIcon className={compact ? 'text-muted-foreground' : undefined} />}
       </Button>
     </Hint>
   )

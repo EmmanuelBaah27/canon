@@ -2,7 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/inter";
-@import "@fontsource-variable/geist-mono";
+@import "@fontsource-variable/jetbrains-mono";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -25,10 +25,11 @@
 }
 
 @theme inline {
+  --color-badge-border: var(--color-red-300);
   --visual-component-color-prefixes: sidebar;
   --font-heading: var(--font-sans);
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -53,6 +54,8 @@
   --color-tooltip: var(--tooltip);
   --color-tooltip-foreground: var(--tooltip-foreground);
   --color-signal: var(--signal);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
   --color-signal-foreground: var(--signal-foreground);
   --color-skeleton: var(--skeleton);
   --color-sidebar: var(--sidebar);
@@ -135,6 +138,8 @@
   --input: oklch(0.2 0.0036 70 / 0.12);
   --ring: oklch(0.55 0.0048 70);
   --signal: oklch(0.6 0.19 256);
+  --success: var(--color-green-800);
+  --warning: var(--color-amber-800);
   --signal-foreground: oklch(0.985 0.0012 70);
   --tooltip: oklch(0.2 0.0036 70);
   --tooltip-foreground: oklch(0.97 0.0012 70);
@@ -211,6 +216,8 @@
   --input: oklch(1 0 0 / 0.11);
   --ring: oklch(0.6 0 0);
   --signal: oklch(0.682 0.178 246.6);
+  --success: var(--color-green-300);
+  --warning: var(--color-amber-300);
   --signal-foreground: oklch(0.145 0 0);
   --tooltip: oklch(0.255 0 0);
   --tooltip-foreground: oklch(0.985 0 0);
@@ -297,3 +304,4 @@
   font-variant-numeric: tabular-nums;
 }
 @source inline("hover:bg-primary/{85,95} md:text-{xs,base}");
+@source inline("{dark:,}bg-destructive/{0..100..5}");

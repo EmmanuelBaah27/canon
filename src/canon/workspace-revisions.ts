@@ -1,4 +1,4 @@
-import type { SourceRevision } from './source-revision-preview'
+import type { SourceRevision } from './local-revision-workbench'
 
 const modules = import.meta.glob<SourceRevision['Component']>(['../drafts/*/revisions/*.tsx', '../specimens/*/revisions/*.tsx'], {
   eager: true, import: 'default',

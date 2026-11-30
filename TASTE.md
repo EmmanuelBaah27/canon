@@ -4,7 +4,9 @@ This guide covers Canon’s own interface, including the gallery, workbench cont
 
 ## Approved rules
 
-No rules yet.
+Use medium font weight for modal titles.
+
+Use 20 px icons by default in Canon’s interface. Use 32 px square icon buttons in the workbench.
 
 ## Apply an approved rule
 

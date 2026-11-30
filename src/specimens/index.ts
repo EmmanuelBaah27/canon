@@ -1,4 +1,5 @@
 import { createElement, useSyncExternalStore, type ComponentType } from 'react'
+import type { LocalWorkbenchDefinition } from '@/canon/local-workbench'
 import type { Kind } from './kinds'
 import { ConnectedPreview } from '@/canon/connected-preview'
 import { sourceDraftStore, type SourceDraft } from '@/canon/source-draft'
@@ -16,6 +17,7 @@ export type Specimen = {
   Component: ComponentType
   draft?: { date: string; ingredients: string[] }
   sourceDraft?: SourceDraft
+  workbench?: LocalWorkbenchDefinition
 }
 
 export const specimens = Object.values(import.meta.glob<Specimen>('./*/index.ts', { eager: true, import: 'specimen' }))

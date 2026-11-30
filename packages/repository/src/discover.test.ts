@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentManifestSchema, RepositoryConnectionSchema } from '@canon/core';
-import { connectRepository } from './connect';
+import { connectRepository, getRepositorySource } from './connect';
 import { discoverComponents, buildComponentManifest } from './discover';
 import { resolveRepositoryPath } from './safe-path';
 
@@ -96,6 +96,18 @@ describe('safe repository connections', () => {
     const reconnected = await connectRepository({ kind: 'local', path: repository });
     await expect(discoverComponents(secondConnection)).rejects.toThrow(/active|connect/i);
     expect((await discoverComponents(reconnected)).map((component) => component.name)).toContain('Checkbox');
+  });
+
+  it('keeps the active discovery source when reconnecting to the same checkout and commit', async () => {
+    const { connection } = await checkbox();
+    const source = await getRepositorySource(connection);
+    const reconnected = await connectRepository({ kind: 'local', path: repository });
+    expect(await getRepositorySource(reconnected)).toBe(source);
+
+    await writeFile(join(repository, 'reconnect-test.txt'), 'new commit');
+    await commit();
+    const updated = await connectRepository({ kind: 'local', path: repository });
+    expect((await getRepositorySource(updated)).commit).not.toBe(source.commit);
   });
 
   it('keeps the active repository when a replacement connection fails validation', async () => {

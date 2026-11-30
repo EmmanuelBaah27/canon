@@ -4,7 +4,9 @@ import { readFileSync } from 'node:fs'
 import { dirname, posix, resolve } from 'node:path'
 import { compile } from 'tailwindcss'
 import { build } from 'vite'
-import { discoverColorEditors } from '../src/canon/visual-source.ts'
+import { collectRenderedLayers } from '../src/canon/rendered-layers.ts'
+import { hitRenderedLayer } from '../src/canon/rendered-layer-hit.ts'
+import { discoverColorEditors, importedThemeColors } from '../src/canon/visual-source.ts'
 
 export type ExternalSource = {
   root: string
@@ -69,12 +71,84 @@ export async function externalPreview(snapshot: ExternalSource, source: string) 
           import { createRoot } from 'react-dom/client';
           import { ${exportName} as Component } from ${JSON.stringify(modulePath)};
           const channel = ${JSON.stringify(channel)};
-          const root = createRoot(document.getElementById('preview'));
+          const target = document.getElementById('preview');
+          const root = createRoot(target);
+          const collectLayers = (${collectRenderedLayers.toString()});
+          const hitLayer = (${hitRenderedLayer.toString()});
+          let describeLayers = false;
+          const publishLayers = () => {
+            if (describeLayers) parent.postMessage({ type: 'canon-rendered-layers', channel,
+              rendered: target.hasChildNodes(), layers: collectLayers(Array.from(target.children), 'root', (node) => getComputedStyle(node).display !== 'none') }, '*');
+          };
+          const layerObserver = new MutationObserver(publishLayers);
+          layerObserver.observe(target, { subtree: true, childList: true, characterData: true, attributes: true });
+          layerObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+          addEventListener('resize', publishLayers);
+          let gestures = false;
+          let space = false;
+          let dragged = false;
+          target.addEventListener('click', (event) => {
+            if (!describeLayers || dragged || space) return;
+            const id = hitLayer(collectLayers, Array.from(target.children), 'root', event);
+            if (id) parent.postMessage({ type: 'canon-select-layer', channel, id }, '*');
+          });
+          const pointers = new Map();
+          const interactive = 'button, a, input, select, textarea, [contenteditable], [role="slider"], [role="menuitem"]';
+          const relayPointer = (event, phase) => parent.postMessage({
+            type: 'canon-camera-pointer', channel, phase, id: event.pointerId, x: event.clientX, y: event.clientY,
+          }, '*');
+          addEventListener('wheel', (event) => {
+            if (!gestures) return;
+            event.preventDefault();
+            parent.postMessage({ type: 'canon-camera-wheel', channel, x: event.clientX, y: event.clientY,
+              mode: event.deltaMode, dx: event.deltaX, dy: event.deltaY, zoom: event.ctrlKey || event.metaKey }, '*');
+          }, { passive: false });
+          addEventListener('keydown', (event) => {
+            if (!gestures || event.code !== 'Space' || event.altKey || event.ctrlKey || event.metaKey
+              || event.target?.closest?.(interactive)) return;
+            event.preventDefault();
+            space = true;
+          });
+          addEventListener('keyup', (event) => { if (event.code === 'Space') space = false; });
+          addEventListener('blur', () => { space = false; });
+          addEventListener('pointerdown', (event) => {
+            if (!pointers.size) dragged = false;
+            if (!gestures || pointers.size >= 2 || event.target?.closest?.(interactive)
+              || (event.pointerType === 'mouse' && (!space || event.button !== 0))) return;
+            pointers.set(event.pointerId, [event.clientX, event.clientY]);
+            if (event.pointerType === 'mouse') {
+              event.preventDefault();
+              document.documentElement.setPointerCapture(event.pointerId);
+            }
+            relayPointer(event, 'start');
+          });
+          addEventListener('pointermove', (event) => {
+            const origin = pointers.get(event.pointerId);
+            if (!origin) return;
+            if (!dragged && pointers.size === 1 && Math.hypot(event.clientX - origin[0], event.clientY - origin[1]) < 4) return;
+            dragged = true;
+            if (!document.documentElement.hasPointerCapture(event.pointerId)) document.documentElement.setPointerCapture(event.pointerId);
+            relayPointer(event, 'move');
+          });
+          const stop = (event) => { if (pointers.delete(event.pointerId)) relayPointer(event, 'stop'); };
+          addEventListener('pointerup', stop);
+          addEventListener('pointercancel', stop);
+          addEventListener('lostpointercapture', (event) => { if (event.target === document.documentElement) stop(event); });
+          addEventListener('click', (event) => {
+            if (!dragged) return;
+            dragged = false;
+            event.preventDefault();
+            event.stopPropagation();
+          }, true);
           addEventListener('message', ({source, data}) => {
             if(source !== parent || data?.channel !== channel || data?.type !== 'canon-props') return;
             document.documentElement.classList.toggle('dark', Boolean(data.dark));
+            gestures = Boolean(data.gestures);
+            describeLayers = Boolean(data.describeLayers);
+            document.documentElement.style.touchAction = gestures ? 'none' : '';
             root.render(createElement(Component, data.props));
           });
+          addEventListener('error', () => parent.postMessage({ type: 'canon-preview-error', channel }, '*'));
           parent.postMessage({ type: 'canon-ready', channel }, '*');
         `
         if (id.startsWith(root + '/') && !id.includes('/node_modules/')) {
@@ -101,8 +175,13 @@ export async function externalPreview(snapshot: ExternalSource, source: string) 
   })
   const candidates = Object.values(files).flatMap((value) => value.match(/[\w!:[\]()./%-]+/g) ?? [])
   const css = compiler.build([...new Set([...candidates, 'h-10', 'w-full', 'border-0'])])
-  const evidence = discoverColorEditors(source, styles)
   const primitives = Object.fromEntries([...styles.matchAll(/--color-([a-z]+-\d+):\s*(oklch\([\d.% /+-]+\)|#[\da-f]+);/gi)].map((match) => [match[1], match[2]]))
   const html = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"><style>${css.replace(/<\/style/gi, '<\\/style')}</style><div id="preview"></div><script nonce="${nonce}">${code.code.replace(/<\/script/gi, '<\\/script')}</script>`
-  return { html, channel, border: evidence && { ...evidence, primitives } }
+  return {
+    html, channel,
+    borderFor(config: Parameters<typeof discoverColorEditors>[2], ownedSource = source) {
+      const evidence = discoverColorEditors(ownedSource, styles, config)
+      return evidence && { ...evidence, primitives, themeColors: importedThemeColors(styles, config?.dark) }
+    },
+  }
 }
