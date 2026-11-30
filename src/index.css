@@ -25,6 +25,7 @@
 }
 
 @theme inline {
+  --color-badge-border: var(--color-red-300);
   --visual-component-color-prefixes: sidebar;
   --font-heading: var(--font-sans);
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;

@@ -10,9 +10,9 @@ const badgeVariants = cva(
       variant: {
         informative: "bg-signal/10 text-signal [a]:hover:bg-signal/20",
         success: "bg-success/10 text-success [a]:hover:bg-success/20",
-        destructive: "bg-destructive/10 text-destructive focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:focus-visible:ring-destructive/40 [a]:hover:bg-destructive/20",
+        destructive: "bg-destructive/10 text-destructive focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:focus-visible:ring-destructive/40 [a]:hover:bg-destructive/20 border-badge-border",
         warning: "bg-warning/10 text-warning [a]:hover:bg-warning/20",
-        neutral: "border-border bg-muted text-foreground [a]:hover:bg-muted/80",
+        neutral: "border-border bg-muted text-foreground [a]:hover:bg-muted/80 border-0",
       },
     },
     defaultVariants: {
