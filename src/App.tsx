@@ -6,6 +6,7 @@ import { Gallery } from '@/lab/gallery'
 import { useEffect, type CSSProperties } from 'react'
 import { isTypingTarget, useRoute, useTheme } from '@/lab/hooks'
 import { SpecimenPage } from '@/lab/specimen-page'
+import { Styles } from '@/lab/styles'
 
 export default function App() {
   const route = useRoute()
@@ -22,7 +23,7 @@ export default function App() {
   }, [toggle])
   const specimen = route.page === 'specimen' ? specimens.find((item) => item.slug === route.slug) : undefined
   return <TooltipProvider delayDuration={400}>
-    {specimen ? <SpecimenPage specimen={specimen} /> : <Gallery />}
+    {specimen ? <SpecimenPage specimen={specimen} /> : route.page === 'styles' ? <Styles /> : <Gallery />}
     <Toaster position="top-center" theme={dark ? 'dark' : 'light'} icons={{ success: <SmallCheckIcon aria-hidden="true" /> }}
       style={{
         '--normal-bg': 'var(--popover)',

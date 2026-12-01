@@ -7,7 +7,8 @@ import { FitFrame } from './fit-frame'
 import { ThemeToggle } from './chrome'
 import { DraftMenu } from './draft-menu'
 import { KindMenu, type KindFilter } from './kind-menu'
-import { RepositoryActions } from '@/canon/repository-actions'
+import { HomePicker } from './home-picker'
+import { readConnectedRepository, RepositoryActions } from '@/canon/repository-actions'
 import { TasteReviewPrompt } from './taste-review'
 
 const EASE = 'ease-[cubic-bezier(0.23,1,0.32,1)]'
@@ -112,6 +113,7 @@ function Empty() {
 
 export function Gallery() {
   const everything = useEverything()
+  const [connection, setConnection] = useState(() => readConnectedRepository()?.connection)
   const [filter, setFilter] = useState<KindFilter>(() => (sessionStorage.getItem('kind') as KindFilter | null) ?? 'all')
   const counts = Object.fromEntries(kindOrder.map((kind) => [kind, everything.filter((specimen) => specimen.kind === kind).length])) as Record<Kind, number>
   const shown = everything.filter((specimen) => filter === 'all' || specimen.kind === filter)
@@ -125,10 +127,11 @@ export function Gallery() {
   return (
     <div className="min-h-dvh">
       <header className="flex h-16 w-full items-center gap-4 px-8">
-        <h1 className="text-[15px] font-semibold tracking-[-0.01em]">Lab</h1>
+        <h1 className="text-[15px] font-semibold tracking-[-0.01em]">Canon</h1>
+        {connection && <HomePicker value="components" />}
         <KindMenu value={filter} counts={counts} onChange={choose} />
         <div className="ml-auto flex items-center gap-2">
-          <RepositoryActions />
+          <RepositoryActions onConnected={setConnection} />
           <ThemeToggle />
         </div>
       </header>
