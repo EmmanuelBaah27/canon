@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import type { RepositoryConnection } from '@canon/core'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { ChevronDownIcon } from '@/components/ui/icons'
 import type { ReactNode } from 'react'
 import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -221,6 +223,7 @@ type TokenView = 'colors' | 'spacing' | 'other'
 const colorScopes = ['Primitive', 'Semantic', 'Component'] as const
 type ColorScope = typeof colorScopes[number]
 const colorChips: readonly ColorScope[] = ['Semantic', 'Primitive', 'Component']
+const primitiveOrder = new Intl.Collator('en', { numeric: true })
 const semanticColorOrder = [
   'background', 'foreground', 'canvas', 'card', 'popover',
   'muted', 'faint', 'skeleton',
@@ -267,6 +270,10 @@ function colorScope({ name, value }: ConnectedToken): ColorScope | undefined {
   if (/^--semantic-/.test(name)) return 'Semantic'
   if (/^--component-/.test(name)) return 'Component'
   if (/^--color-(?:black|white)$/.test(name) || /^--primitive-/.test(name) || (/^--color-[\w-]+-(?:\d+|white|black)(?:-alpha)?$/.test(name) && isColor(value))) return 'Primitive'
+}
+
+function PrimitiveSwatch({ color }: { color?: string }) {
+  return color ? <span aria-hidden="true" className="size-4 shrink-0 rounded-sm border border-border" style={{ backgroundColor: color }} /> : null
 }
 
 function ConnectedTokenList({ connection, view, query, scope, searchField }: { connection: RepositoryConnection; view: TokenView; query: string; scope: ColorScope; searchField: ReactNode }) {
@@ -350,7 +357,15 @@ function ConnectedTokenList({ connection, view, query, scope, searchField }: { c
   }, [tokens])
   const categoryTokens = catalog?.filter((token) => token.category === view
     && !(view === 'colors' && token.name.startsWith('--color-') && token.value === `var(--primitive-${token.name.slice(8)})`))
-  const primitives = [...new Set(catalog?.filter((token) => token.scope === 'Primitive' && isColor(token.value)).map((token) => token.name))].sort()
+  const primitiveColors = new Map<string, string>()
+  for (const token of catalog ?? []) {
+    if (token.scope === 'Primitive' && isColor(token.value) && (!token.dark || !primitiveColors.has(token.name))) {
+      primitiveColors.set(token.name, token.value)
+    }
+  }
+  const primitives = [...primitiveColors.keys()].sort(primitiveOrder.compare)
+  const selectedPrimitive = colorReference.exec(value)?.[1]
+  const originalPrimitive = editing && colorReference.exec(editing.value)?.[1]
   const shown = categoryTokens?.filter((token) => (view !== 'colors' || search || token.scope === scope)
     && `${token.name} ${token.value} ${token.path}`.toLowerCase().includes(search))
   if (view === 'colors') {
@@ -449,18 +464,40 @@ function ConnectedTokenList({ connection, view, query, scope, searchField }: { c
           : 'Save this color change for review.'}
         busy={busy} error={error} canSave={Boolean(value.trim() && value.trim() !== editing?.value)}
         close={() => { setEditing(undefined); setError('') }} save={() => void submit(false)}>
-        {editing && (
+        {editing && (isDirectColor(editing.value) ? (
           <label className="flex flex-col gap-1 text-small-regular">
-            {isDirectColor(editing.value) ? 'Color value' : 'Primitive'}
-            {isDirectColor(editing.value)
-              ? <Input disabled={busy} value={value} onChange={(event) => setValue(event.target.value)} />
-              : <select disabled={busy} className="h-8 rounded-md border border-border bg-card px-2" value={value} onChange={(event) => setValue(event.target.value)}>
-                <option value={editing.value}>{editing.value}</option>
-                {primitives.filter((primitive) => colorReference.exec(editing.value)?.[1] !== primitive).map((primitive) =>
-                  <option key={primitive} value={editing.value.replace(/var\([^)]+\)/, `var(${primitive})`)}>{primitive}</option>)}
-              </select>}
+            Color value
+            <Input disabled={busy} value={value} onChange={(event) => setValue(event.target.value)} />
           </label>
-        )}
+        ) : (
+          <div className="flex flex-col gap-1 text-small-regular">
+            <span>Primitive</span>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" variant="outline" disabled={busy} className="w-full justify-between" aria-label={`Primitive: ${selectedPrimitive ?? value}`}>
+                  <span className="flex min-w-0 items-center gap-2">
+                    <PrimitiveSwatch color={selectedPrimitive ? primitiveColors.get(selectedPrimitive) : undefined} />
+                    <span className="truncate">{selectedPrimitive ?? value}</span>
+                  </span>
+                  <ChevronDownIcon data-icon="inline-end" aria-hidden="true" className="text-muted-foreground" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                <DropdownMenuRadioGroup value={value} onValueChange={setValue}>
+                  {(!originalPrimitive || !primitiveColors.has(originalPrimitive)) && <DropdownMenuRadioItem value={editing.value}>
+                    <PrimitiveSwatch color={originalPrimitive ? primitiveColors.get(originalPrimitive) : undefined} />
+                    {originalPrimitive ?? editing.value}
+                  </DropdownMenuRadioItem>}
+                  {primitives.map((primitive) =>
+                    <DropdownMenuRadioItem key={primitive} value={primitive === originalPrimitive ? editing.value : editing.value.replace(/var\([^)]+\)/, `var(${primitive})`)}>
+                      <PrimitiveSwatch color={primitiveColors.get(primitive)} />
+                      {primitive}
+                    </DropdownMenuRadioItem>)}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        ))}
       </StyleEditDialog>
     </section>
   )
