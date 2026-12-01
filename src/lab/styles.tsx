@@ -218,8 +218,23 @@ function ConnectedTypography({ connection, query, searchField }: { connection: R
 
 type ConnectedToken = { name: string; value: string; path: string; dark?: boolean }
 type TokenView = 'colors' | 'spacing' | 'other'
-const colorScopes = ['All', 'Primitive', 'Semantic', 'Component'] as const
+const colorScopes = ['Primitive', 'Semantic', 'Component'] as const
 type ColorScope = typeof colorScopes[number]
+const colorChips: readonly ColorScope[] = ['Semantic', 'Primitive', 'Component']
+const semanticColorOrder = [
+  'background', 'foreground', 'canvas', 'card', 'popover',
+  'muted', 'faint', 'skeleton',
+  'primary', 'secondary', 'accent',
+  'border', 'input', 'ring', 'signal',
+  'success', 'warning', 'destructive',
+  'tooltip',
+]
+
+function semanticColorRank(name: string) {
+  const role = name.replace(/^--(?:semantic-)?(?:color-)?/, '')
+  const rank = semanticColorOrder.findIndex((prefix) => role === prefix || role.startsWith(prefix + '-'))
+  return rank === -1 ? semanticColorOrder.length : rank
+}
 
 function isColor(value: string) {
   return !value.includes('var(') && CSS.supports('color', value) && !/^(?:inherit|initial|unset|revert(?:-layer)?|currentcolor)$/i.test(value)
@@ -248,7 +263,7 @@ function tokenView({ name }: ConnectedToken, resolvedColor?: string): TokenView 
   return 'other'
 }
 
-function colorScope({ name, value }: ConnectedToken): Exclude<ColorScope, 'All'> | undefined {
+function colorScope({ name, value }: ConnectedToken): ColorScope | undefined {
   if (/^--semantic-/.test(name)) return 'Semantic'
   if (/^--component-/.test(name)) return 'Component'
   if (/^--color-(?:black|white)$/.test(name) || /^--primitive-/.test(name) || (/^--color-[\w-]+-(?:\d+|white|black)(?:-alpha)?$/.test(name) && isColor(value))) return 'Primitive'
@@ -329,15 +344,21 @@ function ConnectedTokenList({ connection, view, query, scope, searchField }: { c
       const colors = [...new Set([...lightColors, ...darkColors])]
       const role = token.name.replace(/^--(?:color-)?/, '')
       const scope = colorScope(token) ?? (componentPrefixes.some((prefix) => role === prefix || role.startsWith(prefix + '-'))
-        ? 'Component' : aliases.has(token.name) ? 'Semantic' : undefined)
+        ? 'Component' : aliases.has(token.name) || token.name.startsWith('--color-') ? 'Semantic' : undefined)
       return { ...token, colors, lightColors, darkColors, category: tokenView(token, colors[0]), scope }
     })
   }, [tokens])
   const categoryTokens = catalog?.filter((token) => token.category === view
     && !(view === 'colors' && token.name.startsWith('--color-') && token.value === `var(--primitive-${token.name.slice(8)})`))
   const primitives = [...new Set(catalog?.filter((token) => token.scope === 'Primitive' && isColor(token.value)).map((token) => token.name))].sort()
-  const shown = categoryTokens?.filter((token) => (view !== 'colors' || scope === 'All' || token.scope === scope)
+  const shown = categoryTokens?.filter((token) => (view !== 'colors' || search || token.scope === scope)
     && `${token.name} ${token.value} ${token.path}`.toLowerCase().includes(search))
+  if (view === 'colors') {
+    shown?.sort((a, b) => (a.scope ? colorScopes.indexOf(a.scope) : colorScopes.length)
+      - (b.scope ? colorScopes.indexOf(b.scope) : colorScopes.length)
+      || (a.scope === 'Semantic' && b.scope === 'Semantic'
+        ? semanticColorRank(a.name) - semanticColorRank(b.name) : 0))
+  }
   const bySource = new Map<string, NonNullable<typeof shown>>()
   for (const token of categoryTokens ?? []) {
     const key = JSON.stringify([token.path, token.name])
@@ -448,7 +469,7 @@ function ConnectedTokenList({ connection, view, query, scope, searchField }: { c
 function ConnectedStyles({ connection }: { connection: RepositoryConnection }) {
   const [view, setView] = useState<TokenView | 'typography'>('colors')
   const [query, setQuery] = useState('')
-  const [scope, setScope] = useState<ColorScope>('All')
+  const [scope, setScope] = useState<ColorScope>('Semantic')
   const searchField = <div className="ml-auto w-full max-w-64"><SourceSearchInput label="Search styles" query={query} onChange={setQuery} /></div>
   return (
     <>
@@ -467,7 +488,7 @@ function ConnectedStyles({ connection }: { connection: RepositoryConnection }) {
           const next = colorScopes.find((item) => item === value)
           if (next) setScope(next)
         }} variant="outline" size="default" spacing={2} className="max-w-full flex-wrap gap-2">
-          {colorScopes.map((item) => (
+          {colorChips.map((item) => (
             <ToggleGroupItem key={item} value={item} className="rounded-full data-[state=on]:border-transparent data-[state=on]:bg-neutral-200 data-[state=on]:text-neutral-900">{item}</ToggleGroupItem>
           ))}
         </ToggleGroup>

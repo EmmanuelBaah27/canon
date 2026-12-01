@@ -26,9 +26,9 @@ export default function App() {
     {specimen ? <SpecimenPage specimen={specimen} /> : route.page === 'styles' ? <Styles /> : <Gallery />}
     <Toaster position="top-center" theme={dark ? 'dark' : 'light'} icons={{ success: <SmallCheckIcon aria-hidden="true" /> }}
       style={{
-        '--normal-bg': 'var(--popover)',
-        '--normal-text': 'var(--popover-foreground)',
-        '--normal-border': 'var(--border)',
+        '--normal-bg': 'var(--color-popover)',
+        '--normal-text': 'var(--color-popover-foreground)',
+        '--normal-border': 'var(--color-border)',
         '--border-radius': 'var(--radius-shell)',
       } as CSSProperties} />
   </TooltipProvider>
