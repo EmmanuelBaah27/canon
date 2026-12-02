@@ -249,15 +249,17 @@ function isDirectColor(value: string) {
 
 const colorReference = /^(?:oklch\(from )?var\(\s*(--[\w-]+)\s*\)(?: l c h \/ [\d.]+%?\))?$/
 
-function resolveColors(value: string, values: ReadonlyMap<string, Set<string>>, visited = new Set<string>()): string[] {
-  if (isColor(value)) return [value]
+function resolveColors(value: string, values: ReadonlyMap<string, Set<string>>, visited = new Set<string>()): { color: string; primitive?: string }[] {
+  if (isColor(value)) return [{ color: value }]
   const target = colorReference.exec(value)?.[1]
   const definitions = target && values.get(target)
   if (!target || !definitions || visited.has(target)) return []
   const path = new Set(visited).add(target)
-  const resolved = [...definitions].map((definition) => resolveColors(definition, values, path)
-    .map((color) => value.replace(/var\([^)]+\)/, color)))
-  return resolved.every((colors) => colors.length > 0) ? [...new Set(resolved.flat())] : []
+  const resolved = [...definitions].map((definition) => resolveColors(definition, values, path).map(({ color, primitive }) => ({
+    color: value.replace(/var\([^)]+\)/, color),
+    primitive: primitive ?? (colorScope({ name: target, value: definition }) === 'Primitive' && isColor(definition) ? target : undefined),
+  })))
+  return resolved.every((colors) => colors.length > 0) ? resolved.flat() : []
 }
 
 function tokenView({ name }: ConnectedToken, resolvedColor?: string): TokenView {
@@ -266,7 +268,7 @@ function tokenView({ name }: ConnectedToken, resolvedColor?: string): TokenView 
   return 'other'
 }
 
-function colorScope({ name, value }: ConnectedToken): ColorScope | undefined {
+function colorScope({ name, value }: Pick<ConnectedToken, 'name' | 'value'>): ColorScope | undefined {
   if (/^--semantic-/.test(name)) return 'Semantic'
   if (/^--component-/.test(name)) return 'Component'
   if (/^--color-(?:black|white)$/.test(name) || /^--primitive-/.test(name) || (/^--color-[\w-]+-(?:\d+|white|black)(?:-alpha)?$/.test(name) && isColor(value))) return 'Primitive'
@@ -346,13 +348,15 @@ function ConnectedTokenList({ connection, view, query, scope, searchField }: { c
     const componentPrefixes = tokens?.find(({ name }) => name === '--visual-component-color-prefixes')
       ?.value.split(',').map((prefix) => prefix.trim()).filter(Boolean) ?? []
     return tokens?.map((token) => {
-      const lightColors = token.dark ? [] : resolveColors(token.value, light)
-      const darkColors = token.dark || !overrides.has(token.name) ? resolveColors(token.value, dark) : []
+      const lightValues = token.dark ? [] : resolveColors(token.value, light)
+      const darkValues = token.dark || !overrides.has(token.name) ? resolveColors(token.value, dark) : []
+      const lightColors = [...new Set(lightValues.map(({ color }) => color))]
+      const darkColors = [...new Set(darkValues.map(({ color }) => color))]
       const colors = [...new Set([...lightColors, ...darkColors])]
       const role = token.name.replace(/^--(?:color-)?/, '')
       const scope = colorScope(token) ?? (componentPrefixes.some((prefix) => role === prefix || role.startsWith(prefix + '-'))
         ? 'Component' : aliases.has(token.name) || token.name.startsWith('--color-') ? 'Semantic' : undefined)
-      return { ...token, colors, lightColors, darkColors, category: tokenView(token, colors[0]), scope }
+      return { ...token, colors, lightColors, darkColors, lightValues, darkValues, category: tokenView(token, colors[0]), scope }
     })
   }, [tokens])
   const categoryTokens = catalog?.filter((token) => token.category === view
@@ -387,7 +391,10 @@ function ConnectedTokenList({ connection, view, query, scope, searchField }: { c
     const lightPeer = pair?.find((entry) => !entry.dark)
     return token.dark && lightPeer && shown?.includes(lightPeer) ? [] : [{ token, pair }]
   })
-  function themeValue(token: NonNullable<typeof shown>[number], theme: 'Light' | 'Dark') {
+  const singleColorValue = view === 'colors' && (search
+    ? rows.length > 0 && rows.every(({ token }) => token.scope === 'Primitive')
+    : scope === 'Primitive')
+  function themeValue(token: NonNullable<typeof shown>[number], theme: 'Light' | 'Dark', shared = false) {
     const { name, value: original, colors } = token
     const role = name.startsWith('--color-') ? `--${name.slice(8)}` : undefined
     const declarations = role && original === `var(${role})` ? catalog?.filter((entry) => entry.name === role) : undefined
@@ -400,16 +407,20 @@ function ConnectedTokenList({ connection, view, query, scope, searchField }: { c
     const swatches = staged && isColor(staged) ? [staged]
       : stagedPrimitive && staged ? stagedPrimitive.colors.map((color) => staged.replace(/var\([^)]+\)/, color)) : themeColors
     const editable = isDirectColor(target.value) || Boolean(primitives.length && colors.length && colorReference.test(target.value))
-    const description = swatches.length ? swatches.join(', ') : staged ?? original
+    const resolved = theme === 'Light' ? token.lightValues : token.darkValues
+    const primitiveNames = stagedPrimitive ? [stagedPrimitive.name]
+      : staged ? [] : [...new Set(resolved.flatMap(({ primitive }) => primitive ? [primitive] : []))]
+    const description = token.scope !== 'Primitive' && primitiveNames.length
+      ? primitiveNames.join(', ') : swatches.length ? swatches.join(', ') : staged ?? original
     const content = <>
       {swatches.map((color) => <span key={color} aria-hidden className="size-6 shrink-0 rounded-sm border border-border" style={{ backgroundColor: color }} />)}
       <code className="break-all">{description}</code>
     </>
     return editable
-      ? <Button variant="ghost" className="h-auto w-full justify-start whitespace-normal px-4 py-2 text-left font-mono text-small-regular"
-          title={staged ?? original} aria-label={`Edit ${name} (${theme}): ${description}`}
+      ? <Button variant="ghost" className="h-auto w-full justify-start whitespace-normal px-2 py-2 text-left font-mono text-small-regular active:not-aria-[haspopup]:scale-99 motion-reduce:active:not-aria-[haspopup]:scale-100 motion-reduce:transition-none"
+          title={staged ?? original} aria-label={`Edit ${name}${shared ? '' : ` (${theme})`}: ${description}`}
           disabled={busy || Boolean(saved)} onClick={() => { setEditing(target); setValue(target.value); setError('') }}>{content}</Button>
-      : <div className="flex items-center gap-2 px-4 py-2" title={staged ?? original}>{content}</div>
+      : <div className="flex items-center gap-2 px-2 py-2" title={staged ?? original}>{content}</div>
   }
   return (
     <section className="flex flex-col gap-2" aria-label="Source tokens">
@@ -437,17 +448,23 @@ function ConnectedTokenList({ connection, view, query, scope, searchField }: { c
         <div className="overflow-x-auto rounded-lg border border-border bg-card">
           <table className="w-full text-left text-small-regular">
             <thead className="bg-muted/50 text-muted-foreground">
-              <tr>{(view === 'colors' ? ['Token', 'Light', 'Dark'] : ['Token', 'Value']).map((label) =>
-                <th key={label} scope="col" className="px-4 py-2 font-medium">{label}</th>)}</tr>
+              <tr>{(view === 'colors' && !singleColorValue ? ['Token', 'Light', 'Dark'] : ['Token', 'Value']).map((label) =>
+                <th key={label} scope="col" className={view === 'colors' && label !== 'Token' ? 'px-2 py-2 font-medium' : 'px-4 py-2 font-medium'}>{label}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-border">
               {rows.map(({ token, pair }, index) => {
                 const light = pair?.find((entry) => !entry.dark) ?? (!token.dark ? token : undefined)
                 const dark = pair?.find((entry) => entry.dark) ?? (token.dark || token.darkColors.length ? token : undefined)
+                const sharedPrimitive = token.scope === 'Primitive' && light === dark
                 return (
                   <tr key={`${token.path}:${token.name}:${index}`} className="font-mono">
                     <th scope="row" className="px-4 py-2 font-normal">{token.name}</th>
-                    {view === 'colors' ? <>
+                    {singleColorValue ? <td className="p-0">
+                      {light && themeValue(light, 'Light', sharedPrimitive)}
+                      {dark && dark !== light && themeValue(dark, 'Dark')}
+                    </td> : view === 'colors' && sharedPrimitive && light ? (
+                      <td colSpan={2} className="p-0">{themeValue(light, 'Light', true)}</td>
+                    ) : view === 'colors' ? <>
                       <td className="p-0">{light && themeValue(light, 'Light')}</td>
                       <td className="p-0">{dark && themeValue(dark, 'Dark')}</td>
                     </> : <td className="px-4 py-2"><code className="break-all">{token.value}</code></td>}
@@ -526,7 +543,7 @@ function ConnectedStyles({ connection }: { connection: RepositoryConnection }) {
           if (next) setScope(next)
         }} variant="outline" size="default" spacing={2} className="max-w-full flex-wrap gap-2">
           {colorChips.map((item) => (
-            <ToggleGroupItem key={item} value={item} className="rounded-full data-[state=on]:border-transparent data-[state=on]:bg-neutral-200 data-[state=on]:text-neutral-900">{item}</ToggleGroupItem>
+            <ToggleGroupItem key={item} value={item} className="rounded-full data-[state=on]:border-transparent data-[state=on]:bg-muted data-[state=on]:text-foreground">{item}</ToggleGroupItem>
           ))}
         </ToggleGroup>
           {searchField}
