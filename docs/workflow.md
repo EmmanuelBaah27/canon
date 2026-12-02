@@ -6,13 +6,19 @@ Use Matt Pocock’s workflow for product and engineering work. Canon’s lab ski
 
 [Canon in Linear](https://linear.app/a-playing-field/project/canon-8744ef9a60fc) tracks active work, status, dependencies, and review evidence. Git holds specs and lasting technical decisions. Before you start, find the existing Linear issue or create one in Canon.
 
+Apply this rule to the latest request, even in a chat that started with a different task. A request to summarize a commit needs no issue. If the user then asks for a plan to fix what you found, find or create the issue before writing the plan. Name the issue in your first update after the lookup.
+
+If the chat points to an old folder, locate the active Canon checkout. Read its `AGENTS.md` and this workflow before proceeding.
+
 1. If a material product decision is open, use `grilling`. Check the source and existing decisions before asking the owner.
 2. If the work spans several sessions, use `to-spec` to record the agreed behavior and acceptance checks.
 3. Split the spec into Canon issues with `to-tickets`. Use Linear’s blocked-by relations to show which issues must finish first.
 4. Use `implement` for each ready ticket. If the change is small and the intent is clear, start with implementation. Add a regression test when needed.
 5. Review the change against the spec and Canon’s rules. Run the checks that prove the behavior. Report what passed and what remains open.
 
-If a named skill is unavailable, report it and follow this route with the tools you have. Keep ordinary engineering notes in the ticket. They need no separate approval.
+If a skill is missing from the chat’s skill list, look for its `SKILL.md` in the local Matt skill directory at `/Users/emmanuelbaah/.agents/skills/`. The four paths are `grilling/SKILL.md`, `to-spec/SKILL.md`, `to-tickets/SKILL.md`, and `implement/SKILL.md`, relative to that directory. Use the file for the current step and respect any requirement for the owner to invoke it. If the file is unavailable, say which skill is missing and follow the applicable step with the tools you have.
+
+Name the Matt step in your update when you start it. Keep ordinary engineering notes in the ticket. They need no separate approval.
 
 ## Link commits to Linear
 

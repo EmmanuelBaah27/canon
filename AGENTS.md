@@ -1,5 +1,11 @@
 # canon
 
+## Route each request
+
+Use [the Matt-first workflow](docs/workflow.md) when a request starts or changes scope. A commit summary needs no Linear issue. If a later request asks you to plan a fix, the new request triggers the workflow even in the same chat.
+
+If the request calls for a Canon feature, fix, or code review, read the workflow and find or create the Canon Linear issue before you plan, edit, or choose a skill. Name the issue in your first update after the lookup. Use the lab skills below for Canon-specific rules.
+
 <context>
 
 A design lab you build with an agent. It holds:
@@ -12,8 +18,6 @@ A design lab you build with an agent. It holds:
 </context>
 
 <instructions>
-
-- Delivery: before choosing a planning or implementation skill for Canon work, read [docs/workflow.md](docs/workflow.md). Use its Matt-first route for features, fixes, and reviews. Use the lab skills below for Canon-specific rules.
 
 - Read `GRID.md`, `DESIGN_SYSTEM.md`, and `canon.design-system.json` before building or reviewing. For Canon interface changes, apply `TASTE.md` before design and during review.
 - Create work with `pnpm lab new <slug>`. MUST NOT hand-create a draft folder: the command writes the registry entry, component, and film in the shape the lab and renderer expect.
