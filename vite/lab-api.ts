@@ -131,12 +131,12 @@ export function labApi(root: string): Plugin {
     writeFileSync(temporary, JSON.stringify(approved), { mode: 0o600 })
     renameSync(temporary, path)
   }
-  function loadDesignApproval(connection: RepositoryConnection, commit: string) {
-    if (!connection || typeof connection.id !== 'string' || !/^[\da-f]{40}$/.test(commit)) return
-    const path = approvalPath(connection.id, commit)
+  function loadDesignApproval(repositoryId: string, commit: string) {
+    if (!/^[\da-f]{40}$/.test(commit)) return
+    const path = approvalPath(repositoryId, commit)
     if (!existsSync(path)) return
     const parsed = ApprovedDesignSystemSchema.safeParse(JSON.parse(readFileSync(path, 'utf8')))
-    if (parsed.success && parsed.data.repositoryId === connection.id && parsed.data.sourceCommit === commit) return parsed.data
+    if (parsed.success && parsed.data.repositoryId === repositoryId && parsed.data.sourceCommit === commit) return parsed.data
   }
   async function restoreDesignApproval(repository: RepositoryApi, connection: RepositoryConnection, connect: RepositorySourceReader, expectedCommit?: string) {
     if (!connection) return
@@ -152,7 +152,7 @@ export function labApi(root: string): Plugin {
       throw new Error('The checkout is at a different commit from this draft. Create a draft from the current checkout before applying changes.')
     }
     const current = repository.getApprovedDesignSystem(active.id)
-    const approved = current?.sourceCommit === source.commit ? current : loadDesignApproval(active, source.commit)
+    const approved = current?.sourceCommit === source.commit ? current : loadDesignApproval(active.id, source.commit)
     if (!approved) return
     if (active !== connection || !current) await repository.discoverComponents(active, approved.manifest.components)
     return { approved, connection: active, source }
@@ -176,6 +176,16 @@ export function labApi(root: string): Plugin {
   function hasLocalPreview(repositoryId: unknown, path: unknown, exportName: unknown, commit: unknown): boolean {
     return typeof path === 'string' && typeof commit === 'string' && localPreviewExports.has(path)
       && localPreviewExports.get(path) === exportName && matchesCheckout(repositoryId) && pinnedLocalPreview(root, commit)
+  }
+  function approvedPinnedPreview(repositoryId: unknown, path: unknown, exportName: unknown, commit: unknown): ExternalSource | undefined {
+    if (typeof repositoryId !== 'string' || !matchesCheckout(repositoryId)
+      || typeof path !== 'string' || typeof exportName !== 'string' || localPreviewExports.get(path) !== exportName
+      || typeof commit !== 'string' || !/^[\da-f]{40}$/.test(commit)) return
+    const approved = loadDesignApproval(repositoryId, commit)
+    if (!approved || !approved.manifest.components.some((dir) => path.startsWith(dir + '/'))
+      || !approved.manifest.tokens.some((file) => file.endsWith('.css'))) return
+    execFileSync('git', ['merge-base', '--is-ancestor', commit, 'HEAD'], { cwd: root, stdio: 'ignore' })
+    return { root, commit, path, exportName, sources: { [path]: pinnedText(root, commit, path) }, tokens: approved.manifest.tokens }
   }
   const draftModules = new Map<string, string>()
   const external = new Map<string, ExternalSource>()
@@ -341,6 +351,7 @@ export function labApi(root: string): Plugin {
             const palette = (css: string) => Object.fromEntries([...css.matchAll(/--color-([a-z]+-\d+|black|white):\s*(oklch\([\d.% /+-]+\)|#[\da-f]+);/gi)]
               .map((match) => [match[1], match[2]]))
             const snapshot = external.get(snapshotKey(repositoryId, commit, path, exportName))
+              ?? (hasLocalPreview(repositoryId, path, exportName, commit) ? undefined : approvedPinnedPreview(repositoryId, path, exportName, commit))
             if (snapshot) {
               const base = snapshot.sources[snapshot.path]
               const edits = JSON.parse(readFileSync(root + '/src/canon/import-revisions.json', 'utf8')) as ImportedRevision[]

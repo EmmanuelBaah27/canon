@@ -21,8 +21,9 @@ export async function externalPreview(snapshot: ExternalSource, source: string) 
   const { root, commit, path, exportName, tokens } = snapshot
   const pinned = (file: string) => execFileSync('git', ['show', `${commit}:${file}`], { cwd: root, encoding: 'utf8' })
   if (pinned('pnpm-lock.yaml') !== readFileSync(resolve(root, 'pnpm-lock.yaml'), 'utf8')) throw new Error('External preview requires the pinned dependency lockfile.')
-  const packageRoot = path.split('/src/')[0]
-  const packagePath = packageRoot + '/package.json'
+  const packageRoot = path.startsWith('src/') ? '' : path.split('/src/')[0]
+  const sourceDir = packageRoot ? packageRoot + '/src/' : 'src/'
+  const packagePath = packageRoot ? packageRoot + '/package.json' : 'package.json'
   const packageJson = pinned(packagePath)
   if (packageJson !== readFileSync(resolve(root, packagePath), 'utf8')) throw new Error('External preview requires the pinned package manifest.')
   const manifest = JSON.parse(packageJson)
@@ -51,7 +52,7 @@ export async function externalPreview(snapshot: ExternalSource, source: string) 
             if (!candidate.startsWith(root + '/') || !/\.[jt]sx?$/.test(candidate)) return false
             const relative = posix.normalize(candidate.slice(root.length + 1))
             if (Object.hasOwn(files, relative)) return true
-            if (!id.startsWith('@/') || !relative.startsWith(packageRoot + '/src/')) return false
+            if (!id.startsWith('@/') || !relative.startsWith(sourceDir)) return false
             const entry = execFileSync('git', ['ls-tree', commit, '--', relative], { cwd: root, encoding: 'utf8' })
             if (!/^100(?:644|755) blob [a-f\d]+\t/.test(entry)) return false
             files[relative] = pinned(relative)
@@ -164,8 +165,18 @@ export async function externalPreview(snapshot: ExternalSource, source: string) 
   if (!('output' in result)) throw new Error('External preview did not produce a browser bundle.')
   const code = result.output.find((chunk) => chunk.type === 'chunk')
   if (!code || code.type !== 'chunk') throw new Error('External preview has no entry module.')
-  const compiler = await compile('@import "tailwindcss";\n' + styles, {
+  const compiler = await compile(/@import\s+["']tailwindcss["']/.test(styles) ? styles : '@import "tailwindcss";\n' + styles, {
     loadStylesheet(id) {
+      if (id === 'shadcn/tailwind.css' && packages.has('shadcn')) {
+        return Promise.resolve({ path: id, base: root, content: readFileSync(resolve(root, 'node_modules/shadcn/dist/tailwind.css'), 'utf8') })
+      }
+      if (packages.has(id) && /^@fontsource-variable\/(?:inter|jetbrains-mono|geist-mono)$/.test(id)) {
+        const directory = resolve(root, 'node_modules', id)
+        const content = readFileSync(resolve(directory, 'index.css'), 'utf8')
+          .replace(/url\(\.\/files\/([\w-]+\.woff2)\)/g, (_, name) =>
+            `url(data:font/woff2;base64,${readFileSync(resolve(directory, 'files', name)).toString('base64')})`)
+        return Promise.resolve({ path: id, base: root, content })
+      }
       if (!['tailwindcss', 'tailwindcss/theme.css', 'tailwindcss/preflight.css', 'tailwindcss/utilities.css', 'tw-animate-css'].includes(id)) {
         throw new Error(`External CSS import is not supported: ${id}`)
       }
@@ -176,7 +187,7 @@ export async function externalPreview(snapshot: ExternalSource, source: string) 
   const candidates = Object.values(files).flatMap((value) => value.match(/[\w!:[\]()./%-]+/g) ?? [])
   const css = compiler.build([...new Set([...candidates, 'h-10', 'w-full', 'border-0'])])
   const primitives = Object.fromEntries([...styles.matchAll(/--color-([a-z]+-\d+):\s*(oklch\([\d.% /+-]+\)|#[\da-f]+);/gi)].map((match) => [match[1], match[2]]))
-  const html = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"><style>${css.replace(/<\/style/gi, '<\\/style')}</style><div id="preview"></div><script nonce="${nonce}">${code.code.replace(/<\/script/gi, '<\\/script')}</script>`
+  const html = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"><style>${css.replace(/<\/style/gi, '<\\/style')}</style><div id="preview"></div><script nonce="${nonce}">${code.code.replace(/<\/script/gi, '<\\/script')}</script>`
   return {
     html, channel,
     borderFor(config: Parameters<typeof discoverColorEditors>[2], ownedSource = source) {
