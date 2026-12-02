@@ -14,6 +14,14 @@ Use Matt Pocock’s workflow for product and engineering work. Canon’s lab ski
 
 If a named skill is unavailable, report it and follow this route with the tools you have. Keep ordinary engineering notes in the ticket. They need no separate approval.
 
+## Link commits to Linear
+
+Find or create a Canon issue before planning or editing product work. A read-only commit summary needs no issue.
+
+Include the Canon issue ID in the subject or body of each commit. For example, use `APF-109`. Run `pnpm verify:workflow origin/main` before opening a pull request.
+
+GitHub runs the Canon Workflow check for pull requests and merge groups. It checks new commits and skips merge commits. It checks the ID format. Confirm in Linear that the issue belongs to Canon and covers the work.
+
 ## Tracers and review
 
 A tracer is a small checkpoint the owner can try from start to finish. Give each tracer a visible outcome and a way to verify it. Keep working tracers together in the current Canon preview. Show the first working tracer early.

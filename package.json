@@ -12,6 +12,7 @@
     "lint": "oxlint",
     "typecheck": "tsc -b",
     "verify:design": "node scripts/verify-design.mjs",
+    "verify:workflow": "node scripts/verify-workflow.mjs",
     "lab": "node scripts/lab.mjs",
     "render": "node scripts/render.mjs",
     "test": "node --test scripts/*.test.mjs && vitest run --dir src",
