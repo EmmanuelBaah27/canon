@@ -33,7 +33,7 @@ function MenuRow({ active, label, count, does, make, onSelect }: { active: boole
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="flex items-baseline gap-2">
           <span className="text-[13px] font-medium">{label}</span>
-          <span className="ml-auto font-mono text-[11px] text-faint tabular">{count}</span>
+          <span className="ml-auto font-mono text-kind-count text-muted-foreground tabular">{count}</span>
         </span>
         {does && <span className="text-pretty text-[12px] leading-[17px] text-muted-foreground">{does}</span>}
         {make && <span className="w-fit rounded-[5px] bg-muted px-1.5 py-px font-mono text-[11px] text-muted-foreground shadow-hairline">{make}</span>}

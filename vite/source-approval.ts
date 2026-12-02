@@ -232,7 +232,7 @@ function collectSourceEdits(editedSource: string, theme: string, { values, confi
     if (!proposal || typeof proposal !== 'object' || !('primitive' in proposal) || proposal.primitive !== trial) {
       continue
     }
-    if (!/^[a-z]+(?:-\d+)?$/.test(trial)) throw new Error('The trial does not identify a supported primitive.')
+    if (!/^[a-z]+(?:-[a-z]+)*(?:-\d+)?$/.test(trial)) throw new Error('The trial does not identify a supported primitive.')
     const primitive = `--color-${trial}`
     if (!theme.includes(primitive + ':') && !(/@import\s+["']tailwindcss["']/.test(theme)
       && /^(?:(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-(?:50|[1-9]00|950)|black|white)$/.test(trial))) {

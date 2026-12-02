@@ -20,7 +20,7 @@ function Tile({ specimen }: { specimen: Specimen }) {
       <a
         href={`#/s/${specimen.slug}`}
         aria-label={`Open ${specimen.name}`}
-        className="absolute inset-0 z-10 rounded-[24px] outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="absolute inset-0 z-10 rounded-gallery-outline outline-none focus-visible:ring-3 focus-visible:ring-focus-ring/50"
       />
       <div
         className={cn(

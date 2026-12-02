@@ -221,7 +221,7 @@ export function WorkbenchViewport({ width, height, padding, className, overlay, 
   return (
     <section aria-label="Preview canvas" data-workbench-viewport data-zoom={camera.scale} className={cn('relative min-h-0 min-w-0 overflow-hidden', className)}>
       <div ref={surface} tabIndex={0}
-        className={cn('absolute inset-0 touch-none overscroll-contain outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', space && '[&_iframe]:pointer-events-none', dragging ? 'cursor-grabbing' : space && 'cursor-grab')}
+        className={cn('absolute inset-0 touch-none overscroll-contain outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring', space && '[&_iframe]:pointer-events-none', dragging ? 'cursor-grabbing' : space && 'cursor-grab')}
         onPointerEnter={() => { hovered.current = true }}
         onPointerLeave={() => { hovered.current = false; setDimensionTarget(null) }}
         onPointerDown={(event) => { setDimensionTarget(null); start(event) }} onPointerMove={(event) => { move(event); trackDimensions(event) }} onPointerUp={stop} onPointerCancel={stop} onLostPointerCapture={(event) => { if (event.target === event.currentTarget) stop(event) }}

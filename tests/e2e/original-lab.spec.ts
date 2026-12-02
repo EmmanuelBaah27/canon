@@ -1,5 +1,22 @@
 import { expect, test } from 'playwright/test'
 
+for (const dark of [false, true]) {
+  test(`shows keyboard focus in the ${dark ? 'dark' : 'light'} gallery menu`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/')
+    await page.locator('html').evaluate((root, dark) => root.classList.toggle('dark', dark), dark)
+    await page.getByRole('button', { name: 'All work' }).focus()
+    await page.keyboard.press('Enter')
+    const menu = page.getByRole('menu')
+    await expect(menu).toBeVisible()
+    await page.keyboard.press('ArrowDown')
+    const focused = menu.locator('[role="menuitem"]:focus, [role="menuitemradio"]:focus')
+    await expect(focused).toHaveCount(1)
+    const surface = await menu.evaluate((element) => getComputedStyle(element).backgroundColor)
+    await expect(focused).not.toHaveCSS('background-color', surface)
+  })
+}
+
 test('preserves the original gallery and theme behavior', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Lab', exact: true })).toBeVisible()
