@@ -55,7 +55,7 @@ Use these defaults for visual emphasis and soft fills in graphics and illustrati
 | `secondary-foreground` | Text and icons on secondary action fills | neutral-900 | neutral-50 | Keep |
 | `accent` | General emphasis fill retained for existing drafts | neutral-100 | neutral-800 | Keep for compatibility |
 | `accent-foreground` | Text and icons on accent fills | neutral-900 | neutral-50 | Keep for compatibility |
-| `highlight-background` | Fill for the item you are on, such as a focused menu item | neutral-100 | neutral-800 | Keep |
+| `highlight-background` | Fill for the item you are on, such as a focused menu item | neutral-100 | neutral-700 | Keep |
 | `highlight-foreground` | Text and icons on highlighted items | neutral-900 | neutral-50 | Keep |
 | `pressed-background` | Fill while pressing an interactive surface | neutral-100 | neutral-800 | Keep |
 | `border` | General outlines and dividers | neutral-900 at 9% opacity | white at 7.5% opacity | Keep |
