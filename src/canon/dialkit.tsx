@@ -6,7 +6,7 @@ import { controlValue, dialConfig, propertyGroup } from './dialkit-model'
 import { borderControls, borderVisibleByDefault, borderProposalName, primitiveBorderTrial, type BorderEvidence } from './visual-editors'
 
 const colorGroups = ['Border', 'Background', 'Text', 'Icon'] as const
-const familyOf = (color: string) => color.split('-')[0]
+const familyOf = (color: string) => color.replace(/-\d+$/, '')
 const borderFieldKeys = { borderVisible: 'visible', borderWidth: 'width', borderColor: 'color' } as const
 const visualKey = (label: string) => (label === 'Transition duration' ? 'Duration' : label === 'Icon size' ? 'Size' : label).replace(/ (.)/g, (_, next: string) => next.toUpperCase()).replace(/^./, (first) => first.toLowerCase())
 const objectGroup = (value: unknown) => value && typeof value === 'object' ? value as Record<string, unknown> : {}

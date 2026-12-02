@@ -220,8 +220,8 @@ export function ConnectedPreview({ draftId, border, previewModule, frame, previe
     ?.visualControls?.find(({ label }) => label === 'Focus ring width')
   const focusValue = focusControl && (workbenchValues(values, 'visualSlots')[focusControl.id] ?? focusControl.original)
   const focusWidth = typeof focusValue === 'string' ? /ring-([0-4])$/.exec(focusValue)?.[1] : undefined
-  const [focusToken, focusOpacity] = focusControl ? (focusControl.focusColor ?? 'ring').split('/') : []
-  const focusColor = focusToken && `var(--color-${focusToken}, var(--${focusToken}))`
+  const [focusToken, focusOpacity] = focusControl ? (focusControl.focusColor ?? 'focus-ring').split('/') : []
+  const focusColor = focusToken && `var(--color-${focusToken}, var(--${focusToken}${focusToken === 'focus-ring' ? ', var(--color-ring, var(--ring))' : ''}))`
   const focusShadow = focusWidth && focusColor
     ? `0 0 0 ${focusWidth}px ${focusOpacity ? `color-mix(in oklab, ${focusColor} ${focusOpacity}%, transparent)` : focusColor}`
     : undefined

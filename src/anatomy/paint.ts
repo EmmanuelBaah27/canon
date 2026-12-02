@@ -42,7 +42,7 @@ export function paintAnatomy(parent: HTMLElement, anatomy: Anatomy, unit = 1): P
     block(skeletonLayer, `anatomy-piece anatomy-${piece.kind}`, piece, {
       opacity: String(piece.opacity),
       borderRadius: piece.kind === 'surface' ? piece.radius! : piece.kind === 'text' ? '999px' : '4px',
-      background: piece.kind === 'surface' ? piece.fill! : 'var(--skeleton)',
+      background: piece.kind === 'surface' ? piece.fill! : 'var(--color-muted-strong)',
       boxShadow: piece.kind === 'surface' ? 'var(--elevation-hairline)' : '',
     })
   }
