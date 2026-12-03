@@ -1,9 +1,10 @@
+import { TokenSelectorLabel, TokenSwatch } from '@/components/ui/token-selector-label'
+import { UnderlinedOptionLabel, underlinedOption, underlinedOptions } from '@/components/ui/underlined-option'
 import { useEffect, useMemo, useState } from 'react'
 import type { RepositoryConnection } from '@canon/core'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { ChevronDownIcon } from '@/components/ui/icons'
 import type { ReactNode } from 'react'
 import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -253,6 +254,7 @@ function ConnectedTypography({ connection, query, searchField }: { connection: R
 }
 
 type ConnectedToken = { name: string; value: string; path: string; dark?: boolean }
+type ReviewedColor = { repositoryId: string; token: ConnectedToken; value: string; branch: string }
 type TokenView = 'colors' | 'spacing' | 'other'
 const colorScopes = ['Primitive', 'Semantic', 'Component'] as const
 type ColorScope = typeof colorScopes[number]
@@ -308,10 +310,6 @@ function colorScope({ name, value }: Pick<ConnectedToken, 'name' | 'value'>): Co
   if (/^--color-(?:black|white)$/.test(name) || /^--primitive-/.test(name) || (/^--color-[\w-]+-(?:\d+|white|black)(?:-alpha)?$/.test(name) && isColor(value))) return 'Primitive'
 }
 
-function PrimitiveSwatch({ color }: { color?: string }) {
-  return color ? <span aria-hidden="true" className="size-4 shrink-0 rounded-sm border border-border" style={{ backgroundColor: color }} /> : null
-}
-
 function ConnectedTokenList({ connection, view, query, scope, searchField }: { connection: RepositoryConnection; view: TokenView; query: string; scope: ColorScope; searchField: ReactNode }) {
   const [tokens, setTokens] = useState<ConnectedToken[]>()
   const [error, setError] = useState('')
@@ -320,6 +318,11 @@ function ConnectedTokenList({ connection, view, query, scope, searchField }: { c
   const [opacity, setOpacity] = useState('')
   const editedValue = withColorOpacity(value, opacity)
   const [saved, setSaved] = useState<{ token: ConnectedToken; draft: SavedTextStyle }>()
+  const reviewKey = `canon.styles-reviewed-color:${connection.id}`
+  const [reviewedColor, setReviewedColor] = useState<ReviewedColor | undefined>(() => {
+    try { return JSON.parse(sessionStorage.getItem(reviewKey) ?? 'null') ?? undefined }
+    catch { return undefined }
+  })
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   async function submit(apply: boolean) {
@@ -331,8 +334,11 @@ function ConnectedTokenList({ connection, view, query, scope, searchField }: { c
         const { branch } = await request<{ branch: string }>('tokens/apply', {
           method: 'POST', headers, body: JSON.stringify({ connection, id: saved.draft.id }),
         })
+        const reviewed = { repositoryId: connection.id, token: saved.token, value: saved.draft.values[0], branch }
+        setReviewedColor(reviewed)
+        try { sessionStorage.setItem(reviewKey, JSON.stringify(reviewed)) } catch { /* Keep the value visible in this view. */ }
         setSaved(undefined)
-        setNotice(`Created local review branch ${branch}.`)
+        setNotice(`Saved ${saved.token.name} to review branch ${branch}. The table shows the saved value for that branch.`)
       } else if (editing) {
         const draft = await request<SavedTextStyle>('tokens/save-color', {
           method: 'POST', headers,
@@ -448,6 +454,12 @@ function ConnectedTokenList({ connection, view, query, scope, searchField }: { c
       }
     }
   }
+  function reviewedValue(token: ConnectedToken) {
+    const reviewed = reviewedColor
+    return reviewed?.repositoryId === connection.id && reviewed.token.path === token.path
+      && reviewed.token.name === token.name && reviewed.token.value === token.value
+      && reviewed.token.dark === token.dark ? reviewed.value : undefined
+  }
   function themeValue(token: NonNullable<typeof shown>[number], theme: 'Light' | 'Dark') {
     const { name, value: original, colors } = token
     const role = name.startsWith('--color-') ? `--${name.slice(8)}` : undefined
@@ -455,7 +467,7 @@ function ConnectedTokenList({ connection, view, query, scope, searchField }: { c
     const override = theme === 'Dark' ? declarations?.filter((entry) => entry.dark) : undefined
     const backing = override?.length ? override : declarations?.filter((entry) => !entry.dark)
     const target = backing?.length === 1 && isDirectColor(backing[0].value) ? backing[0] : token
-    const staged = saved?.token === token ? saved.draft.values[0] : undefined
+    const staged = saved?.token === target ? saved.draft.values[0] : reviewedValue(target)
     const stagedPrimitive = staged && catalog?.find(({ name, scope }) => scope === 'Primitive' && colorReference.exec(staged)?.[1] === name)
     const themeColors = theme === 'Light' ? token.lightColors : token.darkColors
     const swatches = staged && isColor(staged) ? [staged]
@@ -473,7 +485,7 @@ function ConnectedTokenList({ connection, view, query, scope, searchField }: { c
     }))]
     const opacityLabel = percentages.length ? ' · ' + percentages.join(', ') : ''
     const content = <>
-      {swatches.map((color) => <PrimitiveSwatch key={color} color={color} />)}
+      {swatches.map((color) => <TokenSwatch key={color} color={color} />)}
       <code className="break-all text-neutral-500 dark:text-muted-foreground">
         {description.startsWith('--') ? description.split(', ').map((reference, index) => (
           <span key={reference}>{index > 0 && ', '}<TokenName name={reference} /></span>
@@ -497,7 +509,9 @@ function ConnectedTokenList({ connection, view, query, scope, searchField }: { c
         </div>
       )}
       {error && !editing && <p role="alert" className="text-destructive">{error}</p>}
-      {notice && <p role="status" className="text-muted-foreground">{notice}</p>}
+      {(notice || reviewedColor && tokens?.some(token => reviewedValue(token) !== undefined)) && (
+        <p role="status" className="text-muted-foreground">{notice || `Showing the saved value from review branch ${reviewedColor?.branch}.`}</p>
+      )}
       {view === 'colors' && saved && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card p-2">
           <p className="min-w-0 flex-1 break-words text-small-regular">
@@ -520,10 +534,10 @@ function ConnectedTokenList({ connection, view, query, scope, searchField }: { c
             <tbody>
               {paletteView ? [...palette].map(([color, sources]) => {
                 const target = sources.length === 1 && isDirectColor(sources[0].value) ? sources[0] : undefined
-                const staged = target && saved?.token === target ? saved.draft.values[0] : undefined
+                const staged = target ? saved?.token === target ? saved.draft.values[0] : reviewedValue(target) : undefined
                 const displayed = staged && isColor(staged) ? staged : color
                 const names = [...new Set(sources.map(({ name }) => name))].join(', ')
-                const content = <><PrimitiveSwatch color={displayed} /><code className="break-all text-neutral-500 dark:text-muted-foreground">{displayed}</code></>
+                const content = <><TokenSwatch color={displayed} /><code className="break-all text-neutral-500 dark:text-muted-foreground">{displayed}</code></>
                 return <tr key={color} className="font-mono">
                   <th scope="row" className="px-4 py-2 font-normal">{names.split(', ').map((name, index) => (
                     <span key={name}>{index > 0 && ', '}<TokenName name={name} /></span>
@@ -565,22 +579,18 @@ function ConnectedTokenList({ connection, view, query, scope, searchField }: { c
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button type="button" variant="outline" disabled={busy} className="w-full justify-between" aria-label={`Primitive: ${selectedPrimitive ?? value}`}>
-                  <span className="flex min-w-0 items-center gap-2">
-                    <PrimitiveSwatch color={selectedPrimitive ? primitiveColors.get(selectedPrimitive) : undefined} />
-                    <span className="truncate">{selectedPrimitive ?? value}</span>
-                  </span>
-                  <ChevronDownIcon data-icon="inline-end" aria-hidden="true" className="text-muted-foreground" />
+                  <TokenSelectorLabel name={selectedPrimitive ?? value} color={selectedPrimitive ? primitiveColors.get(selectedPrimitive) : undefined} />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start">
                 <DropdownMenuRadioGroup value={value} onValueChange={setValue}>
                   {(!originalPrimitive || !primitiveColors.has(originalPrimitive)) && <DropdownMenuRadioItem value={editing.value}>
-                    <PrimitiveSwatch color={originalPrimitive ? primitiveColors.get(originalPrimitive) : undefined} />
+                    <TokenSwatch color={originalPrimitive ? primitiveColors.get(originalPrimitive) : undefined} />
                     {originalPrimitive ?? editing.value}
                   </DropdownMenuRadioItem>}
                   {primitives.map((primitive) =>
                     <DropdownMenuRadioItem key={primitive} value={primitive === originalPrimitive ? editing.value : editing.value.replace(/var\([^)]+\)/, `var(${primitive})`)}>
-                      <PrimitiveSwatch color={primitiveColors.get(primitive)} />
+                      <TokenSwatch color={primitiveColors.get(primitive)} />
                       {primitive}
                     </DropdownMenuRadioItem>)}
                 </DropdownMenuRadioGroup>
@@ -595,7 +605,7 @@ function ConnectedTokenList({ connection, view, query, scope, searchField }: { c
                   onChange={(event) => setOpacity(event.target.value)} />
               </label>
                 <span className="flex items-center gap-2">
-                  <PrimitiveSwatch color={selectedColor && editedValue ? editedValue.replace(/var\([^)]+\)/, selectedColor) : undefined} />
+                  <TokenSwatch color={selectedColor && editedValue ? editedValue.replace(/var\([^)]+\)/, selectedColor) : undefined} />
                   Preview
                 </span>
               </>
@@ -614,12 +624,12 @@ function ConnectedStyles({ connection }: { connection: RepositoryConnection }) {
   const searchField = <div className="ml-auto w-full max-w-64"><SourceSearchInput label="Search styles" query={query} onChange={setQuery} /></div>
   return (
     <>
-      <ToggleGroup aria-label="Styles categories" type="single" className="max-w-full flex-wrap gap-2 rounded-none" value={view} onValueChange={(value) => {
+      <ToggleGroup aria-label="Styles categories" type="single" className={underlinedOptions} value={view} onValueChange={(value) => {
         if (value === 'colors' || value === 'typography' || value === 'spacing' || value === 'other') setView(value)
       }}>
         {[['colors', 'Color'], ['typography', 'Typography'], ['spacing', 'Spacing'], ['other', 'Other']].map(([id, label]) => (
-          <ToggleGroupItem key={id} value={id} className="group/category h-10 rounded-none bg-transparent px-2 text-muted-foreground first:pl-0 hover:bg-transparent hover:text-foreground data-[state=on]:bg-transparent data-[state=on]:font-semibold data-[state=on]:text-foreground">
-            <span className="relative flex h-full items-center after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-transparent group-data-[state=on]/category:after:bg-foreground">{label}</span>
+          <ToggleGroupItem key={id} value={id} className={underlinedOption}>
+            <UnderlinedOptionLabel>{label}</UnderlinedOptionLabel>
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
