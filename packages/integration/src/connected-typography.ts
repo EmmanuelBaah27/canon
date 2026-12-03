@@ -69,7 +69,8 @@ export async function saveConnectedTypography(connection: RepositoryConnection, 
   return saveTokenDraft(connection, source, contents, style, 'typography', fields, values)
 }
 
-const reference = /^(?:oklch\(from )?var\(\s*(--[\w-]+)\s*\)(?: l c h \/ [\d.]+%?\))?$/
+const reference = /^var\(\s*(--[\w-]+)\s*\)$/
+const translucentReference = /^oklch\(from var\(\s*(--[\w-]+)\s*\) l c h \/ ((?:\d+(?:\.\d+)?|\.\d+)%?)\)$/
 function isPrimitiveName(name: string) {
   return /^--primitive-/.test(name) || /^--color-[\w-]+-(?:\d+|white|black)(?:-alpha)?$/.test(name)
 }
@@ -104,11 +105,16 @@ export async function saveConnectedColor(connection: RepositoryConnection, path:
       return stageTokenDraft(connection, source, name, 'color', [{ path, before: css, after }], [before], [value])
     }
   } else {
-    if (!reference.test(before) || before.replace(reference, (match) => match.replace(/var\([^)]+\)/, 'var(--color)'))
-      !== value.replace(reference, (match) => match.replace(/var\([^)]+\)/, 'var(--color)'))) {
-      throw new Error('Choose a primitive without changing the color expression')
+    const translucent = translucentReference.test(before)
+    const replacement = (translucent ? translucentReference : reference).exec(value)
+    if ((!translucent && !reference.test(before)) || !replacement) {
+      throw new Error('Choose a primitive without changing the type of color expression')
     }
-    const target = reference.exec(value)?.[1]
+    const alpha = replacement[2]
+    if (alpha && parseFloat(alpha) > (alpha.endsWith('%') ? 100 : 1)) {
+      throw new Error('Opacity must be between 0% and 100%')
+    }
+    const target = replacement[1]
     if (!target || target === name || !isPrimitiveName(target)) throw new Error('Choose a color primitive from this design system')
     const matches = files.flatMap((file) => parseCssSource(file.css).declarations).filter(({ property }) => property === target)
     if (!matches.length || matches.some(({ value }) => !isLiteralColor(value))) throw new Error('The target must be a defined color primitive')
