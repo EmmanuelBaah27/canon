@@ -15,7 +15,7 @@ import { workspaceInputProps } from './workspace-input'
 import { sourceDraftStore } from './source-draft'
 import { resolveImportedPreview } from './preview-content'
 import { ExternalPreviewFrame, type FramePreview } from './external-preview-frame'
-import { borderClass, borderColorOverride, borderWidthOverride, primitiveBorderTrial, type BorderEvidence } from './visual-editors'
+import { borderClass, borderColorOverride, borderWidthOverride, colorPreview, type BorderEvidence } from './visual-editors'
 
 type Loaded = { key: string; Component?: ComponentType<Record<string, unknown>>; menu?: { Item: PreviewPart; Trigger: PreviewPart; Content: PreviewPart } }
 type PreviewPart = ComponentType<Record<string, unknown>>
@@ -203,7 +203,7 @@ export function ConnectedPreview({ draftId, border, previewModule, frame, previe
   const properties = ['Border', 'Background', 'Text', 'Icon'] as const
   const available = properties.filter((property) => property === 'Border' ? border?.original : border?.colors?.[property])
   const trial = (property: typeof properties[number]) => border && available.includes(property)
-    ? primitiveBorderTrial(border, values[`try${property}Color`])?.value : undefined
+    ? colorPreview(border, values, property) : undefined
   const icon = partProps?.item?.variant === 'default' ? undefined : trial('Icon')
   const menu = loaded?.menu
   const needsPreviewWidth = Boolean(menu || exportName === 'Input' || exportName === 'Slider' || exportName === 'Separator')
@@ -211,7 +211,7 @@ export function ConnectedPreview({ draftId, border, previewModule, frame, previe
   const contentEditor = contentLayer?.editor
   const savedContent = values.workbenchContent
   const contentValues = savedContent && typeof savedContent === 'object' ? savedContent as Record<string, unknown> : {}
-  const contentBackground = contentEditor && primitiveBorderTrial(contentEditor, contentValues.tryBackgroundColor)?.value
+  const contentBackground = contentEditor && colorPreview(contentEditor, contentValues, 'Background')
   const selectedRef = (id: string) => layer?.id === id ? setHighlightedElement : undefined
   const backgroundTrial = trial('Background')
   const backgroundOpacity = layers?.find(({ id }) => id === 'root')?.visualControls?.find(({ label }) => label === 'Opacity')
@@ -230,7 +230,7 @@ export function ConnectedPreview({ draftId, border, previewModule, frame, previe
     ...(focusShadow ? { boxShadow: focusShadow } : {}),
     borderColor: border?.original ? borderColorOverride(border, values) : undefined,
     borderWidth: border ? borderWidthOverride(border, values) : undefined,
-    backgroundColor: previewBackgroundOpacity(backgroundOpacity, editedOpacity, backgroundTrial, !frame),
+    backgroundColor: backgroundTrial ?? previewBackgroundOpacity(backgroundOpacity, editedOpacity, undefined, !frame),
     color: trial('Text'),
     ...(icon ? { '--canon-preview-icon-color': icon } : {}),
   }

@@ -3,6 +3,7 @@ import { ChevronDownIcon, SmallCheckIcon } from '@/components/ui/icons'
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import type { SourceDraft } from './source-draft'
 import { workbenchValues } from './workbench-selection'
 
@@ -11,6 +12,7 @@ type Review = {
   applyBlocked?: string
   files: { path: string; diff: string }[]
   semanticTokens?: { name: string; value: string }[]
+  colorChoices?: { target: number; name: string; property: string; shade: string; opacity: number; options: { name: string; light?: string; dark?: string }[] }[]
 }
 
 async function request<T>(action: string, payload: object): Promise<T> {
@@ -35,8 +37,9 @@ function reviewTargets(draft: SourceDraft) {
     typeof values.borderVisible === 'boolean' || typeof values.borderWidth === 'string' || typeof values.borderColor === 'string'
     || Object.entries(workbenchValues(values, 'visualSlots')).some(([id, value]) => value !== id.slice(id.indexOf(':') + 1))
     || ['Border', 'Background', 'Text', 'Icon'].some((property) => {
-      const proposal = workbenchValues(values, property.toLowerCase() + 'Proposal')
-      return typeof proposal.primitive === 'string' && proposal.primitive === values[`try${property}Color`]
+      if (typeof values[`try${property}Opacity`] === 'number') return true
+      const shade = values[`try${property}Color`]
+      return typeof shade === 'string' && shade !== 'current'
     })
   return scopes.flatMap(({ choices, values }) => {
     const exportName = draft.manifest.source.exportName
@@ -62,11 +65,20 @@ export function SourceApproval({ draft, sourceRevision, comparison }: { draft: S
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [applied, setApplied] = useState('')
+  const [roleChoices, setRoleChoices] = useState<{ base: string; values: Record<string, string> }>()
   const targets = reviewTargets(draft)
   const identity = { draftId: draft.id, draftRevision: draft.revision }
-  const fingerprint = JSON.stringify([identity, sourceRevision, targets])
+  const base = JSON.stringify([identity, sourceRevision, targets])
+  const selectedRoles = roleChoices?.base === base ? roleChoices.values : {}
+  const reviewedTargets = targets.map((target, index) => {
+    const prefix = index + ':'
+    const roles = Object.entries(selectedRoles).filter(([key, value]) => key.startsWith(prefix) && value)
+      .map(([key, value]) => [`use${key.slice(prefix.length)}Semantic`, value])
+    return { ...target, values: { ...target.values, ...Object.fromEntries(roles) } }
+  })
+  const fingerprint = JSON.stringify([base, selectedRoles])
   const payload = targets.length || sourceRevision ? JSON.stringify({
-    ...identity, componentId: draft.manifest.id, commit: draft.designSystemCommit, targets, sourceRevision,
+    ...identity, componentId: draft.manifest.id, commit: draft.designSystemCommit, targets: reviewedTargets, sourceRevision,
   }) : ''
   const currentReview = review?.fingerprint === fingerprint && fingerprint !== applied ? review.result : undefined
 
@@ -138,7 +150,41 @@ export function SourceApproval({ draft, sourceRevision, comparison }: { draft: S
           <DialogDescription className="text-sm">Review the pending source changes across this draft before applying them to the connected checkout.</DialogDescription>
           {busy && <p role="status" className="text-sm text-muted-foreground">Working on the source patch…</p>}
           {(error || currentReview?.applyBlocked) && <p role="alert" className="text-sm text-destructive">{error || currentReview?.applyBlocked}</p>}
-          {open && currentReview?.files.length ? comparison : null}
+          {open && currentReview?.files.length && !Object.values(selectedRoles).some((role) => role && role !== '@shade') ? comparison : null}
+          {Boolean(currentReview?.colorChoices?.length) && (
+            <section className="flex flex-col gap-2">
+              <h3 className="text-sm font-medium">Existing semantic colors</h3>
+              {currentReview?.colorChoices?.map(({ target, name, property, shade, opacity, options }) => {
+                const key = `${target}:${property}`
+                const selected = selectedRoles[key] ?? ''
+                const role = options.find(({ name }) => name === selected)
+                return <div key={key} className="flex flex-col gap-2">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" aria-label={`${name} ${property} semantic color`}>
+                      {name} · {property} · {selected || 'Choose a color role'}
+                      <ChevronDownIcon aria-hidden="true" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start">
+                    <DropdownMenuRadioGroup value={selected} onValueChange={(value) => setRoleChoices({ base, values: { ...selectedRoles, [key]: value } })}>
+                      <DropdownMenuRadioItem value="">Use the proposed color token</DropdownMenuRadioItem>
+                      <DropdownMenuRadioItem value="@shade">Keep the exact shade</DropdownMenuRadioItem>
+                      {options.map(({ name, light, dark }) => <DropdownMenuRadioItem key={name} value={name}>
+                        <span>{name}</span>
+                        <span className="text-xs text-muted-foreground">{light && `Light ${light}`}{dark && ` · Dark ${dark}`}</span>
+                      </DropdownMenuRadioItem>)}
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <p className="text-xs text-muted-foreground">Tried {shade} · {opacity}% opacity</p>
+                {role && <p className="text-xs text-muted-foreground">
+                  {role.light && `Light ${role.light}`}{role.dark && ` · Dark ${role.dark}`}
+                </p>}
+                </div>
+              })}
+            </section>
+          )}
           {Boolean(currentReview?.semanticTokens?.length) && (
             <section className="flex flex-col gap-2">
               <h3 className="text-sm font-medium">Proposed semantic tokens</h3>

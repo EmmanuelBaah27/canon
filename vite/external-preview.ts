@@ -6,7 +6,7 @@ import { compile } from 'tailwindcss'
 import { build } from 'vite'
 import { collectRenderedLayers } from '../src/canon/rendered-layers.ts'
 import { hitRenderedLayer } from '../src/canon/rendered-layer-hit.ts'
-import { discoverColorEditors, importedThemeColors } from '../src/canon/visual-source.ts'
+import { discoverColorEditors, importedColorPalette, importedSemanticColors, importedThemeColors } from '../src/canon/visual-source.ts'
 
 export type ExternalSource = {
   root: string
@@ -186,13 +186,14 @@ export async function externalPreview(snapshot: ExternalSource, source: string) 
   })
   const candidates = Object.values(files).flatMap((value) => value.match(/[\w!:[\]()./%-]+/g) ?? [])
   const css = compiler.build([...new Set([...candidates, 'h-10', 'w-full', 'border-0'])])
-  const primitives = Object.fromEntries([...styles.matchAll(/--color-([a-z]+-\d+):\s*(oklch\([\d.% /+-]+\)|#[\da-f]+);/gi)].map((match) => [match[1], match[2]]))
   const html = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"><style>${css.replace(/<\/style/gi, '<\\/style')}</style><div id="preview"></div><script nonce="${nonce}">${code.code.replace(/<\/script/gi, '<\\/script')}</script>`
   return {
     html, channel,
     borderFor(config: Parameters<typeof discoverColorEditors>[2], ownedSource = source) {
       const evidence = discoverColorEditors(ownedSource, styles, config)
-      return evidence && { ...evidence, primitives, themeColors: importedThemeColors(styles, config?.dark) }
+      const primitives = importedColorPalette(styles, config?.dark)
+      const semanticPalette = !Object.keys(primitives).length
+      return evidence && { ...evidence, semanticPalette, primitives: semanticPalette ? importedSemanticColors(styles, config?.dark) : primitives, themeColors: importedThemeColors(styles, config?.dark) }
     },
   }
 }
