@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'playwright/test'
+import { dialSection } from './dialkit-section'
 
 test('requires approval before applying a connected component edit to shared source', async ({ request, baseURL }) => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'canon-connected-approval-')))
@@ -52,5 +53,63 @@ test('requires approval before applying a connected component edit to shared sou
     expect(await readFile(join(root, 'theme.css'), 'utf8')).toContain('--color-notice-background: var(--color-gray-500);')
   } finally {
     await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('reviews several imported edits and applies the combined patch to a disposable checkout', async ({ page }) => {
+  const temporary = await realpath(await mkdtemp(join(tmpdir(), 'canon-review-workflow-')))
+  const root = join(temporary, 'source')
+  const path = 'src/components/ui/badge.tsx'
+  try {
+    execFileSync('git', ['clone', '--quiet', '--no-hardlinks', process.cwd(), root], { stdio: 'pipe' })
+    await symlink(join(process.cwd(), 'node_modules'), join(root, 'node_modules'))
+    const before = await readFile(join(root, path), 'utf8')
+
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Connect design system' }).click()
+    await page.getByRole('textbox').fill(root)
+    await page.getByRole('button', { name: 'Review repository' }).click()
+    await page.getByRole('button', { name: 'Approve design system' }).dispatchEvent('click')
+    await page.getByRole('button', { name: 'New component draft' }).click()
+    await page.getByRole('textbox', { name: 'Search components' }).fill('Badge')
+    await page.getByRole('option', { name: /^Badge / }).click()
+
+    const canvas = page.getByRole('region', { name: 'Preview canvas' })
+    const badge = canvas.locator('iframe[title="Imported component preview"]').contentFrame().locator('[data-slot="badge"]')
+    const border = dialSection(page, 'Border')
+    await expect(badge).toHaveCSS('border-top-width', '0px')
+    await border.getByText('On', { exact: true }).click()
+    await border.getByRole('button', { name: /^Width 1$/i }).click()
+    await page.getByRole('option', { name: '2', exact: true }).click()
+    const backgroundShade = dialSection(page, 'Background').getByRole('button', { name: /^Shade/i })
+    await backgroundShade.click()
+    await page.getByRole('option', { name: 'Black', exact: true }).click()
+    await expect(badge).toHaveCSS('border-top-width', '2px')
+
+    await page.getByRole('button', { name: 'Review edits' }).click()
+    const review = page.getByRole('dialog', { name: 'Review shared source edits' })
+    await expect(review.getByRole('region', { name: 'Original component' }).locator('iframe').contentFrame().locator('[data-slot="badge"]'))
+      .toHaveCSS('border-top-width', '0px')
+    await expect(review.getByRole('region', { name: 'Edited component' }).locator('iframe').contentFrame().locator('[data-slot="badge"]'))
+      .toHaveCSS('border-top-width', '2px')
+    await review.getByRole('button', { name: 'Badge Background semantic color' }).click()
+    await page.getByRole('menuitemradio', { name: /^muted Light/i }).click()
+    await review.getByText(path, { exact: true }).click()
+    await expect(review.locator('pre:visible')).toContainText(/border-2/)
+    await expect(review.locator('pre:visible')).toContainText(/bg-muted/)
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+    await review.getByRole('button', { name: 'Copy diff' }).click()
+    const combined = await page.evaluate(() => navigator.clipboard.readText())
+    expect(combined).toContain(`+++ b/${path}`)
+    expect(combined).toContain('border-2')
+    expect(combined).toContain('bg-muted')
+    await review.getByRole('button', { name: 'Approve and apply' }).click()
+    await expect(review).toHaveCount(0)
+    const applied = await readFile(join(root, path), 'utf8')
+    expect(applied).not.toBe(before)
+    expect(applied).toContain('border-2')
+    expect(applied).toContain('bg-muted')
+  } finally {
+    await rm(temporary, { recursive: true, force: true })
   }
 })
