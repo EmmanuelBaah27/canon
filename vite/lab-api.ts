@@ -16,7 +16,8 @@ import type { PreviewAxis } from '../packages/runtime/src/preview-axis.ts'
 import { workbenchValues } from '../src/canon/workbench-selection.ts'
 import { borderVisibleByDefault, discoverColorEditors, importedColorPalette, importedSemanticColors, importedThemeColors, previewBackgroundOpacity } from '../src/canon/visual-source.ts'
 import { applyImportHistory, importHistory, type ImportedRevision } from '../src/canon/import-revision-history.ts'
-import { applySpans, checkoutCommit, maskVisualRanges, pinnedText, planDraftSourceEdits, sourceApprovals, visualDraft } from './source-approval.ts'
+import { applySpans, checkoutCommit, maskVisualRanges, patchFor, pinnedText, planDraftSourceEdits, sourceApprovals, visualDraft } from './source-approval.ts'
+import { verifyControlRepair } from './control-repair.ts'
 import { colorPreview } from '../src/canon/color-trial.ts'
 import { externalPreview, type ExternalSource } from './external-preview.ts'
 
@@ -254,7 +255,7 @@ export function labApi(root: string): Plugin {
             const runtime = await server.ssrLoadModule('/packages/runtime/src/index.ts') as RuntimeApi
             return send(res, 200, { axes: entry ? runtime.extractPreviewAxes(readFileSync(entry, 'utf8'), exportName) : [] })
           }
-          if (action === 'draft/review-source' || action === 'draft/apply-source') {
+          if (action === 'draft/review-source' || action === 'draft/apply-source' || action === 'draft/check-control-repair') {
             const host = req.headers.host ?? ''
             if (!/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(host) || req.headers.origin !== `http://${host}`) {
               return send(res, 403, { error: 'Source approval is only available in the local Canon browser.' })
@@ -283,7 +284,7 @@ export function labApi(root: string): Plugin {
             if (attached.commit !== commit || checkoutCommit(attached.root) !== commit) {
               return send(res, 409, { error: 'Reconnect to the current source before reviewing changes.' })
             }
-            const destination = connection.kind === 'local' ? attached.root : matchesCheckout(connection.id) ? root : undefined
+            const destination = action === 'draft/check-control-repair' || connection.kind === 'local' ? attached.root : matchesCheckout(connection.id) ? root : undefined
             if (!destination) return send(res, 409, { error: 'Connect a writable local checkout of this repository to apply the patch.' })
             const { path, exportName } = manifest.source
             const source = pinnedText(destination, commit, path)
@@ -293,6 +294,31 @@ export function labApi(root: string): Plugin {
               ? applyImportHistory(source, importHistory(revisions, { repositoryId: connection.id, path, exportName, commit, draftId }), revision)
               : source
             const runtime = await server.ssrLoadModule('/packages/runtime/src/index.ts') as RuntimeApi
+            if (action === 'draft/check-control-repair') {
+              const { slot, property, before, after } = payload
+              if (typeof slot !== 'string' || typeof property !== 'string' || typeof before !== 'string' || typeof after !== 'string'
+                || [slot, property, before, after].some(value => !value || value.length > 100)) {
+                return send(res, 400, { error: 'A layer, property, and exact class replacement are required.' })
+              }
+              const binding = runtime.componentVisualSlots(editedSource, exportName).slots.find(entry => entry.slot === slot)
+              const axes = runtime.extractPreviewAxes(editedSource, exportName)
+              const choices = workbenchValues(payload, 'choices')
+              const selected = (id: PreviewAxis['id']) => {
+                const axis = axes.find(entry => entry.id === id)
+                return axis?.options.find(option => option.id === choices[id])?.id ?? axis?.defaultId
+              }
+              const conditions = { variant: selected('variant'), size: selected('size'), state: selected('state'),
+                dark: choices.dark === true, medium: choices.medium === true, ...binding?.fixed }
+              const theme = approved.manifest.tokens.filter(file => file.endsWith('.css'))
+                .map(file => pinnedText(destination, commit, file)).join('\n')
+              try {
+                const repair = verifyControlRepair(runtime, editedSource, theme, { exportName, slot, property, conditions, before, after })
+                return send(res, 200, { path, slot, conditions, control: repair.control,
+                  diff: patchFor({ path, before: editedSource, after: repair.edited }) })
+              } catch (error) {
+                return send(res, 422, { error: error instanceof Error ? error.message : 'Canon could not verify the repair.' })
+              }
+            }
             // Older draft clients send one target. The workbench sends all reviewable targets together.
             const requested = Array.isArray(payload.targets) ? payload.targets : [payload]
             const targets = requested.map(({ part, slot, choices, values }) => {

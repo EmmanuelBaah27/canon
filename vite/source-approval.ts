@@ -37,7 +37,7 @@ function assertCurrent(root: string, changes: Change[]) {
   }
 }
 
-function patchFor({ path, before, after }: Change) {
+export function patchFor({ path, before, after }: Change) {
   const lines = (text: string, prefix: string) => {
     if (!text) return { count: 0, patch: [] }
     const content = text.split('\n')

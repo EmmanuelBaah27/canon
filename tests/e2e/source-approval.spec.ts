@@ -7,13 +7,13 @@ import { expect, test } from 'playwright/test'
 test('requires approval before applying a connected component edit to shared source', async ({ request, baseURL }) => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'canon-connected-approval-')))
   const path = 'src/components/notice.tsx'
-  const before = 'export function Notice() { return <div className="border border-line bg-panel" /> }\n'
+  const before = 'export function Notice() { return <div className="border border-line bg-panel"><span data-slot="label" className="rounded-custom" /></div> }\n'
   const git = (...args: string[]) => execFileSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], { cwd: root, stdio: 'pipe' })
   const post = (action: string, data: object) => request.post('/__lab/' + action, { data, headers: { Origin: baseURL! } })
   try {
     await mkdir(join(root, 'src/components'), { recursive: true })
     await writeFile(join(root, path), before)
-    await writeFile(join(root, 'theme.css'), '@theme inline {\n  --color-panel: white;\n  --color-line: gray;\n  --color-gray-500: gray;\n}\n')
+    await writeFile(join(root, 'theme.css'), '@theme inline {\n  --color-panel: white;\n  --color-line: gray;\n  --color-gray-500: gray;\n  --radius-sm: 4px;\n}\n')
     await writeFile(join(root, 'DESIGN_SYSTEM.md'), 'Use declared tokens.\n')
     await writeFile(join(root, 'canon.design-system.json'), JSON.stringify({
       $schema: 'https://canon.dev/schemas/design-system.v1.json',
@@ -32,6 +32,21 @@ test('requires approval before applying a connected component edit to shared sou
     const componentId = components.find(({ name }: { name: string }) => name === 'Notice').id
     const { manifest } = await (await post('draft/create', { connection, componentId })).json()
     const identity = { draftId: componentId + '-test', draftRevision: 2 }
+    const candidate = {
+      ...identity, connection, componentId, commit: manifest.source.commit,
+      slot: 'label', property: 'Radius', before: 'rounded-custom', after: 'rounded-sm',
+    }
+    const failedRepair = await post('draft/check-control-repair', { ...candidate, after: 'rounded-unknown' })
+    expect(failedRepair.status()).toBe(422)
+    expect((await failedRepair.json()).error).toContain('did not restore the requested control')
+    const checkedRepair = await post('draft/check-control-repair', candidate)
+    await expect(checkedRepair).toBeOK()
+    const verified = await checkedRepair.json()
+    expect(verified.control).toMatchObject({ label: 'Radius', original: 'rounded-sm' })
+    expect(verified.diff).toContain('+++ b/src/components/notice.tsx')
+    expect(verified.diff).toContain('+export function Notice() { return <div className="border border-line bg-panel"><span data-slot="label" className="rounded-sm" />')
+    expect(verified.id).toBeUndefined()
+    expect(await readFile(join(root, path), 'utf8')).toBe(before)
     const response = await post('draft/review-source', {
       ...identity, connection, componentId, commit: manifest.source.commit,
       targets: [
