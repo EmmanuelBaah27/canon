@@ -2,6 +2,8 @@ import type { ServerResponse } from 'node:http'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
+import { posix } from 'node:path'
+import type { VisualControl } from '../src/canon/visual-source.ts'
 import { ApprovedDesignSystemSchema } from '../packages/core/src/schemas.ts'
 import type { Plugin } from 'vite'
 import type {
@@ -19,6 +21,37 @@ import { applyImportHistory, importHistory, type ImportedRevision } from '../src
 import { applySpans, checkoutCommit, maskVisualRanges, pinnedText, planDraftSourceEdits, sourceApprovals, visualDraft } from './source-approval.ts'
 import { colorPreview } from '../src/canon/color-trial.ts'
 import { externalPreview, type ExternalSource } from './external-preview.ts'
+
+function modulePadding(runtime: Pick<RuntimeApi, 'cssModuleFields' | 'cssModulePadding' | 'componentBodyRange'>,
+  root: string, commit: string, path: string, source: string, part: string, theme: string) {
+  const range = runtime.componentBodyRange(source, part)
+  if (!range) return []
+  return runtime.cssModuleFields(source, path, range).flatMap(({ slot, path: stylesheet, className }) => {
+    try {
+      const consumers = execFileSync('git', ['grep', '-l', '-F', '-e', posix.basename(stylesheet), commit, '--'],
+        { cwd: root, encoding: 'utf8' }).trim()
+      if (consumers !== `${commit}:${path}`) return []
+      const before = pinnedText(root, commit, stylesheet)
+      const binding = runtime.cssModulePadding(before, className)
+      if (!binding) return []
+      const family = binding.original.slice(4, -1)
+      const choices = [...new Set([...theme.matchAll(/(--[\w-]+)\s*:\s*[\d.]+(?:px|rem)\s*;/g)]
+        .map(match => match[1]).filter(token => token === family || token.startsWith(family + '-')).map(token => `var(${token})`))]
+      if (!choices.includes(binding.original) || choices.length < 2) return []
+      const control: VisualControl = {
+        id: `css-module-padding:${binding.original}`, label: 'Horizontal padding',
+        original: binding.original, choices, group: 'Layout', focusColor: undefined,
+      }
+      return [{ slot, path: stylesheet, before, offset: binding.offset, control }]
+    } catch { return [] }
+  })
+}
+
+function modulePaddingEdit(binding: ReturnType<typeof modulePadding>[number], values: Record<string, unknown>) {
+  const next = workbenchValues(values, 'visualSlots')[binding.control.id]
+  if (typeof next !== 'string' || next === binding.control.original || !binding.control.choices.includes(next)) return
+  return { offset: binding.offset, before: binding.control.original, after: next }
+}
 
 function deriveBorderEditor(source: string, css: string, exportName: string, config: Parameters<typeof discoverColorEditors>[2]) {
   const editors = discoverColorEditors(source, css, config)
@@ -112,6 +145,8 @@ interface RepositoryApi {
 type RepositorySourceReader = (connection: RepositoryConnection) => Promise<{ root: string; commit: string }>
 
 interface RuntimeApi {
+  cssModuleFields: typeof import('../packages/runtime/src/css-module-padding.ts').cssModuleFields
+  cssModulePadding: typeof import('../packages/runtime/src/css-module-padding.ts').cssModulePadding
   componentVisualSlots: (source: string, exportName: string) => {
     excluded: { start: number; end: number }[]
     slots: {
@@ -295,10 +330,25 @@ export function labApi(root: string): Plugin {
             const runtime = await server.ssrLoadModule('/packages/runtime/src/index.ts') as RuntimeApi
             // Older draft clients send one target. The workbench sends all reviewable targets together.
             const requested = Array.isArray(payload.targets) ? payload.targets : [payload]
-            const targets = requested.map(({ part, slot, choices, values }) => {
+            const theme = approved.manifest.tokens.filter(file => file.endsWith('.css')).map(file => pinnedText(destination, commit, file)).join('\n')
+            const moduleBindings = modulePadding(runtime, destination, commit, path, editedSource, exportName, theme)
+            const moduleChanges = new Map<string, { path: string; before: string; spans: NonNullable<ReturnType<typeof modulePaddingEdit>>[] }>()
+            const targetIndexes: number[] = []
+            const targets = requested.flatMap(({ part, slot, choices, values }, index) => {
               if (typeof part !== 'string' || (part !== exportName && !(exportName === 'DropdownMenu'
                 && ['DropdownMenuContent', 'DropdownMenuItem'].includes(part)))) {
                 throw new Error('The edit does not match a source-owned layer.')
+              }
+              const moduleBinding = part === exportName && moduleBindings.find(binding => binding.slot === slot)
+              if (moduleBinding) {
+                const span = modulePaddingEdit(moduleBinding, values)
+                if (!span) throw new Error('Choose a padding token declared by the connected design system.')
+                const change = moduleChanges.get(moduleBinding.path) ?? { path: moduleBinding.path, before: moduleBinding.before, spans: [] }
+                const previous = change.spans.find(entry => entry.offset === span.offset)
+                if (previous && previous.after !== span.after) throw new Error('Two draft edits change the same padding differently.')
+                if (!previous) change.spans.push(span)
+                moduleChanges.set(change.path, change)
+                return []
               }
               const ownership = runtime.componentVisualSlots(editedSource, part)
               const binding = ownership.slots.find((entry) => entry.slot === slot)
@@ -309,19 +359,22 @@ export function labApi(root: string): Plugin {
                 const axis = axes.find((entry) => entry.id === id)
                 return axis?.options.find((option) => option.id === choices?.[id])?.id ?? axis?.defaultId
               }
-              return { range, excluded: slot === undefined ? ownership.excluded : [], name: typeof slot === 'string' ? slot : part, values: values && typeof values === 'object' ? values : {},
-                configuration: { variant: selected('variant'), size: selected('size'), state: selected('state'), ...binding?.fixed } }
+              targetIndexes.push(index)
+              return [{ range, excluded: slot === undefined ? ownership.excluded : [], name: typeof slot === 'string' ? slot : part, values: values && typeof values === 'object' ? values : {},
+                configuration: { variant: selected('variant'), size: selected('size'), state: selected('state'), ...binding?.fixed } }]
             })
             const { changes, semanticTokens, colorChoices } = planDraftSourceEdits({
               root: destination, commit, path, source, editedSource, tokenPaths: approved.manifest.tokens,
             }, targets)
+            for (const { path, before, spans } of moduleChanges.values()) changes.push({ path, before, after: applySpans(before, spans) })
             return send(res, 200, {
               ...(changes.length ? approvals.prepare(destination, draftId, draftRevision, changes) : { files: [] }),
-              semanticTokens, colorChoices,
+              semanticTokens, colorChoices: colorChoices.map(choice => ({ ...choice, target: targetIndexes[choice.target] })),
             })
           }
           if (action === 'draft/preview-module') {
-            const { extractPreviewAxes, componentBodyRange, componentVisualSlots, extractPublicProperties, sourceDiscoveryIssues } = await server.ssrLoadModule('/packages/runtime/src/index.ts') as RuntimeApi
+            const runtime = await server.ssrLoadModule('/packages/runtime/src/index.ts') as RuntimeApi
+            const { extractPreviewAxes, componentBodyRange, componentVisualSlots, extractPublicProperties, sourceDiscoveryIssues } = runtime
             const { repositoryId, commit, path, exportName, revision, draftId, componentId } = payload
             const discoveryIssues = (source: string) => typeof componentId === 'string'
               ? sourceDiscoveryIssues(componentId, extractPublicProperties(source, String(exportName))) : undefined
@@ -388,11 +441,19 @@ export function labApi(root: string): Plugin {
               const config = previewConfig(axes)
               const owner = overlayContentOwners.get(snapshot.path) ?? snapshot.exportName
               const visual = layerDrafts(next, theme, owner, config, importedColorPalette(theme, config.dark))
+              const moduleBindings = modulePadding(runtime, snapshot.root, snapshot.commit, snapshot.path, next, owner, theme)
+              const stylesheetEdits: Record<string, string> = {}
+              const layerEdits = workbenchValues(payload, 'layerEdits')
+              for (const path of new Set(moduleBindings.map(binding => binding.path))) {
+                const bindings = moduleBindings.filter(binding => binding.path === path)
+                const spans = bindings.flatMap(binding => modulePaddingEdit(binding, workbenchValues(layerEdits, binding.slot)) ?? [])
+                if (spans.length) stylesheetEdits[path] = applySpans(bindings[0].before, spans)
+              }
               const preview = applySpans(next, visual.spans)
-              const key = snapshotKey(repositoryId, commit, path, exportName, preview)
+              const key = snapshotKey(repositoryId, commit, path, exportName, preview, stylesheetEdits)
               let bundle = bundles.get(key)
               if (!bundle) {
-                bundle = externalPreview(snapshot, preview)
+                bundle = externalPreview(snapshot, preview, false, stylesheetEdits)
                 bundles.set(key, bundle)
               }
               try {
@@ -403,7 +464,8 @@ export function labApi(root: string): Plugin {
                   id: 'root', label: snapshot.exportName, source: { path: snapshot.path, exportName: owner },
                   editor: border, visualControls: visual.root.controls,
                 }]
-                return send(res, 200, { frame, discoveryIssues: discoveryIssues(next), border, layers, axes, visualControls: visual.root.controls, slotEditors: visual.slotEditors })
+                const slotEditors = [...visual.slotEditors, ...moduleBindings.map(({ slot, control }) => ({ slot, controls: [control] }))]
+                return send(res, 200, { frame, discoveryIssues: discoveryIssues(next), border, layers, axes, visualControls: visual.root.controls, slotEditors })
               } catch (error) {
                 bundles.delete(key)
                 throw error

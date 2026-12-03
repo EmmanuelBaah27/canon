@@ -46,7 +46,7 @@ export function SearchableSelect() {
 }`)
       if (moduleStyles) await writeFile(join(root, 'src/components/field.module.css'), '.field { padding-inline: var(--atlas-field-space); }')
       await writeFile(join(root, 'theme.css'), moduleStyles
-        ? ':root { --atlas-field-space: 12px; }'
+        ? ':root { --atlas-field-space: 12px; --atlas-field-space-roomy: 16px; }'
         : '@import "tailwindcss";\n@theme { --spacing: 4px; }')
       await writeFile(join(root, 'DESIGN_SYSTEM.md'), 'Use Field for text input.')
       await writeFile(join(root, 'package.json'), '{"type":"module"}')
@@ -100,6 +100,18 @@ export function SearchableSelect() {
           '-      data-slot="field" className="px-2"',
           '+      data-slot="field" className="px-3"',
         ])
+      } else {
+        await page.getByRole('button', { name: /^Horizontal padding/i }).click({ timeout: 5000 })
+        await page.getByRole('option', { name: /roomy/i }).click({ timeout: 5000 })
+        await expect(field).toHaveCSS('padding-left', '16px')
+        await page.getByRole('button', { name: 'Review edits' }).click()
+        const review = page.getByRole('dialog', { name: 'Review shared source edits' })
+        await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+        await review.getByRole('button', { name: 'Copy diff' }).click({ timeout: 5000 })
+        const patch = await page.evaluate(() => navigator.clipboard.readText())
+        expect(patch).toContain('+++ b/src/components/field.module.css')
+        expect(patch).toContain('-.field { padding-inline: var(--atlas-field-space); }')
+        expect(patch).toContain('+.field { padding-inline: var(--atlas-field-space-roomy); }')
       }
     } finally {
       await rm(root, { recursive: true, force: true })

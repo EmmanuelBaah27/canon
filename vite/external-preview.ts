@@ -17,7 +17,7 @@ export type ExternalSource = {
   tokens: string[]
 }
 
-export async function externalPreview(snapshot: ExternalSource, source: string, catalog = false) {
+export async function externalPreview(snapshot: ExternalSource, source: string, catalog = false, stylesheetEdits: Record<string, string> = {}) {
   const { root, commit, path, exportName, tokens } = snapshot
   const pinned = (file: string) => execFileSync('git', ['show', `${commit}:${file}`], { cwd: root, encoding: 'utf8' })
   if (pinned('pnpm-lock.yaml') !== readFileSync(resolve(root, 'pnpm-lock.yaml'), 'utf8')) throw new Error('External preview requires the pinned dependency lockfile.')
@@ -28,7 +28,7 @@ export async function externalPreview(snapshot: ExternalSource, source: string, 
   if (packageJson !== readFileSync(resolve(root, packagePath), 'utf8')) throw new Error('External preview requires the pinned package manifest.')
   const manifest = JSON.parse(packageJson)
   const packages = new Set(['react', 'react-dom', ...Object.keys(manifest.dependencies ?? {}), ...Object.keys(manifest.peerDependencies ?? {})])
-  const files = { ...snapshot.sources, [path]: source }
+  const files = { ...snapshot.sources, ...stylesheetEdits, [path]: source }
   const styles = tokens.filter((file) => file.endsWith('.css')).map(pinned).join('\n')
   if (!styles) throw new Error('The approved design system has no CSS theme for this preview.')
   const entry = resolve(root, packageRoot, 'src/__canon_preview__.tsx')
