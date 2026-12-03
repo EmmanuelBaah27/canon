@@ -304,6 +304,7 @@ export function componentVisualSlots(source: string, exportName: string) {
     axes?: Partial<Record<Axis, { values: string[]; defaultId: string }>>;
   };
   const entries: Entry[] = [];
+  const gaps: { target: string; reason: string }[] = [];
   const attributes: { start: number; end: number }[] = [];
   const names = new Map<string, number>();
   const declarations = file.statements.filter(ts.isVariableStatement)
@@ -399,16 +400,50 @@ export function componentVisualSlots(source: string, exportName: string) {
           const slot = named ?? (label ? `canon-inner-${node.getStart(file)}` : undefined);
           entries.push({ slot, start: binding.node.getStart(file), end: binding.node.end, attributeEnd: classes.end,
             label, fixed: binding.fixed, axes: binding.axes, canPreviewAppearance: !fields.some(({ name }) => name.getText(file) === "style") });
-        }
+        } else gaps.push({ target: named ?? node.tagName.getText(file), reason: node.attributes.properties.some(ts.isJsxSpreadAttribute)
+          ? "The element spreads properties, so its class ownership is ambiguous."
+          : "The className is dynamic or uses an unsupported shared expression." });
       }
     }
-    const isElement = ts.isJsxElement(node) && !/(?:^|\.)Portal$/.test(node.openingElement.tagName.getText(file));
+    const isElement = ts.isJsxElement(node);
     ts.forEachChild(node, (child) => visit(child, insideElement || isElement && child !== node.openingElement));
   }
   if (component?.body) visit(component.body, false);
+  const localFunctions = new Map<string, ComponentFunction>();
+  for (const statement of file.statements) {
+    if (ts.isFunctionDeclaration(statement) && statement.name) localFunctions.set(statement.name.text, statement);
+    if (ts.isVariableStatement(statement)) for (const declaration of statement.declarationList.declarations) {
+      const initializer = declaration.initializer;
+      if (ts.isIdentifier(declaration.name) && initializer && (ts.isArrowFunction(initializer) || ts.isFunctionExpression(initializer))) {
+        localFunctions.set(declaration.name.text, initializer);
+      }
+    }
+  }
+  const helperUses = new Map<string, number>();
+  const countHelpers = (node: ts.Node) => {
+    if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && ts.isIdentifier(node.tagName)
+      && localFunctions.has(node.tagName.text)) helperUses.set(node.tagName.text, (helperUses.get(node.tagName.text) ?? 0) + 1);
+    ts.forEachChild(node, countHelpers);
+  };
+  countHelpers(file);
+  const selectedHelperUses = new Map<string, number>();
+  const countSelectedHelpers = (node: ts.Node) => {
+    if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && ts.isIdentifier(node.tagName)
+      && localFunctions.has(node.tagName.text)) selectedHelperUses.set(node.tagName.text, (selectedHelperUses.get(node.tagName.text) ?? 0) + 1);
+    ts.forEachChild(node, countSelectedHelpers);
+  };
+  if (component?.body) countSelectedHelpers(component.body);
+  for (const [name, count] of helperUses) {
+    const helper = localFunctions.get(name);
+    if (count !== 1 || selectedHelperUses.get(name) !== 1 || !helper?.body || helper === component) continue;
+    visit(helper.body, true);
+  }
+  for (const [name, count] of names) if (count > 1) {
+    gaps.push({ target: name, reason: `The data-slot value appears ${count} times, so one source owner cannot be selected.` });
+  }
   const slots = entries.flatMap(({ slot, ...entry }) => slot && (entry.label || names.get(slot) === 1) ? [{ slot, ...entry }] : []);
   const helperRanges = slots.filter(({ start, end }) => !attributes.some((attribute) => attribute.start <= start && attribute.end >= end));
-  return { excluded: [...attributes, ...helperRanges.map(({ start, end }) => ({ start, end }))], slots };
+  return { excluded: [...attributes, ...helperRanges.map(({ start, end }) => ({ start, end }))], slots, gaps };
 }
 
 /** Read public literal choices and CVA choices declared by this export. */

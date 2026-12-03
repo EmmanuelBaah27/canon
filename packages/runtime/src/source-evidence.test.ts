@@ -193,3 +193,21 @@ it("maps static cn calls and a uniquely used variant helper to their definitions
   expect(componentVisualSlots(source + " const other = trackVariants();", "Slider").slots.map(({ slot }) => slot))
     .toEqual(["label"]);
 });
+
+it("does not claim a local visual helper shared by two component exports", () => {
+  const source = `
+    const Surface = () => <div data-slot="surface" className="rounded-lg" />;
+    export function Card() { return <main><Surface /></main> }
+    export function Panel() { return <aside><Surface /></aside> }
+  `;
+  expect(componentVisualSlots(source, "Card").slots).toEqual([]);
+});
+
+it("does not claim a local visual helper used only by another export", () => {
+  const source = `
+    const Surface = () => <div data-slot="surface" className="rounded-lg" />;
+    export function Card() { return <main className="p-4" /> }
+    export function Panel() { return <aside><Surface /></aside> }
+  `;
+  expect(componentVisualSlots(source, "Card").slots).toEqual([]);
+});
