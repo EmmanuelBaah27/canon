@@ -40,5 +40,6 @@ Continue independent work during review. If feedback blocks a dependent ticket, 
 
 - For a component draft, use the lab command and verification rules in [AGENTS.md](../AGENTS.md). The owner alone decides Keep or Toss.
 - For a connected draft, use [the source workflow](../.agents/skills/lab-source/SKILL.md). Get approval before integrating changes into the connected repository.
+- For generated connected components, run [the generated source check](two-system-generation-proof.md#check-agent-output) before reviewing a draft.
 - For Canon’s workbench, use Linear for current status and the [workbench plan](superpowers/plans/2026-11-29-canon-connected-workbench.md) for technical context.
 - Before handoff, report the exact preview or check that proves the tracer. The owner controls Ship.
