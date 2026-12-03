@@ -60,6 +60,22 @@ it('previews four typography values and applies only to a review branch', async 
     expect(await git(root, ['diff', '--name-only', 'HEAD', colorBranch.branch])).toBe('tokens.css\n')
     expect(await git(root, ['show', `${colorBranch.branch}:tokens.css`])).toContain('--color-blue-500: #2477ff;')
     expect(await readFile(join(root, 'tokens.css'), 'utf8')).toContain('--color-blue-500: #1455ee;')
+    const before = 'oklch(from var(--color-blue-500) l c h / 0.09)'
+    const after = 'oklch(from var(--color-blue-500) l c h / 12.5%)'
+    const translucent = css.replace('--brand: #1455ee;', `--color-blue-500: #1455ee;\n  --color-border: ${before};`)
+      .replace('--brand: #99aaff;', '--color-border: oklch(from var(--color-blue-500) l c h / 0.075);')
+    await writeFile(join(root, 'tokens.css'), translucent)
+    await git(root, ['add', 'tokens.css'])
+    await git(root, ['-c', 'user.name=Test', '-c', 'user.email=test@localhost', 'commit', '-m', 'Add translucent borders'])
+    const borderSource = await connectRepository({ kind: 'local', path: root })
+    const borderProposal = await discoverDesignSystem(borderSource)
+    await approveDesignSystemProposal({ connection: borderSource, proposal: borderProposal, manifest: borderProposal.manifest })
+    await expect(saveConnectedColor(borderSource, 'tokens.css', '--color-border', before,
+      'oklch(from var(--color-blue-500) l c h / 101%)')).rejects.toThrow('Opacity must be between 0% and 100%')
+    const opacityDraft = await saveConnectedColor(borderSource, 'tokens.css', '--color-border', before, after)
+    const opacityBranch = await applyConnectedTypography(borderSource, opacityDraft.id)
+    expect(await git(root, ['show', `${opacityBranch.branch}:tokens.css`])).toBe(translucent.replace(before, after))
+    expect(await readFile(join(root, 'tokens.css'), 'utf8')).toBe(translucent)
   } finally {
     await rm(root, { recursive: true, force: true })
   }

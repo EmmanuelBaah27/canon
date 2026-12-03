@@ -3,10 +3,11 @@ import { useDialKitController, type DialConfig } from 'dialkit'
 import type { DerivedControl } from '../../packages/runtime/src/control-derivation'
 import type { VisualControl } from './visual-source'
 import { controlValue, dialConfig, propertyGroup } from './dialkit-model'
-import { borderControls, borderVisibleByDefault, borderProposalName, primitiveBorderTrial, type BorderEvidence } from './visual-editors'
+import { borderControls, borderVisibleByDefault, borderProposalName, colorOpacity, primitiveBorderTrial, sourceColorOpacity, type BorderEvidence } from './visual-editors'
 
 const colorGroups = ['Border', 'Background', 'Text', 'Icon'] as const
-const familyOf = (color: string) => color.replace(/-\d+$/, '')
+const literalSourceColor = /^(black|white|transparent)$/
+const familyOf = (color: string) => color.replace(/^primitive-/, '').replace(/-\d+$/, '')
 const borderFieldKeys = { borderVisible: 'visible', borderWidth: 'width', borderColor: 'color' } as const
 const visualKey = (label: string) => (label === 'Transition duration' ? 'Duration' : label === 'Icon size' ? 'Size' : label).replace(/ (.)/g, (_, next: string) => next.toUpperCase()).replace(/^./, (first) => first.toLowerCase())
 const objectGroup = (value: unknown) => value && typeof value === 'object' ? value as Record<string, unknown> : {}
@@ -57,13 +58,14 @@ export function SourceDialkit({ draftId, name, title = name, controls, border, v
     const shade = saved[`try${sourceColorProperty(property, iconInheritsText)}Color`]
     const initial = typeof shade === 'string' && shade !== 'current' ? familyOf(shade)
       : currentColorFamily(currentColors[property], border?.primitives, useHostTokens, border?.themeColors)
-    return [property, initial]
+    const families = Object.keys(border?.primitives ?? {}).map(familyOf).sort()
+    return [property, families.includes(initial) ? initial : families[0]]
   })), [border, currentColors, iconInheritsText, saved, useHostTokens])
   const [families, setFamilies] = useState<Record<string, string>>({})
   const groups = useMemo(() => colorGroups.flatMap((property) => {
     const current = currentColors[property]
-    if (!current || !border?.primitives) return []
-    const shades = Object.entries(border.primitives).filter(([color]) => familyOf(color) === (families[property] ?? defaults[property]))
+    if (!current) return []
+    const shades = Object.entries(border?.primitives ?? {}).filter(([color]) => border?.semanticPalette ? color !== current.split('/')[0] : familyOf(color) === (families[property] ?? defaults[property]))
     return [{ property, current, shades }]
   }), [border, currentColors, defaults, families])
   const widthStops = useMemo(() => steppedBorderWidth && border?.original
@@ -88,12 +90,15 @@ export function SourceDialkit({ draftId, name, title = name, controls, border, v
     }))
     if (border?.original && !border.primitives) result.Border = base
     for (const { property, current, shades } of groups) {
-      const shade = saved[`try${sourceColorProperty(property, iconInheritsText)}Color`]
+      const sourceProperty = sourceColorProperty(property, iconInheritsText)
+      const shade = saved[`try${sourceProperty}Color`]
       result[colorGroup(property)] = {
         ...(property === 'Border' ? base : {}),
-        colorFamily: { type: 'select', default: familyOptions.includes(defaults[property]) ? defaults[property] : 'gray', options: familyOptions },
+        ...(familyOptions.length && !border?.semanticPalette ? { colorFamily: { type: 'select' as const, default: familyOptions.includes(defaults[property]) ? defaults[property] : familyOptions[0], options: familyOptions } } : {}),
         shade: { type: 'select', default: typeof shade === 'string' && shades.some(([choice]) => choice === shade) ? shade : 'current',
           options: [{ value: 'current', label: `Current (${current})` }, ...shades.map(([color]) => color)] },
+        opacity: [colorOpacity(saved[`try${sourceProperty}Opacity`]) ?? sourceColorOpacity(current), 0, 100, 1],
+        resetOpacity: { type: 'action', label: 'Reset opacity' },
       }
     }
     for (const control of visualControls ?? []) {
@@ -103,7 +108,7 @@ export function SourceDialkit({ draftId, name, title = name, controls, border, v
       const previous = objectGroup(saved.visualSlots)[control.id]
       if (control.label === 'Opacity') {
         const current = typeof previous === 'string' && choices.includes(previous) ? previous : control.original
-        fields.opacity = [Number(current.split('/').at(-1)), 0, 100, 5]
+        fields.opacity = [sourceColorOpacity(current), 0, 100, 5]
         fields.resetOpacity = { type: 'action', label: 'Reset opacity' }
         result[category] = fields
         continue
@@ -141,9 +146,12 @@ export function SourceDialkit({ draftId, name, title = name, controls, border, v
     id: controlled ? undefined : panelId,
     persist: controlled ? undefined : { storage: 'sessionStorage' },
     onAction: (action) => {
-      if (action !== 'Background.resetOpacity') return
-      const opacity = visualControls?.find(({ label }) => label === 'Opacity')
-      if (opacity) setValue('Background.opacity', Number(opacity.original.split('/').at(-1)))
+      const group = groups.find(({ property }) => action === `${colorGroup(property)}.resetOpacity`)
+      if (group) setValue(`${colorGroup(group.property)}.opacity`, sourceColorOpacity(group.current))
+      else if (action === 'Background.resetOpacity') {
+        const opacity = visualControls?.find(({ label }) => label === 'Opacity')
+        if (opacity) setValue('Background.opacity', sourceColorOpacity(opacity.original))
+      }
     },
   })
   const hiddenSections = Object.keys(config).filter((group) =>
@@ -226,14 +234,14 @@ export function SourceDialkit({ draftId, name, title = name, controls, border, v
         if (group && control === 'shade') row.dataset.canonShadeGroup = group.property
         else delete row.dataset.canonShadeGroup
         let swatch: string | undefined
-        if (group && border?.primitives) {
+        if (group && border) {
           const selected = text.toLowerCase()
           if (group.property === 'Background' && (control === 'color family' || control === 'shade')) {
             const [sourceToken, sourceOpacity] = group.current.split('/')
-            const trial = typeof backgroundShade === 'string' && Object.hasOwn(border.primitives, backgroundShade)
+            const trial = typeof backgroundShade === 'string' && Object.hasOwn(border.primitives ?? {}, backgroundShade)
             const token = trial ? backgroundShade : sourceToken
-            swatch = border.primitives[token] ?? border.themeColors?.[token]
-            if (token === 'transparent') swatch = 'transparent'
+            swatch = border.primitives?.[token] ?? border.themeColors?.[token]
+            if (!swatch && literalSourceColor.test(token)) swatch = token
             else if (!swatch && useHostTokens && /^[a-z][\w-]*$/.test(token)) swatch = `var(--color-${token}, var(--${token}))`
             const alpha = trial && (opacity === undefined || String(opacity) === sourceOpacity)
               ? undefined : opacity ?? sourceOpacity
@@ -241,14 +249,14 @@ export function SourceDialkit({ draftId, name, title = name, controls, border, v
               swatch = `color-mix(in oklab, ${swatch} ${alpha}%, transparent)`
             }
           } else if (control === 'color family') {
-            swatch = border.primitives[`${selected}-500`]
-              ?? Object.entries(border.primitives).find(([shade]) => familyOf(shade) === selected)?.[1]
+            swatch = border.primitives?.[`${selected}-500`]
+              ?? Object.entries(border.primitives ?? {}).find(([shade]) => familyOf(shade) === selected)?.[1]
           } else if (control?.endsWith('shade')) {
-            swatch = border.primitives[selected]
+            swatch = border.primitives?.[selected]
             if (selected.startsWith('current')) {
               const [token, opacity] = group.current.split('/')
-              swatch = border.primitives[token] ?? border.themeColors?.[token]
-              if (token === 'transparent') swatch = 'transparent'
+              swatch = border.primitives?.[token] ?? border.themeColors?.[token]
+              if (!swatch && literalSourceColor.test(token)) swatch = token
               else if (!swatch && useHostTokens && /^[a-z][\w-]*$/.test(token)) {
                 swatch = `var(--color-${token}, var(--${token}))`
               }
@@ -354,9 +362,17 @@ export function SourceDialkit({ draftId, name, title = name, controls, border, v
     const visibilityChanged = nextVisibility !== borderVisible
     if (visibilityChanged) setBorderVisible(nextVisibility)
 
-    for (const { property } of groups) {
+    for (const { property, current } of groups) {
       const fields = objectGroup(values[colorGroup(property)])
       const shade = fields.shade
+      const sourceProperty = sourceColorProperty(property, iconInheritsText)
+      const opacity = colorOpacity(fields.opacity)
+      flat[`try${sourceProperty}Opacity`] = opacity !== undefined && opacity !== sourceColorOpacity(current) ? opacity : null
+      if (border?.semanticPalette) {
+        flat[`try${sourceProperty}Color`] = primitiveBorderTrial(border, shade) ? shade : 'current'
+        flat[`${sourceProperty.toLowerCase()}Proposal`] = null
+        continue
+      }
       const followsBorderColor = property === 'Border' && transparentBorder && visibilityChanged && shade === 'current'
       const family = followsBorderColor
         ? currentColorFamily(borderValues.visible ? border?.enabledColor : undefined, border?.primitives, useHostTokens, border?.themeColors)
@@ -373,7 +389,6 @@ export function SourceDialkit({ draftId, name, title = name, controls, border, v
       if (preferred && preferred !== shade) setValue(`${colorGroup(property)}.shade`, preferred)
       const proposal = border && (property !== 'Border' || borderValues.visible === true)
         && primitiveBorderTrial(border, selected)
-      const sourceProperty = sourceColorProperty(property, iconInheritsText)
       flat[`try${sourceProperty}Color`] = selected
       flat[`${sourceProperty.toLowerCase()}Proposal`] = proposal
         ? { name: borderProposalName(name, sourceProperty), ...proposal }

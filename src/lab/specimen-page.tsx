@@ -431,7 +431,8 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
       const control = saved.controls.find((entry) => entry.id === id)
       const original = owner[id] ?? defaults[id] ?? control?.defaultValue
         ?? control?.options?.[0] ?? control?.tokens?.[0]
-      if (original === undefined) return value !== 'current' && value !== null && value !== '' && value !== 0
+      if (original === undefined) return value !== 'current' && value !== null && value !== ''
+        && (value !== 0 || /^try(?:Border|Background|Text|Icon)Opacity$/.test(id))
       return JSON.stringify(value) !== JSON.stringify(original)
     })
     if (!changed) return
