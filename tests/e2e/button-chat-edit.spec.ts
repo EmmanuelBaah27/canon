@@ -41,7 +41,7 @@ for (const dark of [false, true]) {
     await page.locator('html').evaluate((root, dark) => root.classList.toggle('dark', dark), dark)
     const button = page.getByRole('button', { name: 'Save workspace', exact: true })
     await button.evaluate((element) => { element.style.transition = 'none' })
-    await expect(button).toHaveCSS('background-color', dark ? 'oklch(0.809 0.105 251.813)' : 'oklch(0.488 0.243 264.376)')
+    await expect(button).toHaveCSS('background-color', dark ? 'oklch(0.809 0.105 251.813)' : 'oklch(0.6 0.19 256)')
     await page.getByRole('button', { name: 'Undo background' }).click()
     await expect(button).toHaveCSS('background-color', dark ? 'oklch(0.837 0.128 66.29)' : 'oklch(0.47 0.157 37.304)')
     await page.getByRole('button', { name: 'Undo background' }).click()

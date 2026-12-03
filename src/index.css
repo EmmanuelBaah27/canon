@@ -316,7 +316,7 @@
   --color-card-foreground: var(--primitive-neutral-900);
   --color-popover: var(--primitive-white);
   --color-popover-foreground: var(--primitive-neutral-900);
-  --color-primary: var(--primitive-blue-700);
+  --color-primary: var(--primitive-blue-600);
   --color-primary-foreground: var(--primitive-white);
   --color-secondary: var(--primitive-neutral-100);
   --color-secondary-foreground: var(--primitive-neutral-900);

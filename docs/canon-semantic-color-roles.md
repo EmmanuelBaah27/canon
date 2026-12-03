@@ -47,7 +47,7 @@ Use these defaults for visual emphasis and soft fills in graphics and illustrati
 
 | Current role | Interface job | Light | Dark | Proposal |
 | --- | --- | --- | --- | --- |
-| `primary` | Main action fill, such as the main button in a dialog | blue-700 | blue-300 | Keep |
+| `primary` | Main action fill, such as the main button in a dialog | blue-600 | blue-300 | Keep |
 | `primary-foreground` | Text and icons on primary action fills | white | neutral-950 | Keep |
 | `secondary` | Fill for a lower-priority action | neutral-100 | neutral-900 | Keep |
 | `secondary-foreground` | Text and icons on secondary action fills | neutral-900 | neutral-50 | Keep |
