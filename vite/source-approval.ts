@@ -162,14 +162,59 @@ type SourceTarget = {
   name: string; values: Record<string, unknown>; configuration: Config; range?: SourceRange; excluded?: SourceRange[]
 }
 
+type VisualTokenChoice = {
+  id: string; property: string; exactValue: string
+  options: { name: string; utility: string; value: string }[]
+}
+
+const visualTokenKinds: Record<string, { variable: string; utility: string }> = {
+  Radius: { variable: 'radius', utility: 'rounded' },
+  Elevation: { variable: 'shadow', utility: 'shadow' },
+  'Text size': { variable: 'text', utility: 'text' },
+  'Font weight': { variable: 'font-weight', utility: 'font' },
+  'Transition duration': { variable: 'transition-duration', utility: 'duration' },
+  Padding: { variable: 'spacing', utility: 'p' },
+  'Horizontal padding': { variable: 'spacing', utility: 'px' },
+  'Vertical padding': { variable: 'spacing', utility: 'py' },
+  Gap: { variable: 'spacing', utility: 'gap' },
+  Size: { variable: 'spacing', utility: 'size' },
+  'Icon size': { variable: 'spacing', utility: 'size' },
+}
+
+function declaredVisualTokens(theme: string, control: ReturnType<typeof visualControls>[number]) {
+  const kind = visualTokenKinds[control.label]
+  if (!kind) return []
+  const context = /^(?:(?:dark|hover|focus-visible|active|disabled|aria-invalid|md):)*/.exec(control.original)?.[0] ?? ''
+  return [...theme.matchAll(new RegExp(`--${kind.variable}-([\\w-]+)\\s*:\\s*([^;{}]+);`, 'g'))]
+    .map(([, name, value]) => ({ name: `${kind.variable}-${name}`, utility: `${context}${kind.utility}-${name}`, value: value.trim() }))
+}
+
 function collectSourceEdits(editedSource: string, theme: string, { values, configuration, range, name, excluded = [] }: SourceTarget) {
   const ownedSource = maskVisualRanges(editedSource, excluded)
   const part = range ? ownedSource.slice(range.start, range.end) : ownedSource
   const slots = discoverColorSlots(part, theme, configuration)
-  const spans: Span[] = values.visualSlots
-    ? [false, true].flatMap((dark) => [false, true].flatMap((medium) =>
-      visualDraft(ownedSource, theme, { ...configuration, dark, medium }, values.visualSlots, range).spans))
+  const visual = values.visualSlots
+    ? [false, true].flatMap((dark) => [false, true].map((medium) =>
+      visualDraft(ownedSource, theme, { ...configuration, dark, medium }, values.visualSlots, range)))
     : []
+  const spans: Span[] = visual.flatMap(({ spans }) => spans)
+  const visualTokenChoices: VisualTokenChoice[] = []
+  const controls = new Map(visual.flatMap(({ controls }) => controls.map((control) => [control.id, control] as const)))
+  for (const control of controls.values()) {
+    const selected = values.visualSlots && typeof values.visualSlots === 'object'
+      ? (values.visualSlots as Record<string, unknown>)[control.id] : undefined
+    if (typeof selected !== 'string' || selected === control.original || !control.choices.includes(selected)) continue
+    const options = declaredVisualTokens(theme, control)
+    const chosen = values[`useVisualToken:${control.id}`]
+    if (chosen !== undefined && chosen !== '@exact') {
+      const option = options.find(({ name: token }) => token === chosen)
+      if (!option) throw new Error(`Choose an existing ${control.label.toLowerCase()} token from the approved source.`)
+      for (const span of spans) {
+        if (span.after === selected && span.before === control.original) span.after = option.utility
+      }
+    }
+    visualTokenChoices.push({ id: control.id, property: control.label, exactValue: selected, options })
+  }
   const definitions = new Map<string, string>()
   const colorChoices: { property: string; shade: string; opacity: number; options: { name: string; light?: string; dark?: string }[] }[] = []
   const add = (offset: number, before: string, after: string) => {
@@ -295,7 +340,7 @@ function collectSourceEdits(editedSource: string, theme: string, { values, confi
     if (!saved) definitions.set(token, definition)
     applyColor(token.slice(8))
   }
-  return { spans, definitions, colorChoices }
+  return { spans, definitions, colorChoices, visualTokenChoices }
 }
 
 type SourcePlan = { root: string; commit: string; path: string; source: string; editedSource: string; tokenPaths: string[] }
@@ -305,6 +350,7 @@ export function planDraftSourceEdits({ root, commit, path, source, editedSource,
   const theme = themes.map(({ before }) => before).join('\n')
   const spans = new Map<number, Span>()
   const definitions = new Map<string, string>()
+  const visualTokenChoices: (VisualTokenChoice & { target: number; name: string })[] = []
   const colorChoices = targets.flatMap((target, index) => {
     const edits = collectSourceEdits(editedSource, theme, target)
     for (const span of edits.spans) {
@@ -320,6 +366,7 @@ export function planDraftSourceEdits({ root, commit, path, source, editedSource,
       }
       definitions.set(token, value)
     }
+    visualTokenChoices.push(...edits.visualTokenChoices.map((choice) => ({ ...choice, target: index, name: target.name })))
     return edits.colorChoices.map((choice) => ({ ...choice, target: index, name: target.name }))
   })
   const after = applySpans(editedSource, [...spans.values()])
@@ -333,7 +380,7 @@ export function planDraftSourceEdits({ root, commit, path, source, editedSource,
     const text = [...definitions].map(([token, value]) => `\n  ${token}: ${value};`).join('')
     changes.push({ ...owner, after: owner.before.slice(0, offset) + text + owner.before.slice(offset) })
   }
-  return { changes, semanticTokens: [...definitions].map(([name, value]) => ({ name, value })), colorChoices }
+  return { changes, semanticTokens: [...definitions].map(([name, value]) => ({ name, value })), colorChoices, visualTokenChoices }
 }
 
 export function planSourceEdits(input: SourcePlan & SourceTarget) {
