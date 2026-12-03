@@ -13,6 +13,8 @@ type Review = {
   files: { path: string; diff: string }[]
   semanticTokens?: { name: string; value: string }[]
   colorChoices?: { target: number; name: string; property: string; shade: string; opacity: number; options: { name: string; light?: string; dark?: string }[] }[]
+  visualTokenChoices?: { target: number; name: string; id: string; property: string; exactValue: string;
+    options: { name: string; utility: string; value: string }[] }[]
 }
 
 async function request<T>(action: string, payload: object): Promise<T> {
@@ -72,15 +74,24 @@ export function SourceApproval({ draft, sourceRevision, comparison }: { draft: S
   const selectedRoles = roleChoices?.base === base ? roleChoices.values : {}
   const reviewedTargets = targets.map((target, index) => {
     const prefix = index + ':'
-    const roles = Object.entries(selectedRoles).filter(([key, value]) => key.startsWith(prefix) && value)
+    const roles = Object.entries(selectedRoles).filter(([key, value]) => key.startsWith(prefix) && !key.startsWith(prefix + 'visual:') && value)
       .map(([key, value]) => [`use${key.slice(prefix.length)}Semantic`, value])
-    return { ...target, values: { ...target.values, ...Object.fromEntries(roles) } }
+    const visualTokens = Object.entries(selectedRoles).filter(([key, value]) => key.startsWith(prefix + 'visual:') && value)
+      .map(([key, value]) => [`useVisualToken:${key.slice((prefix + 'visual:').length)}`, value])
+    return { ...target, values: { ...target.values, ...Object.fromEntries(roles), ...Object.fromEntries(visualTokens) } }
   })
   const fingerprint = JSON.stringify([base, selectedRoles])
   const payload = targets.length || sourceRevision ? JSON.stringify({
     ...identity, componentId: draft.manifest.id, commit: draft.designSystemCommit, targets: reviewedTargets, sourceRevision,
   }) : ''
   const currentReview = review?.fingerprint === fingerprint && fingerprint !== applied ? review.result : undefined
+  const hideComparison = Object.entries(selectedRoles).some(([key, value]) => {
+    if (!value) return false
+    const visual = currentReview?.visualTokenChoices?.find(({ target, id }) => key === `${target}:visual:${id}`)
+    if (!visual) return value !== '@shade'
+    const option = visual.options.find(({ name }) => name === value)
+    return value !== '@exact' && option?.utility !== visual.exactValue
+  })
 
   useEffect(() => {
     if (!payload || fingerprint === applied || busy) return
@@ -150,7 +161,7 @@ export function SourceApproval({ draft, sourceRevision, comparison }: { draft: S
           <DialogDescription className="text-sm">Review the pending source changes across this draft before applying them to the connected checkout.</DialogDescription>
           {busy && <p role="status" className="text-sm text-muted-foreground">Working on the source patch…</p>}
           {(error || currentReview?.applyBlocked) && <p role="alert" className="text-sm text-destructive">{error || currentReview?.applyBlocked}</p>}
-          {open && currentReview?.files.length && !Object.values(selectedRoles).some((role) => role && role !== '@shade') ? comparison : null}
+          {open && currentReview?.files.length && !hideComparison ? comparison : null}
           {Boolean(currentReview?.colorChoices?.length) && (
             <section className="flex flex-col gap-2">
               <h3 className="text-sm font-medium">Existing semantic colors</h3>
@@ -181,6 +192,37 @@ export function SourceApproval({ draft, sourceRevision, comparison }: { draft: S
                 {role && <p className="text-xs text-muted-foreground">
                   {role.light && `Light ${role.light}`}{role.dark && ` · Dark ${role.dark}`}
                 </p>}
+                </div>
+              })}
+            </section>
+          )}
+          {Boolean(currentReview?.visualTokenChoices?.length) && (
+            <section className="flex flex-col gap-2">
+              <h3 className="text-sm font-medium">Existing design-system tokens</h3>
+              {currentReview?.visualTokenChoices?.map(({ target, name, id, property, exactValue, options }) => {
+                const key = `${target}:visual:${id}`
+                const selected = selectedRoles[key] ?? '@exact'
+                const option = options.find(({ name: token }) => token === selected)
+                return <div key={key} className="flex flex-col gap-2">
+                  {options.length ? <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="outline" aria-label={`${name} ${property} design-system token`}>
+                        {name} · {property} · {option?.name ?? 'Exact value'}
+                        <ChevronDownIcon aria-hidden="true" className="size-5" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start">
+                      <DropdownMenuRadioGroup value={selected} onValueChange={(value) =>
+                        setRoleChoices({ base, values: { ...selectedRoles, [key]: value } })}>
+                        <DropdownMenuRadioItem value="@exact">Keep the exact value</DropdownMenuRadioItem>
+                        {options.map(({ name: token, utility, value }) => <DropdownMenuRadioItem key={token} value={token}>
+                          <span>{token}</span>
+                          <span className="text-xs text-muted-foreground">{utility} · {value}</span>
+                        </DropdownMenuRadioItem>)}
+                      </DropdownMenuRadioGroup>
+                    </DropdownMenuContent>
+                  </DropdownMenu> : <p className="text-sm">{name} · {property} · Exact value</p>}
+                  <p className="text-xs text-muted-foreground">Exact value: {exactValue}</p>
                 </div>
               })}
             </section>

@@ -312,12 +312,12 @@ export function labApi(root: string): Plugin {
               return { range, excluded: slot === undefined ? ownership.excluded : [], name: typeof slot === 'string' ? slot : part, values: values && typeof values === 'object' ? values : {},
                 configuration: { variant: selected('variant'), size: selected('size'), state: selected('state'), ...binding?.fixed } }
             })
-            const { changes, semanticTokens, colorChoices } = planDraftSourceEdits({
+            const { changes, semanticTokens, colorChoices, visualTokenChoices } = planDraftSourceEdits({
               root: destination, commit, path, source, editedSource, tokenPaths: approved.manifest.tokens,
             }, targets)
             return send(res, 200, {
               ...(changes.length ? approvals.prepare(destination, draftId, draftRevision, changes) : { files: [] }),
-              semanticTokens, colorChoices,
+              semanticTokens, colorChoices, visualTokenChoices,
             })
           }
           if (action === 'draft/preview-module') {
