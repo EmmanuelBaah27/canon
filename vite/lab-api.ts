@@ -411,12 +411,18 @@ export function labApi(root: string): Plugin {
                   const identity = ` data-canon-source-slot=${JSON.stringify(slot)} data-canon-source-label=${JSON.stringify(label)}`
                   visual.spans.push({ offset: attributeEnd, before: '', after: identity })
                 }
-                return { slot, editor, ...visual }
+                const literal = /^(['"])((?:[\w-]+\s*)+)\1$/.exec(source.slice(range.start, range.end))
+                const radius = literal?.[2].split(/\s+/).find(value => /^rounded-[\w-]+$/.test(value))
+                const missingRadius = radius && !visual.controls.some(control => control.label === 'Radius')
+                  && (!config.state || config.state === 'default') && css.includes('--radius-') ? radius : undefined
+                return { slot, editor, missingRadius, ...visual }
               })
               const root = visualDraft(ownedSource, css, configuration, payload.visualSlots, componentBodyRange(source, name))
               return {
                 ownedSource, root, spans: [...root.spans, ...inner.flatMap(({ spans }) => spans)],
                 slotEditors: inner.flatMap(({ slot, editor, controls }) => controls.length || editor ? [{ slot, editor, controls }] : []),
+                repairEvidence: inner.flatMap(({ slot, missingRadius }) =>
+                  missingRadius ? [{ slot, before: missingRadius, property: 'Radius' }] : []),
               }
             }
             const snapshot = external.get(snapshotKey(repositoryId, commit, path, exportName))
@@ -449,7 +455,8 @@ export function labApi(root: string): Plugin {
                   id: 'root', label: snapshot.exportName, source: { path: snapshot.path, exportName: owner },
                   editor: border, visualControls: visual.root.controls,
                 }]
-                return send(res, 200, { frame, discoveryIssues: discoveryIssues(next), border, layers, axes, visualControls: visual.root.controls, slotEditors: visual.slotEditors })
+                return send(res, 200, { frame, discoveryIssues: discoveryIssues(next), border, layers, axes, visualControls: visual.root.controls,
+                  slotEditors: visual.slotEditors, repairEvidence: visual.repairEvidence })
               } catch (error) {
                 bundles.delete(key)
                 throw error

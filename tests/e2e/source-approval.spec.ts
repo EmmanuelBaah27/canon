@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'playwright/test'
 
-test('requires approval before applying a connected component edit to shared source', async ({ request, baseURL }) => {
+test('checks and undoes a control repair before applying a separately approved source edit', async ({ page, request, baseURL }) => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'canon-connected-approval-')))
   const path = 'src/components/notice.tsx'
   const before = 'export function Notice() { return <div className="border border-line bg-panel"><span data-slot="label" className="rounded-custom" /></div> }\n'
@@ -81,6 +81,46 @@ test('requires approval before applying a connected component edit to shared sou
     await expect(baseReview).toBeOK()
     expect((await baseReview.json()).files).toEqual([])
     expect(await readFile(join(root, path), 'utf8')).toBe(before)
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Connect design system' }).click()
+    await page.getByRole('textbox').fill(root)
+    await page.getByRole('button', { name: 'Review repository' }).click()
+    await page.getByRole('button', { name: 'Approve design system' }).dispatchEvent('click')
+    await page.getByRole('button', { name: 'New component draft' }).click()
+    await page.getByRole('textbox', { name: 'Search components' }).fill('Notice')
+    await page.getByRole('option', { name: /^Notice / }).click()
+    const label = page.frameLocator('iframe[title="Imported component preview"]').locator('[data-slot="label"]')
+    await expect(label).toHaveClass('rounded-custom')
+    await page.getByRole('button', { name: /^Issues/ }).click()
+    const repairIssue = page.getByText('The label layer has no Radius control for rounded-custom.')
+    await expect(repairIssue).toBeVisible()
+    await page.getByRole('button', { name: 'Repair with chat' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Repair with chat' })
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+    await dialog.getByRole('button', { name: 'Copy chat brief' }).click()
+    const brief = await page.evaluate(() => navigator.clipboard.readText())
+    expect(brief).toContain('"slot": "label"')
+    expect(brief).toContain('"property": "Radius"')
+    expect(brief).toContain('"before": "rounded-custom"')
+    expect(brief).toContain(manifest.source.commit)
+    const replacement = dialog.getByRole('textbox', { name: 'Proposed replacement class' })
+    await replacement.fill('rounded-unknown')
+    await dialog.getByRole('button', { name: 'Check repair' }).click()
+    await expect(dialog.getByRole('status')).toContainText('did not restore the requested control')
+    await expect(dialog.getByRole('button', { name: 'Preview repair' })).toHaveCount(0)
+    await replacement.fill('rounded-sm')
+    await dialog.getByRole('button', { name: 'Check repair' }).click()
+    await expect(dialog.locator('pre')).toContainText('className="rounded-sm"')
+    await dialog.getByRole('button', { name: 'Preview repair' }).click()
+    await expect(label).toHaveClass('rounded-sm')
+    await expect(repairIssue).toHaveCount(0)
+    await page.getByRole('button', { name: 'Layers', exact: true }).click()
+    await page.getByRole('group', { name: 'Component layers' }).getByRole('button', { name: 'Label', exact: true }).click()
+    await expect(page.getByRole('button', { name: /^Radius/i })).toBeVisible()
+    await page.getByRole('button', { name: 'Undo Repair Radius' }).click()
+    await expect(label).toHaveClass('rounded-custom')
+    await page.getByRole('button', { name: /^Issues/ }).click()
+    await expect(repairIssue).toBeVisible()
     const response = await post('draft/review-source', {
       ...identity, connection, componentId, commit: manifest.source.commit,
       targets: [
