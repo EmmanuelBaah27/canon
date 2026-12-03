@@ -415,14 +415,14 @@ export function labApi(root: string): Plugin {
                 const radius = literal?.[2].split(/\s+/).find(value => /^rounded-[\w-]+$/.test(value))
                 const missingRadius = radius && !visual.controls.some(control => control.label === 'Radius')
                   && (!config.state || config.state === 'default') && css.includes('--radius-') ? radius : undefined
-                return { slot, editor, missingRadius, ...visual }
+                return { slot, editor, missingRadius, conditions: config, ...visual }
               })
               const root = visualDraft(ownedSource, css, configuration, payload.visualSlots, componentBodyRange(source, name))
               return {
                 ownedSource, root, spans: [...root.spans, ...inner.flatMap(({ spans }) => spans)],
                 slotEditors: inner.flatMap(({ slot, editor, controls }) => controls.length || editor ? [{ slot, editor, controls }] : []),
-                repairEvidence: inner.flatMap(({ slot, missingRadius }) =>
-                  missingRadius ? [{ slot, before: missingRadius, property: 'Radius' }] : []),
+                repairEvidence: inner.flatMap(({ slot, missingRadius, conditions }) =>
+                  missingRadius ? [{ slot, before: missingRadius, property: 'Radius', conditions }] : []),
               }
             }
             const snapshot = external.get(snapshotKey(repositoryId, commit, path, exportName))

@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 
-export type RepairEvidence = { slot: string; before: string; property: string }
+export type RepairEvidence = { slot: string; before: string; property: string; conditions: Record<string, string | boolean> }
 
 export function ControlRepairDialog({ evidence, context, onClose, onStage }: {
   evidence: RepairEvidence
