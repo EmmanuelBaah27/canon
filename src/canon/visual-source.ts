@@ -62,9 +62,10 @@ export function discover(source: string, css: string) {
         })
         continue
       }
-      const parsed = /^((?:(?:dark|hover|focus-visible|active|disabled|aria-invalid|md):)*)(\S+?)(?:\/(\d+))?$/.exec(original)
+      const parsed = /^((?:(?:dark|hover|focus-visible|active|disabled|aria-invalid|md):)*)(\S+?)(?:\/(\d+)|\/\[(\d+(?:\.\d+)?)%\])?$/.exec(original)
       if (!parsed) continue
-      const [, context, utility, alpha] = parsed
+      const [, context, utility, integerAlpha, decimalAlpha] = parsed
+      const alpha = integerAlpha ?? decimalAlpha
       const rule = [
         [/^p-([\d.]+)$/, spacing, 'Padding'],
         [/^px-([\d.]+)$/, spacing, 'Horizontal padding'],
@@ -84,11 +85,11 @@ export function discover(source: string, css: string) {
       ] as const
       for (const [pattern, values, label] of rule) {
         const value = pattern.exec(utility)?.[1]
-        if (!value || (!values.includes(value) && !(label === 'Size' && value.startsWith('['))) || (alpha && label !== 'Background color' && label !== 'Border' && label !== 'Focus ring color')) continue
+        if (!value || (!values.includes(value) && !(label === 'Size' && value.startsWith('['))) || (alpha && label !== 'Background color' && label !== 'Text color' && label !== 'Border' && label !== 'Focus ring color')) continue
         const prefix = context + utility.slice(0, -value.length)
         const offset = start + word.index
         const palette = label === 'Border' || label === 'Background color' || label === 'Text color' ? sharedColors : values
-        const choices = palette.map((choice) => prefix + choice + (alpha ? '/' + alpha : ''))
+        const choices = palette.map((choice) => prefix + choice + original.slice(context.length + utility.length))
         slots.push({ id: `${offset}:${original}`, offset, original, label, context, choices, variant, size,
           borderOff: label === 'Border' ? ` ${context}border-0` : '',
           borderWidth: label === 'Border' ? Number(borderWidth) : undefined,
@@ -244,10 +245,37 @@ export function importedThemeColors(css: string, dark = false) {
     const value = variables.get(name)
     const alias = /^var\(--([\w-]+)\)$/.exec(value ?? '')?.[1]
     if (alias) return resolve(alias, seen)
-    if (/^(?:#[\da-f]{3,8}|oklch\([\d.% /+-]+\))$/i.test(value ?? '')) return value
+    const relative = /^oklch\(from var\(--([\w-]+)\) l c h \/ ([\d.]+%?)\)$/.exec(value ?? '')
+    if (relative) {
+      const base = resolve(relative[1], seen)
+      if (base) return `oklch(from ${base} l c h / ${relative[2]})`
+    }
+    if (/^(?:#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})|(?:oklch|oklab|rgb|rgba|hsl|hsla)\([\d.,% /+-]+\))$/i.test(value ?? '')) return value
   }
-  return Object.fromEntries([...variables.keys()].filter((name) => name.startsWith('color-')).flatMap((name) => {
+  return Object.fromEntries([...variables.keys()].flatMap((name) => {
     const value = resolve(name)
-    return value ? [[name.slice(6), value]] : []
+    return value ? [[name.replace(/^color-/, ''), value]] : []
   }))
+}
+
+export function importedColorPalette(css: string, dark = false) {
+  const colors = importedThemeColors(css, dark)
+  const aliases = new Set<string>()
+  const palette = Object.fromEntries([...css.matchAll(/--color-([\w-]+-\d+|black|white)\s*:\s*([^;]+);/g)].flatMap(([, name, value]) => {
+    if (!colors[name]) return []
+    if (value.trim() === `var(--primitive-${name})`) aliases.add(`primitive-${name}`)
+    return [[name, colors[name]]]
+  }))
+  for (const [name, color] of Object.entries(colors)) {
+    if (name.startsWith('primitive-') && !aliases.has(name)) palette[name] = color
+  }
+  return palette
+}
+
+export function importedSemanticColors(css: string, dark = false) {
+  const colors = importedThemeColors(css, dark)
+  const primitives = importedColorPalette(css, dark)
+  const names = /--color-([\w-]+)\s*:/g
+  return Object.fromEntries([...css.matchAll(names)].flatMap(([, name]) =>
+    !Object.hasOwn(primitives, name) && colors[name] ? [[name, colors[name]]] : []))
 }

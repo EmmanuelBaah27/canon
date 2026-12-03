@@ -14,9 +14,10 @@ import { keep, toss } from '../scripts/verdict.mjs'
 import { markTasteReviewed, tasteReviewStatus } from '../scripts/taste-review.mjs'
 import type { PreviewAxis } from '../packages/runtime/src/preview-axis.ts'
 import { workbenchValues } from '../src/canon/workbench-selection.ts'
-import { borderVisibleByDefault, discoverColorEditors, importedThemeColors, previewBackgroundOpacity } from '../src/canon/visual-source.ts'
+import { borderVisibleByDefault, discoverColorEditors, importedColorPalette, importedSemanticColors, importedThemeColors, previewBackgroundOpacity } from '../src/canon/visual-source.ts'
 import { applyImportHistory, importHistory, type ImportedRevision } from '../src/canon/import-revision-history.ts'
 import { applySpans, checkoutCommit, maskVisualRanges, pinnedText, planDraftSourceEdits, sourceApprovals, visualDraft } from './source-approval.ts'
+import { colorPreview } from '../src/canon/color-trial.ts'
 import { externalPreview, type ExternalSource } from './external-preview.ts'
 
 function deriveBorderEditor(source: string, css: string, exportName: string, config: Parameters<typeof discoverColorEditors>[2]) {
@@ -298,10 +299,13 @@ export function labApi(root: string): Plugin {
               return { range, excluded: slot === undefined ? ownership.excluded : [], name: typeof slot === 'string' ? slot : part, values: values && typeof values === 'object' ? values : {},
                 configuration: { variant: selected('variant'), size: selected('size'), state: selected('state'), ...binding?.fixed } }
             })
-            const { changes, semanticTokens } = planDraftSourceEdits({
+            const { changes, semanticTokens, colorChoices } = planDraftSourceEdits({
               root: destination, commit, path, source, editedSource, tokenPaths: approved.manifest.tokens,
             }, targets)
-            return send(res, 200, changes.length ? { ...approvals.prepare(destination, draftId, draftRevision, changes), semanticTokens } : { files: [] })
+            return send(res, 200, {
+              ...(changes.length ? approvals.prepare(destination, draftId, draftRevision, changes) : { files: [] }),
+              semanticTokens, colorChoices,
+            })
           }
           if (action === 'draft/preview-module') {
             const { extractPreviewAxes, componentBodyRange, componentVisualSlots, extractPublicProperties, sourceDiscoveryIssues } = await server.ssrLoadModule('/packages/runtime/src/index.ts') as RuntimeApi
@@ -316,6 +320,8 @@ export function labApi(root: string): Plugin {
               return { variant: selected('variant'), size: selected('size'), state: selected('state'), dark: payload.dark === true, medium: payload.medium === true }
             }
             const layerDrafts = (source: string, css: string, name: string, configuration: ReturnType<typeof previewConfig>, primitives: Record<string, string>) => {
+              const semanticPalette = !Object.keys(primitives).length
+              const palette = semanticPalette ? importedSemanticColors(css, configuration.dark) : primitives
               const { slots, excluded } = componentVisualSlots(source, name)
               const ownedSource = maskVisualRanges(source, excluded)
               const saved = workbenchValues(payload, 'layerEdits')
@@ -324,9 +330,8 @@ export function labApi(root: string): Plugin {
                 const config = { ...configuration, ...fixed }
                 const visual = visualDraft(source, css, config, values.visualSlots, range)
                 const evidence = canPreviewAppearance && discoverColorEditors(source.slice(range.start, range.end), css, config)
-                const editor = evidence && { ...evidence, primitives: Object.keys(primitives).length ? primitives : undefined, themeColors: importedThemeColors(css, config.dark) }
+                const editor = evidence && { ...evidence, primitives: Object.keys(palette).length ? palette : undefined, semanticPalette, themeColors: importedThemeColors(css, config.dark) }
                 if (editor) {
-                  const shade = (value: unknown) => typeof value === 'string' && Object.hasOwn(primitives, value) ? primitives[value] : undefined
                   const width = typeof values.borderWidth === 'string' && /^(?:1|2|4|8)$/.test(values.borderWidth)
                     ? Number(values.borderWidth) : undefined
                   const visibleByDefault = borderVisibleByDefault(editor.original, editor.width)
@@ -334,11 +339,11 @@ export function labApi(root: string): Plugin {
                   const opacity = visual.controls.find(({ label }) => label === 'Opacity')
                   const style = {
                     borderWidth: editor.original ? values.borderVisible === false ? 0 : width ?? (showBorder && editor.width === 0 ? 1 : undefined) : undefined,
-                    borderColor: editor.original && showBorder ? shade(values.tryBorderColor) ?? (!borderVisibleByDefault(editor.original) ? 'currentColor' : undefined) : undefined,
-                    backgroundColor: editor.colors.Background ? previewBackgroundOpacity(
-                      opacity, opacity && workbenchValues(values, 'visualSlots')[opacity.id], shade(values.tryBackgroundColor), true,
+                    borderColor: editor.original && showBorder ? colorPreview(editor, values, 'Border') ?? (!borderVisibleByDefault(editor.original) ? 'currentColor' : undefined) : undefined,
+                    backgroundColor: editor.colors.Background ? colorPreview(editor, values, 'Background') ?? previewBackgroundOpacity(
+                      opacity, opacity && workbenchValues(values, 'visualSlots')[opacity.id], undefined, true,
                     ) : undefined,
-                    color: editor.colors.Text ? shade(values.tryTextColor) : undefined,
+                    color: editor.colors.Text ? colorPreview(editor, values, 'Text') : undefined,
                   }
                   if (Object.values(style).some((value) => value !== undefined)) {
                     visual.spans.push({ offset: attributeEnd, before: '', after: ` style={${JSON.stringify(style)}}` })
@@ -356,8 +361,6 @@ export function labApi(root: string): Plugin {
                 slotEditors: inner.flatMap(({ slot, editor, controls }) => controls.length || editor ? [{ slot, editor, controls }] : []),
               }
             }
-            const palette = (css: string) => Object.fromEntries([...css.matchAll(/--color-([a-z]+-\d+|black|white):\s*(oklch\([\d.% /+-]+\)|#[\da-f]+);/gi)]
-              .map((match) => [match[1], match[2]]))
             const snapshot = external.get(snapshotKey(repositoryId, commit, path, exportName))
               ?? (hasLocalPreview(repositoryId, path, exportName, commit) ? undefined : approvedPinnedPreview(repositoryId, path, exportName, commit))
             if (snapshot) {
@@ -370,7 +373,7 @@ export function labApi(root: string): Plugin {
               const axes = extractPreviewAxes(next, snapshot.exportName)
               const theme = snapshot.tokens.filter((file) => file.endsWith('.css')).map((file) => pinnedText(snapshot.root, snapshot.commit, file)).join('\n')
               const config = previewConfig(axes)
-              const visual = layerDrafts(next, theme, snapshot.exportName, config, palette(theme))
+              const visual = layerDrafts(next, theme, snapshot.exportName, config, importedColorPalette(theme, config.dark))
               const preview = applySpans(next, visual.spans)
               const key = snapshotKey(repositoryId, commit, path, exportName, preview)
               let bundle = bundles.get(key)
@@ -394,9 +397,7 @@ export function labApi(root: string): Plugin {
             const source = importedRevisionSource(root, path, commit, edit, targetDraftId)
             const css = readFileSync(root + '/src/index.css', 'utf8')
             const axes = extractPreviewAxes(source, exportName as string)
-            const primitives = css.includes('@import "tailwindcss"')
-              ? palette(readFileSync(root + '/node_modules/tailwindcss/theme.css', 'utf8'))
-              : {}
+            const primitives = importedColorPalette(css, payload.dark === true)
             const owner = exportName === 'DropdownMenu' ? 'DropdownMenuItem' : exportName as string
             const visual = layerDrafts(source, css, owner, previewConfig(extractPreviewAxes(source, owner)), primitives)
             const border = deriveBorderEditor(exportName === 'DropdownMenu' ? source : visual.ownedSource, css, exportName as string, previewConfig(axes))
@@ -512,7 +513,7 @@ export function labApi(root: string): Plugin {
             const canRenderExternal = connection.kind === 'local' && connection.path !== root
               && /^[\da-f]{40}$/.test(manifest.source.commit) && /^[$A-Z_a-z][$\w]*$/.test(manifest.source.exportName)
               && manifest.repositoryId === approved.repositoryId && manifest.source.commit === approved.sourceCommit
-              && manifest.source.path.includes('/src/') && approved.manifest.tokens.some((path) => path.endsWith('.css'))
+              && (manifest.source.path.startsWith('src/') || manifest.source.path.includes('/src/')) && approved.manifest.tokens.some((path) => path.endsWith('.css'))
             if (canRenderExternal && connection.kind === 'local') {
               external.set(snapshotKey(connection.id, manifest.source.commit, manifest.source.path, manifest.source.exportName), {
                 root: connection.path, commit: manifest.source.commit, path: manifest.source.path,

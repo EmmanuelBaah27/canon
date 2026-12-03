@@ -1,6 +1,6 @@
 import type { ComponentType, CSSProperties } from 'react'
 import { RenderedLayerBoundary } from './rendered-layer-boundary'
-import { borderClass, borderColorOverride, borderProposalName, borderWidthOverride, primitiveBorderTrial } from './visual-editors'
+import { borderClass, borderColorOverride, borderProposalName, borderWidthOverride, colorPreview, primitiveBorderTrial } from './visual-editors'
 import { discoverColorEditors } from './visual-source'
 import type { LocalWorkbenchDefinition } from './local-workbench'
 
@@ -37,8 +37,8 @@ export function localRevisionWorkbench({ name, revisions, css, primitives, editL
       const draft = values.root ?? {}
       const border = editors?.original ? editors : undefined
       const borderColor = border && borderColorOverride(border, draft)
-      const background = editors?.colors?.Background && primitiveBorderTrial(editors, draft.tryBackgroundColor)
-      const text = editors?.colors?.Text && primitiveBorderTrial(editors, draft.tryTextColor)
+      const background = editors?.colors?.Background ? colorPreview(editors, draft, 'Background') : undefined
+      const text = editors?.colors?.Text ? colorPreview(editors, draft, 'Text') : undefined
       const proposals = (['Border', 'Background', 'Text'] as const).flatMap((property) => {
         if (!editors || !(property === 'Border' ? border : editors.colors?.[property])) return []
         const proposal = draft[property.toLowerCase() + 'Proposal']
@@ -51,7 +51,7 @@ export function localRevisionWorkbench({ name, revisions, css, primitives, editL
           <RenderedLayerBoundary onLayers={onRenderedLayers}>
             <Preview className={border ? borderClass(border, draft) : undefined}
             style={{ borderColor, borderWidth: border ? borderWidthOverride(border, draft) : undefined,
-              backgroundColor: background ? background.value : undefined, color: text ? text.value : undefined }} />
+              backgroundColor: background, color: text }} />
           </RenderedLayerBoundary>
           {proposals.map(({ property, primitive }) => <p key={property} role="status" className="text-xs text-muted-foreground">Proposed token: {borderProposalName(name, property)} → {primitive}</p>)}
         </div>

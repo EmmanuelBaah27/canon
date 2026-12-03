@@ -3,8 +3,9 @@ import { execFileSync } from 'node:child_process'
 import { lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { borderVisibleByDefault, discoverColorSlots, variantBranches, visualChanges, visualControls } from '../src/canon/visual-source.ts'
+import { borderVisibleByDefault, discoverColorSlots, importedColorPalette, importedSemanticColors, variantBranches, visualChanges, visualControls } from '../src/canon/visual-source.ts'
 import { borderProposalName } from '../src/canon/semantic-token-name.ts'
+import { colorOpacity, sourceColorOpacity } from '../src/canon/color-trial.ts'
 
 type Config = Parameters<typeof visualControls>[2]
 type Change = { path: string; before: string; after: string }
@@ -170,6 +171,7 @@ function collectSourceEdits(editedSource: string, theme: string, { values, confi
       visualDraft(ownedSource, theme, { ...configuration, dark, medium }, values.visualSlots, range).spans))
     : []
   const definitions = new Map<string, string>()
+  const colorChoices: { property: string; shade: string; opacity: number; options: { name: string; light?: string; dark?: string }[] }[] = []
   const add = (offset: number, before: string, after: string) => {
     if (before === after) return
     if (offset < 0 || part.slice(offset, offset + before.length) !== before) throw new Error('The edit cannot be mapped to one source location.')
@@ -226,17 +228,64 @@ function collectSourceEdits(editedSource: string, theme: string, { values, confi
     ['Border', slots.border, 'border'], ['Background', slots.background, 'bg'], ['Text', slots.text, 'text'], ['Icon', undefined, 'text'],
   ] as const) {
     const trial = values[`try${property}Color`]
-    if (typeof trial !== 'string' || trial === 'current') continue
+    const opacity = colorOpacity(values[`try${property}Opacity`])
+    const shadeChanged = typeof trial === 'string' && trial !== 'current'
+    if (!shadeChanged && opacity === undefined) continue
     if (property === 'Border' && (!border || !(values.borderVisible ?? visibleByDefault))) continue
+    const suffix = (amount: number | undefined) => amount === undefined || amount === 100 ? ''
+      : Number.isInteger(amount) ? `/${amount}` : `/[${amount}%]`
+    const applyColor = (token?: string) => {
+      if (slot) {
+        const selectedOpacity = opacity ?? sourceColorOpacity(slot.original)
+        const original = slot.original.replace(/\/\d+(?:\.\d+)?$|\/\[\d+(?:\.\d+)?%\]$/, '')
+        const utility = (token ? `${slot.context}${prefix}-${token}` : original) + suffix(selectedOpacity)
+        const pending = spans.find((span) => span.offset === slot.offset + (range?.start ?? 0) && span.before === slot.original)
+        if (pending) pending.after = utility
+        else if (property === 'Border' && !visibleByDefault) setBorderColor(utility)
+        else add(slot.offset, slot.original, utility)
+      } else if (property === 'Icon') {
+        const candidates = [...part.matchAll(/(?:\[&_svg\]:|data-\[variant=destructive\]:\*:\[svg\]:)text-[\w-]+(?:\/\d+|\/\[\d+(?:\.\d+)?%\])?/g)]
+        if (candidates.length !== 1) throw new Error('This icon color has no unique source binding.')
+        const match = candidates[0]
+        const selectedOpacity = opacity ?? sourceColorOpacity(match[0])
+        const utility = match[0].replace(/text-([\w-]+)(?:\/\d+|\/\[\d+(?:\.\d+)?%\])?$/, (_, current) => 'text-' + (token ?? current) + suffix(selectedOpacity))
+        add(match.index, match[0], utility)
+      } else throw new Error(`This ${property.toLowerCase()} color has no exact source binding.`)
+    }
+    if (!shadeChanged) {
+      applyColor()
+      continue
+    }
+    const light = importedSemanticColors(theme)
+    const dark = importedSemanticColors(theme, true)
+    const options = [...new Set([...Object.keys(light), ...Object.keys(dark)])].map((name) =>
+      ({ name, light: light[name], dark: dark[name] }))
+    if (options.length) colorChoices.push({ property, shade: trial, opacity: opacity ?? sourceColorOpacity(slot?.original), options })
+    const existingRole = values[`use${property}Semantic`]
+    if (existingRole !== undefined && existingRole !== '' && existingRole !== '@shade') {
+      if (!options.some(({ name }) => name === existingRole) || typeof existingRole !== 'string') {
+        throw new Error('Choose an existing semantic color from the approved source.')
+      }
+      applyColor(existingRole)
+      continue
+    }
     const proposal = values[property.toLowerCase() + 'Proposal']
     if (!proposal || typeof proposal !== 'object' || !('primitive' in proposal) || proposal.primitive !== trial) {
+      if (!Object.keys(importedColorPalette(theme, configuration?.dark)).length
+        && Object.hasOwn(importedSemanticColors(theme, configuration?.dark), trial) && slot) {
+        applyColor(trial)
+      }
       continue
     }
     if (!/^[a-z]+(?:-[a-z]+)*(?:-\d+)?$/.test(trial)) throw new Error('The trial does not identify a supported primitive.')
-    const primitive = `--color-${trial}`
+    const primitive = trial.startsWith('primitive-') ? `--${trial}` : `--color-${trial}`
     if (!theme.includes(primitive + ':') && !(/@import\s+["']tailwindcss["']/.test(theme)
       && /^(?:(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-(?:50|[1-9]00|950)|black|white)$/.test(trial))) {
       throw new Error('The proposed primitive is missing from the connected theme.')
+    }
+    if (existingRole === '@shade') {
+      applyColor(trial.startsWith('primitive-') ? `[var(${primitive})]` : trial)
+      continue
     }
     const qualifiers = [slot?.variant, slot?.size, ...slot?.context.split(':') ?? []].filter((value) => value && value !== 'default')
     const token = borderProposalName(name, [property, ...qualifiers].join('-'))
@@ -244,22 +293,9 @@ function collectSourceEdits(editedSource: string, theme: string, { values, confi
     const saved = theme.match(new RegExp(`${token}\\s*:\\s*([^;]+);`))
     if (saved && saved[1].trim() !== definition) throw new Error(`The semantic token ${token} already has a different value.`)
     if (!saved) definitions.set(token, definition)
-    if (slot) {
-      const utility = `${slot.context}${prefix}-${token.slice(8)}`
-      const opacitySpans = property === 'Background' ? spans.filter((span) =>
-        span.offset === slot.offset + (range?.start ?? 0) && span.before === slot.original) : []
-      if (opacitySpans.length) {
-        for (const span of opacitySpans) span.after = utility + '/' + span.after.split('/').at(-1)
-      } else if (property === 'Border' && !visibleByDefault) setBorderColor(utility)
-      else add(slot.offset, slot.original, utility)
-    } else if (property === 'Icon') {
-      const candidates = [...part.matchAll(/(?:\[&_svg\]:|data-\[variant=destructive\]:\*:\[svg\]:)text-[\w-]+/g)]
-      if (candidates.length !== 1) throw new Error('This icon color has no unique source binding.')
-      const match = candidates[0]
-      add(match.index, match[0], match[0].replace(/text-[\w-]+$/, 'text-' + token.slice(8)))
-    } else throw new Error(`This ${property.toLowerCase()} color has no exact source binding.`)
+    applyColor(token.slice(8))
   }
-  return { spans, definitions }
+  return { spans, definitions, colorChoices }
 }
 
 type SourcePlan = { root: string; commit: string; path: string; source: string; editedSource: string; tokenPaths: string[] }
@@ -269,7 +305,7 @@ export function planDraftSourceEdits({ root, commit, path, source, editedSource,
   const theme = themes.map(({ before }) => before).join('\n')
   const spans = new Map<number, Span>()
   const definitions = new Map<string, string>()
-  for (const target of targets) {
+  const colorChoices = targets.flatMap((target, index) => {
     const edits = collectSourceEdits(editedSource, theme, target)
     for (const span of edits.spans) {
       const previous = spans.get(span.offset)
@@ -284,8 +320,8 @@ export function planDraftSourceEdits({ root, commit, path, source, editedSource,
       }
       definitions.set(token, value)
     }
-  }
-  // A color trial previews an opaque primitive, so its source replacement does not copy an old opacity suffix.
+    return edits.colorChoices.map((choice) => ({ ...choice, target: index, name: target.name }))
+  })
   const after = applySpans(editedSource, [...spans.values()])
   const changes: Change[] = source === after ? [] : [{ path, before: source, after }]
   if (definitions.size) {
@@ -297,7 +333,7 @@ export function planDraftSourceEdits({ root, commit, path, source, editedSource,
     const text = [...definitions].map(([token, value]) => `\n  ${token}: ${value};`).join('')
     changes.push({ ...owner, after: owner.before.slice(0, offset) + text + owner.before.slice(offset) })
   }
-  return { changes, semanticTokens: [...definitions].map(([name, value]) => ({ name, value })) }
+  return { changes, semanticTokens: [...definitions].map(([name, value]) => ({ name, value })), colorChoices }
 }
 
 export function planSourceEdits(input: SourcePlan & SourceTarget) {

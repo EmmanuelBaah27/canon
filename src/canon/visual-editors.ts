@@ -2,8 +2,8 @@ import type { DerivedControl } from '../../packages/runtime/src/control-derivati
 
 import { borderVisibleByDefault } from './visual-source'
 
-export type ColorEditor = 'Background' | 'Text' | 'Icon'
-export type BorderEvidence = { original?: string; enabledColor?: string; themeColors?: Record<string, string>; choices: string[]; width?: number; primitives?: Record<string, string>; colors?: Partial<Record<ColorEditor, string>> }
+import { colorPreview, type BorderEvidence } from './color-trial'
+export { colorOpacity, colorPreview, primitiveBorderTrial, sourceColorOpacity, type BorderEvidence, type ColorEditor, type ColorProperty } from './color-trial'
 const borderWidths = ['1', '2', '4', '8']
 
 export { borderProposalName } from './semantic-token-name'
@@ -39,13 +39,9 @@ export function borderClass(border: BorderEvidence, values: Record<string, unkno
   return selected !== border.original && border.choices.includes(selected) ? selected : undefined
 }
 
-export function primitiveBorderTrial(border: BorderEvidence, value: unknown) {
-  if (typeof value !== 'string' || !border.primitives || !Object.hasOwn(border.primitives, value)) return
-  return { primitive: value, value: border.primitives[value] }
-}
 
 export function borderColorOverride(border: BorderEvidence, values: Record<string, unknown>) {
   if (!(values.borderVisible ?? borderVisibleByDefault(border.original, border.width))) return
-  return primitiveBorderTrial(border, values.tryBorderColor)?.value
+  return colorPreview(border, values, 'Border')
     ?? (values.borderVisible === true && !borderVisibleByDefault(border.original) ? 'currentColor' : undefined)
 }

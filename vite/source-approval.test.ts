@@ -9,7 +9,7 @@ test('keeps a generic component edit in review, then applies the exact patch and
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'canon-source-review-')))
   const git = (...args: string[]) => execFileSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], { cwd: root, encoding: 'utf8', stdio: 'pipe' })
   const path = 'notice.tsx'
-  const theme = '@theme inline {\n  --color-panel: white;\n  --color-line: gray;\n  --color-gray-500: gray;\n}\n'
+  const theme = '@theme inline {\n  --color-panel: #ffffff;\n  --color-line: gray;\n  --color-gray-500: gray;\n}\n:root { --primitive-purple-700: #6d28d9; }\n'
   const before = 'export function Notice() { return <div className="border border-line bg-panel" /> }'
   try {
     git('init')
@@ -19,6 +19,24 @@ test('keeps a generic component edit in review, then applies the exact patch and
     git('-c', 'user.email=canon@example.test', '-c', 'user.name=Canon', 'commit', '-m', 'Add shared notice')
     const commit = git('rev-parse', 'HEAD').trim()
     const source = pinnedText(root, commit, path)
+    const rawPrimitive = planSourceEdits({
+      root, commit, path, source, editedSource: source, tokenPaths: ['theme.css'], name: 'Notice', configuration: {},
+      values: { tryBackgroundColor: 'primitive-purple-700', backgroundProposal: { primitive: 'primitive-purple-700' } },
+    })
+    expect(rawPrimitive.find(({ path }) => path === 'theme.css')?.after)
+      .toContain('--color-notice-background: var(--primitive-purple-700);')
+    const reusedRole = planSourceEdits({
+      root, commit, path, source, editedSource: source, tokenPaths: ['theme.css'], name: 'Notice', configuration: {},
+      values: { tryBackgroundColor: 'primitive-purple-700', tryBackgroundOpacity: 12.5, useBackgroundSemantic: 'panel',
+        backgroundProposal: { primitive: 'primitive-purple-700' } },
+    })
+    expect(reusedRole).toHaveLength(1)
+    expect(reusedRole[0].after).toContain('bg-panel/[12.5%]')
+    const opacityOnly = planSourceEdits({
+      root, commit, path, source, editedSource: source, tokenPaths: ['theme.css'], name: 'Notice', configuration: {},
+      values: { tryBackgroundOpacity: 0 },
+    })
+    expect(opacityOnly[0].after).toContain('bg-panel/0')
     const changes = planSourceEdits({
       root, commit, path, source, editedSource: source, tokenPaths: ['theme.css'], name: 'Notice', configuration: {},
       values: { borderWidth: '2', tryBackgroundColor: 'gray-500', backgroundProposal: { primitive: 'gray-500' } },
