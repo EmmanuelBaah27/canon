@@ -116,50 +116,6 @@
   --color-white: var(--primitive-white);
 
   /* Semantic shade families, such as primary-700. */
-  --color-primary-50: var(--primitive-neutral-50);
-  --color-primary-100: var(--primitive-neutral-100);
-  --color-primary-200: var(--primitive-neutral-200);
-  --color-primary-300: var(--primitive-neutral-300);
-  --color-primary-400: var(--primitive-neutral-400);
-  --color-primary-500: var(--primitive-neutral-500);
-  --color-primary-600: var(--primitive-neutral-600);
-  --color-primary-700: var(--primitive-neutral-700);
-  --color-primary-800: var(--primitive-neutral-800);
-  --color-primary-900: var(--primitive-neutral-900);
-  --color-primary-950: var(--primitive-neutral-950);
-  --color-secondary-50: var(--primitive-neutral-50);
-  --color-secondary-100: var(--primitive-neutral-100);
-  --color-secondary-200: var(--primitive-neutral-200);
-  --color-secondary-300: var(--primitive-neutral-300);
-  --color-secondary-400: var(--primitive-neutral-400);
-  --color-secondary-500: var(--primitive-neutral-500);
-  --color-secondary-600: var(--primitive-neutral-600);
-  --color-secondary-700: var(--primitive-neutral-700);
-  --color-secondary-800: var(--primitive-neutral-800);
-  --color-secondary-900: var(--primitive-neutral-900);
-  --color-secondary-950: var(--primitive-neutral-950);
-  --color-accent-50: var(--primitive-neutral-50);
-  --color-accent-100: var(--primitive-neutral-100);
-  --color-accent-200: var(--primitive-neutral-200);
-  --color-accent-300: var(--primitive-neutral-300);
-  --color-accent-400: var(--primitive-neutral-400);
-  --color-accent-500: var(--primitive-neutral-500);
-  --color-accent-600: var(--primitive-neutral-600);
-  --color-accent-700: var(--primitive-neutral-700);
-  --color-accent-800: var(--primitive-neutral-800);
-  --color-accent-900: var(--primitive-neutral-900);
-  --color-accent-950: var(--primitive-neutral-950);
-  --color-muted-50: var(--primitive-neutral-50);
-  --color-muted-100: var(--primitive-neutral-100);
-  --color-muted-200: var(--primitive-neutral-200);
-  --color-muted-300: var(--primitive-neutral-300);
-  --color-muted-400: var(--primitive-neutral-400);
-  --color-muted-500: var(--primitive-neutral-500);
-  --color-muted-600: var(--primitive-neutral-600);
-  --color-muted-700: var(--primitive-neutral-700);
-  --color-muted-800: var(--primitive-neutral-800);
-  --color-muted-900: var(--primitive-neutral-900);
-  --color-muted-950: var(--primitive-neutral-950);
   --color-destructive-50: var(--primitive-red-50);
   --color-destructive-100: var(--primitive-red-100);
   --color-destructive-200: var(--primitive-red-200);
@@ -192,16 +148,6 @@
   --color-warning-700: var(--primitive-orange-700);
   --color-warning-800: var(--primitive-orange-800);
   --color-warning-900: var(--primitive-orange-900);
-  --color-signal-50: var(--primitive-blue-50);
-  --color-signal-100: var(--primitive-blue-100);
-  --color-signal-200: var(--primitive-blue-200);
-  --color-signal-300: var(--primitive-blue-300);
-  --color-signal-400: var(--primitive-blue-400);
-  --color-signal-500: var(--primitive-blue-500);
-  --color-signal-600: var(--primitive-blue-600);
-  --color-signal-700: var(--primitive-blue-700);
-  --color-signal-800: var(--primitive-blue-800);
-  --color-signal-900: var(--primitive-blue-900);
 
   /* Decorative semantic shade families. */
   --color-decorative-yellow-50: var(--primitive-yellow-50);
@@ -370,8 +316,8 @@
   --color-card-foreground: var(--primitive-neutral-900);
   --color-popover: var(--primitive-white);
   --color-popover-foreground: var(--primitive-neutral-900);
-  --color-primary: var(--primitive-neutral-800);
-  --color-primary-foreground: var(--primitive-neutral-50);
+  --color-primary: var(--primitive-blue-700);
+  --color-primary-foreground: var(--primitive-white);
   --color-secondary: var(--primitive-neutral-100);
   --color-secondary-foreground: var(--primitive-neutral-900);
   --color-muted: var(--primitive-neutral-100);
@@ -556,7 +502,7 @@
   --color-card-foreground: var(--primitive-neutral-50);
   --color-popover: var(--primitive-neutral-800);
   --color-popover-foreground: var(--primitive-neutral-50);
-  --color-primary: var(--primitive-neutral-50);
+  --color-primary: var(--primitive-blue-300);
   --color-primary-foreground: var(--primitive-neutral-950);
   --color-secondary: var(--primitive-neutral-900);
   --color-secondary-foreground: var(--primitive-neutral-50);
