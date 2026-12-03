@@ -9,6 +9,7 @@ import {
   type RepositoryConnection,
 } from '@canon/core';
 import { getRepositorySource, readGit } from './connect';
+import { posix } from 'node:path';
 
 type Role = DesignSystemCandidate['role'];
 interface TreeEntry { mode: string; type: string; path: string }
@@ -55,6 +56,43 @@ function pathExistsAsRegularSource(path: string, entries: TreeEntry[]): boolean 
   return entries.some((entry) => entry.path === path || entry.path.startsWith(`${path}/`));
 }
 
+function isCssLink(entry: TreeEntry): boolean {
+  return entry.mode === '120000' && entry.type === 'blob' && entry.path.endsWith('.css');
+}
+
+async function resolveCssLink(root: string, commit: string, entries: Map<string, TreeEntry>, start: string): Promise<string> {
+  let path = start;
+  const visited = new Set<string>();
+  while (entries.get(path)?.mode === '120000') {
+    if (visited.has(path) || visited.size >= 32) throw new Error(`CSS token link is circular or too deep: ${start}`);
+    visited.add(path);
+    const target = await readGit(root, ['show', `${commit}:${path}`]);
+    if (!target || posix.isAbsolute(target) || /[\r\n\0\\]/.test(target)) throw new Error(`CSS token link leaves the repository or has an invalid target: ${start}`);
+    path = posix.normalize(posix.join(posix.dirname(path), target));
+    if (path === '..' || path.startsWith('../') || path.split('/').some((part) => part.toLowerCase() === '.git')) throw new Error(`CSS token link leaves the repository: ${start}`);
+  }
+  const entry = entries.get(path);
+  if (!entry || entry.type !== 'blob' || !/^100(?:644|755)$/.test(entry.mode) || !path.endsWith('.css')) {
+    throw new Error(`CSS token link target is not a committed CSS file: ${start}`);
+  }
+  return path;
+}
+
+export async function readApprovedCssTokens(connection: RepositoryConnection) {
+  const source = await getRepositorySource(connection);
+  const approval = approvals.get(connection.id);
+  if (!approval || approval.sourceCommit !== source.commit) throw new Error('Reconnect and approve the current design system before viewing its tokens');
+  const entries = await committedTree(source.root, source.commit);
+  const byPath = new Map(entries.map((entry) => [entry.path, entry]));
+  return Promise.all(entries.filter((entry) => entry.path.endsWith('.css')
+    && (/^100(?:644|755)$/.test(entry.mode) || isCssLink(entry))
+    && approval.manifest.tokens.some((path) => entry.path === path || entry.path.startsWith(`${path}/`)))
+    .map(async ({ path, mode }) => {
+      const target = mode === '120000' ? await resolveCssLink(source.root, source.commit, byPath, path) : path;
+      return { path, target, css: await readGit(source.root, ['show', `${source.commit}:${target}`]) };
+    }));
+}
+
 function explicitCandidates(manifest: DesignSystemManifest): DesignSystemCandidate[] {
   return (['tokens', 'components', 'rules'] as const).flatMap((role) => manifest[role].map((path) => ({
     path, role, confidence: 'explicit' as const, evidence: ['declared in committed root canon.design-system.json'],
@@ -64,6 +102,7 @@ function explicitCandidates(manifest: DesignSystemManifest): DesignSystemCandida
 export async function discoverDesignSystem(connection: RepositoryConnection): Promise<DesignSystemProposal> {
   const source = await getRepositorySource(connection);
   const entries = await committedTree(source.root, source.commit);
+  const byPath = new Map(entries.map((entry) => [entry.path, entry]));
   const blobs = regularBlobs(entries);
   const rootManifest = blobs.find((entry) => entry.path === 'canon.design-system.json');
   if (rootManifest) {
@@ -76,8 +115,11 @@ export async function discoverDesignSystem(connection: RepositoryConnection): Pr
     }
     const candidates = explicitCandidates(manifest);
     for (const candidate of candidates) {
-      if (!pathExistsAsRegularSource(candidate.path, blobs)) {
+      if (!pathExistsAsRegularSource(candidate.path, blobs) && !(candidate.role === 'tokens' && entries.some((entry) => entry.path === candidate.path && isCssLink(entry)))) {
         throw new Error(`Manifest path is not committed regular source: ${candidate.path}`);
+      }
+      if (candidate.role === 'tokens' && byPath.get(candidate.path)?.mode === '120000') {
+        await resolveCssLink(source.root, source.commit, byPath, candidate.path);
       }
     }
     return DesignSystemProposalSchema.parse({
@@ -87,8 +129,13 @@ export async function discoverDesignSystem(connection: RepositoryConnection): Pr
 
   const candidates: DesignSystemCandidate[] = [];
   const ambiguities: DesignSystemProposal['ambiguities'] = [];
-  for (const entry of blobs) {
+  for (const entry of [...blobs, ...entries.filter(isCssLink)]) {
     const classification = roleEvidence(entry.path);
+    if (isCssLink(entry) && (classification.roles.length !== 1 || classification.roles[0] !== 'tokens')) continue;
+    if (isCssLink(entry)) {
+      try { await resolveCssLink(source.root, source.commit, byPath, entry.path); }
+      catch { continue; }
+    }
     if (classification.roles.length > 1) {
       ambiguities.push({ path: entry.path, roles: classification.roles, evidence: classification.evidence });
     } else if (classification.roles.length === 1) {
@@ -125,9 +172,16 @@ export async function approveDesignSystemProposal(input: ApproveDesignSystemProp
     throw new Error('Design-system proposal is stale because the source commit changed');
   }
   const manifest = DesignSystemManifestSchema.parse(input.manifest);
-  const entries = regularBlobs(await committedTree(source.root, proposal.sourceCommit));
+  const committed = await committedTree(source.root, proposal.sourceCommit);
+  const entries = regularBlobs(committed);
+  const byPath = new Map(committed.map((entry) => [entry.path, entry]));
   for (const path of [...manifest.tokens, ...manifest.components, ...manifest.rules]) {
-    if (!pathExistsAsRegularSource(path, entries)) throw new Error(`Approved manifest path is not committed regular source: ${path}`);
+    if (!pathExistsAsRegularSource(path, entries) && !(manifest.tokens.includes(path) && committed.some((entry) => entry.path === path && isCssLink(entry)))) {
+      throw new Error(`Approved manifest path is not committed regular source: ${path}`);
+    }
+    if (manifest.tokens.includes(path) && byPath.get(path)?.mode === '120000') {
+      await resolveCssLink(source.root, proposal.sourceCommit, byPath, path);
+    }
   }
   const finalCommit = (await readGit(source.root, ['rev-parse', '--verify', 'HEAD^{commit}'])).trim();
   if (finalCommit !== proposal.sourceCommit) throw new Error('Design-system proposal became stale during approval');
@@ -144,4 +198,14 @@ export async function approveDesignSystemProposal(input: ApproveDesignSystemProp
 export function getApprovedDesignSystem(repositoryId: string): ApprovedDesignSystem | undefined {
   const approved = approvals.get(repositoryId);
   return approved ? ApprovedDesignSystemSchema.parse(approved) : undefined;
+}
+
+export async function restoreApprovedDesignSystem(connection: RepositoryConnection, record: ApprovedDesignSystem): Promise<void> {
+  const approved = ApprovedDesignSystemSchema.parse(record);
+  const source = await getRepositorySource(connection);
+  const liveCommit = (await readGit(source.root, ['rev-parse', '--verify', 'HEAD^{commit}'])).trim();
+  if (approved.repositoryId !== connection.id || approved.sourceCommit !== source.commit || liveCommit !== source.commit) {
+    throw new Error('The stored design-system approval does not match the current checkout');
+  }
+  approvals.set(approved.repositoryId, approved);
 }

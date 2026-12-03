@@ -1,4 +1,4 @@
-interface CssDeclaration { property: string; value: string }
+interface CssDeclaration { property: string; value: string; scopes?: string[] }
 interface CssSource { declarations: CssDeclaration[]; imports: string[]; urls: string[] }
 
 /** Keep offsets unchanged so declaration values can retain the exact source text. */
@@ -69,10 +69,11 @@ function dependencyValue(value: string): string {
 }
 
 /** Parse boundaries outside strings/comments/functions; never evaluate stylesheets. */
-export function parseCssSource(text: string): CssSource {
+export function parseCssSource(text: string, includeScopes = false): CssSource {
   const css = maskComments(text);
   const declarations: CssDeclaration[] = [];
   const imports: string[] = [];
+  const scopes: string[] = [];
   function statement(start: number, end: number): void {
     const segment = css.slice(start, end);
     const importPrefix = /^\s*@import(?=\s|["'])\s*/i.exec(segment);
@@ -90,7 +91,7 @@ export function parseCssSource(text: string): CssSource {
       return;
     }
     const declaration = /^\s*([\w-]+)\s*:/.exec(segment);
-    if (declaration) declarations.push({ property: declaration[1], value: text.slice(start + declaration[0].length, end).trim() });
+    if (declaration) declarations.push({ property: declaration[1], value: text.slice(start + declaration[0].length, end).trim(), ...(includeScopes && { scopes: [...scopes] }) });
   }
   let start = 0;
   let depth = 0;
@@ -104,7 +105,12 @@ export function parseCssSource(text: string): CssSource {
     else if (char === '(') depth++;
     else if (char === ')') depth--;
     else if (depth === 0 && (char === ';' || char === '{' || char === '}')) {
-      if (char !== '{') statement(start, index);
+      if (char === '{') {
+        if (includeScopes) scopes.push(css.slice(start, index).trim());
+      } else {
+        statement(start, index);
+        if (char === '}') scopes.pop();
+      }
       start = index + 1;
     }
   }

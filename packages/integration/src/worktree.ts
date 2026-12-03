@@ -50,14 +50,15 @@ export async function publishBranch(source: string, isolated: string, proposal: 
 export function assertTreePath(path: string): void {
   if (!path || path.includes('\0') || path.includes('\\') || posix.isAbsolute(path) || path.split('/').some((part) => part === '..' || part === '.' || !part) || path.split('/').some((part) => part.toLowerCase() === '.git')) throw new Error('Unsafe repository path or containment escape');
 }
-export async function tree(root: string, commit: string): Promise<Map<string, { mode: string; hash: string }>> {
+export async function tree(root: string, commit: string, { allowUnchangedLinks = false } = {}): Promise<Map<string, { mode: string; hash: string }>> {
   if (!/^[0-9a-f]{40,64}$/.test(commit)) throw new Error('Expected full source commit');
   const entries = new Map<string, { mode: string; hash: string }>();
   for (const record of (await git(root, ['ls-tree', '-r', '-z', commit])).split('\0').filter(Boolean)) {
     const match = /^(\d+) (?:blob|commit) ([0-9a-f]+)\t([\s\S]+)$/.exec(record);
     if (!match) throw new Error('Invalid source tree');
-    const [, mode, hash, path] = match; assertTreePath(path);
-    if (mode !== '100644' && mode !== '100755') throw new Error('Symlink or submodule source tree is unsupported for integration');
+    const [, mode, hash, path] = match;
+    assertTreePath(path);
+    if (mode !== '100644' && mode !== '100755' && !(allowUnchangedLinks && (mode === '120000' || mode === '160000'))) throw new Error('Symlink or submodule source tree is unsupported for integration');
     entries.set(path, { mode, hash });
   }
   return entries;

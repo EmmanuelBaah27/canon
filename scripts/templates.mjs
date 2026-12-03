@@ -165,7 +165,7 @@ export function scaffold({ slug, kind, name, idea, size, date }) {
   return {
     'index.ts': entry(opts),
     [`${slug}.tsx`]: body,
-    'film.ts': film(slug, scenes[kind](slug), VIDEOS[kind], kind === 'explainer' ? "{ '--canvas': 'var(--background)' }" : '{}'),
+    'film.ts': film(slug, scenes[kind](slug), VIDEOS[kind], kind === 'explainer' ? "{ '--color-canvas': 'var(--color-background)' }" : '{}'),
   }
 }
 

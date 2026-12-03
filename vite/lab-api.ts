@@ -114,6 +114,14 @@ interface RuntimeApi {
   findingToIssue: (finding: import('../packages/core/src/schemas.ts').DesignFinding) => import('../packages/core/src/schemas.ts').Issue
 }
 
+interface ConnectedTypographyApi {
+  saveConnectedColor: (connection: RepositoryConnection, path: string, name: string, before: string, value: string) => Promise<object>
+  connectedTokens: (connection: RepositoryConnection) => Promise<{ name: string; value: string; path: string; dark: boolean }[]>
+  connectedTypography: (connection: RepositoryConnection) => Promise<object[]>
+  saveConnectedTypography: (connection: RepositoryConnection, name: string, values: unknown) => Promise<object>
+  applyConnectedTypography: (connection: RepositoryConnection, id: string) => Promise<object>
+}
+
 const send = (res: ServerResponse, status: number, body: object) => {
   res.statusCode = status
   res.setHeader('content-type', 'application/json')
@@ -419,6 +427,26 @@ export function labApi(root: string): Plugin {
               options: [{ id: 'open', props: { open: true } }, { id: 'closed', props: { open: false } }],
             })
             return send(res, 200, { previewModule: `/${path}?${query}`, discoveryIssues: discoveryIssues(source), border: border && { ...border, primitives }, layers, axes, visualControls: visual.root.controls, slotEditors: visual.slotEditors })
+          }
+          if (action === 'tokens/list' || action === 'tokens/save-color' || action === 'tokens/apply' || action === 'typography/list' || action === 'typography/save' || action === 'typography/apply') {
+            if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] ?? '')) return send(res, 415, { error: 'Expected JSON' })
+            const repository = await server.ssrLoadModule('/packages/repository/src/index.ts') as RepositoryApi
+            const { getRepositorySource } = await server.ssrLoadModule('/packages/repository/src/connect.ts') as { getRepositorySource: RepositorySourceReader }
+            const restored = await restoreDesignApproval(repository, payload.connection as RepositoryConnection, getRepositorySource)
+            if (!restored) return send(res, 409, { error: 'Approve the current design system before viewing or editing its tokens' })
+            const { connection, approved } = restored
+            if (repository.getApprovedDesignSystem(connection.id)?.sourceCommit !== approved.sourceCommit) {
+              const { restoreApprovedDesignSystem } = await server.ssrLoadModule('/packages/repository/src/design-system.ts') as {
+                restoreApprovedDesignSystem: (connection: RepositoryConnection, approval: ApprovedDesignSystem) => Promise<void>
+              }
+              await restoreApprovedDesignSystem(connection, approved)
+            }
+            const typography = await server.ssrLoadModule('/packages/integration/src/connected-typography.ts') as ConnectedTypographyApi
+            if (action === 'tokens/list') return send(res, 200, { tokens: await typography.connectedTokens(connection) })
+            if (action === 'tokens/save-color') return send(res, 200, await typography.saveConnectedColor(connection, String(payload.path ?? ''), String(payload.name ?? ''), String(payload.before ?? ''), String(payload.value ?? '')))
+            if (action === 'typography/list') return send(res, 200, { styles: await typography.connectedTypography(connection) })
+            if (action === 'typography/save') return send(res, 200, await typography.saveConnectedTypography(connection, String(payload.name ?? ''), payload.values))
+            return send(res, 200, await typography.applyConnectedTypography(connection, String(payload.id ?? '')))
           }
           if (action === 'keep') return send(res, 200, keep(root, String(payload.slug ?? '')))
           if (action === 'toss') return send(res, 200, toss(root, String(payload.slug ?? ''), typeof payload.reason === 'string' ? payload.reason : undefined))
