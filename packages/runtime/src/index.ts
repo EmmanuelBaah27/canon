@@ -5,4 +5,5 @@ export * from './server';
 export * from './approvals';
 export * from './design-validation';
 export * from './control-derivation';
+export * from './generation-compliance';
 export type * from './protocol';
