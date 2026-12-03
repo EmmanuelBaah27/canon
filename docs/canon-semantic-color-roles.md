@@ -8,15 +8,13 @@ The examples show how Canon uses these roles today. The role descriptions guide 
 
 ## Shade families
 
-Choose a numbered shade when editing a color. For example, `primary-700` uses `neutral-700`. The unnumbered role `primary` still sets the default main action color in each theme.
+Choose a numbered shade such as `blue-700` or `neutral-700` for an exact color. Choose a named role such as `primary`, `muted`, or `highlight-background` for a color that follows the theme. The neutral roles share one numbered neutral palette.
 
 | Shade families | Approved palette |
 | --- | --- |
-| `primary`, `secondary`, `accent`, `muted` | Neutral |
 | `destructive` | Red |
 | `success` | Green |
 | `warning` | Orange |
-| `signal` | Blue |
 | `decorative-yellow`, `decorative-purple`, `decorative-pink` | Yellow, purple, and pink |
 
 Each family offers every shade defined in its palette. Surface, text, and outline roles keep their own names and theme values.
@@ -49,8 +47,8 @@ Use these defaults for visual emphasis and soft fills in graphics and illustrati
 
 | Current role | Interface job | Light | Dark | Proposal |
 | --- | --- | --- | --- | --- |
-| `primary` | Main action fill, such as the main button in a dialog | neutral-800 | neutral-50 | Keep |
-| `primary-foreground` | Text and icons on primary action fills | neutral-50 | neutral-950 | Keep |
+| `primary` | Main action fill, such as the main button in a dialog | blue-700 | blue-300 | Keep |
+| `primary-foreground` | Text and icons on primary action fills | white | neutral-950 | Keep |
 | `secondary` | Fill for a lower-priority action | neutral-100 | neutral-900 | Keep |
 | `secondary-foreground` | Text and icons on secondary action fills | neutral-900 | neutral-50 | Keep |
 | `accent` | General emphasis fill retained for existing drafts | neutral-100 | neutral-800 | Keep for compatibility |

@@ -12,6 +12,7 @@ import { ThemeToggle } from './chrome'
 import { HomePicker } from './home-picker'
 import { HomeEmptyState } from './empty-state'
 import { SourceSearchInput } from './source-search'
+import { colorOpacity, withColorOpacity } from './style-color-values'
 
 function TokenName({ name }: { name: string }) {
   return <span data-css-token={name} title={name}>{name.replace(/^--/, '')}</span>
@@ -317,6 +318,8 @@ function ConnectedTokenList({ connection, view, query, scope, searchField }: { c
   const [error, setError] = useState('')
   const [editing, setEditing] = useState<ConnectedToken & { colors: string[] }>()
   const [value, setValue] = useState('')
+  const [opacity, setOpacity] = useState('')
+  const editedValue = withColorOpacity(value, opacity)
   const [saved, setSaved] = useState<{ token: ConnectedToken; draft: SavedTextStyle }>()
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
@@ -334,7 +337,7 @@ function ConnectedTokenList({ connection, view, query, scope, searchField }: { c
       } else if (editing) {
         const draft = await request<SavedTextStyle>('tokens/save-color', {
           method: 'POST', headers,
-          body: JSON.stringify({ connection, path: editing.path, name: editing.name, before: editing.value, value: value.trim() }),
+          body: JSON.stringify({ connection, path: editing.path, name: editing.name, before: editing.value, value: editedValue.trim() }),
         })
         setSaved({ token: editing, draft })
         setEditing(undefined)
@@ -403,6 +406,9 @@ function ConnectedTokenList({ connection, view, query, scope, searchField }: { c
   }
   const primitives = [...primitiveColors.keys()].sort(primitiveOrder.compare)
   const selectedPrimitive = colorReference.exec(value)?.[1]
+  const editingOpacity = editing ? colorOpacity(editing.value) : undefined
+  const selectedColor = catalog?.find((token) => token.name === selectedPrimitive && token.dark === editing?.dark)?.value
+    ?? (selectedPrimitive ? primitiveColors.get(selectedPrimitive) : undefined)
   const originalPrimitive = editing && colorReference.exec(editing.value)?.[1]
   const shown = categoryTokens?.filter((token) => (view !== 'colors' || search || token.scope === scope)
     && `${token.name} ${token.value} ${token.path}`.toLowerCase().includes(search))
@@ -462,18 +468,25 @@ function ConnectedTokenList({ connection, view, query, scope, searchField }: { c
     const referencedToken = colorReference.exec(staged ?? original)?.[1]
     const description = token.scope !== 'Primitive' && primitiveNames.length
       ? primitiveNames.join(', ') : referencedToken ?? (swatches.length ? swatches.join(', ') : staged ?? original)
+    const percentages = [...new Set(swatches.flatMap((swatch) => {
+      const opacity = colorOpacity(swatch)
+      return opacity === undefined ? [] : [opacity + '%']
+    }))]
+    const opacityLabel = percentages.length ? ' · ' + percentages.join(', ') : ''
     const content = <>
       {swatches.map((color) => <PrimitiveSwatch key={color} color={color} />)}
-      <code className="break-all text-muted-500 dark:text-muted-foreground">
+      <code className="break-all text-neutral-500 dark:text-muted-foreground">
         {description.startsWith('--') ? description.split(', ').map((reference, index) => (
           <span key={reference}>{index > 0 && ', '}<TokenName name={reference} /></span>
-        )) : description}
+        )) : description}{opacityLabel}
       </code>
     </>
     return editable
       ? <Button variant="ghost" className="h-auto max-w-full justify-start whitespace-normal px-2 py-1 text-left font-mono text-small-regular active:not-aria-[haspopup]:scale-99 motion-reduce:active:not-aria-[haspopup]:scale-100 motion-reduce:transition-none"
-          title={staged ?? original} aria-label={`Edit ${name} (${theme}): ${description}`}
-          disabled={busy || Boolean(saved)} onClick={() => { setEditing(target); setValue(target.value); setError('') }}>{content}</Button>
+          title={staged ?? original} aria-label={`Edit ${name} (${theme}): ${description}${opacityLabel}`}
+          disabled={busy || Boolean(saved)} onClick={() => {
+            setEditing(target); setValue(target.value); setOpacity(String(colorOpacity(target.value) ?? '')); setError('')
+          }}>{content}</Button>
       : <div className="flex items-center gap-2 px-2 py-2" title={staged ?? original}>{content}</div>
   }
   return (
@@ -511,7 +524,7 @@ function ConnectedTokenList({ connection, view, query, scope, searchField }: { c
                 const staged = target && saved?.token === target ? saved.draft.values[0] : undefined
                 const displayed = staged && isColor(staged) ? staged : color
                 const names = [...new Set(sources.map(({ name }) => name))].join(', ')
-                const content = <><PrimitiveSwatch color={displayed} /><code className="break-all text-muted-500 dark:text-muted-foreground">{displayed}</code></>
+                const content = <><PrimitiveSwatch color={displayed} /><code className="break-all text-neutral-500 dark:text-muted-foreground">{displayed}</code></>
                 return <tr key={color} className="font-mono">
                   <th scope="row" className="px-4 py-2 font-normal">{names.split(', ').map((name, index) => (
                     <span key={name}>{index > 0 && ', '}<TokenName name={name} /></span>
@@ -539,7 +552,7 @@ function ConnectedTokenList({ connection, view, query, scope, searchField }: { c
         description={editing && isDirectColor(editing.value) && colorScope(editing) !== 'Primitive' ? 'Save creates a primitive and links this token to it for review.'
           : editing && editing.colors.length > 1 ? 'This token currently follows different colors by theme. Choosing a primitive here sets one color across themes.'
           : 'Save this color change for review.'}
-        busy={busy} error={error} canSave={Boolean(value.trim() && value.trim() !== editing?.value)}
+        busy={busy} error={error} canSave={Boolean(editedValue.trim() && editedValue.trim() !== editing?.value)}
         close={() => { setEditing(undefined); setError('') }} save={() => void submit(false)}>
         {editing && (isDirectColor(editing.value) ? (
           <label className="flex flex-col gap-1 text-small-regular">
@@ -547,7 +560,8 @@ function ConnectedTokenList({ connection, view, query, scope, searchField }: { c
             <Input disabled={busy} value={value} onChange={(event) => setValue(event.target.value)} />
           </label>
         ) : (
-          <div className="flex flex-col gap-1 text-small-regular">
+          <div className="flex flex-col gap-4 text-small-regular">
+            <div className="flex flex-col gap-2">
             <span>Primitive</span>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -573,6 +587,20 @@ function ConnectedTokenList({ connection, view, query, scope, searchField }: { c
                 </DropdownMenuRadioGroup>
               </DropdownMenuContent>
             </DropdownMenu>
+            </div>
+            {editingOpacity !== undefined && (
+              <>
+              <label className="flex flex-col gap-2">
+                Opacity (%)
+                <Input type="number" min={0} max={100} step="any" disabled={busy} value={opacity}
+                  onChange={(event) => setOpacity(event.target.value)} />
+              </label>
+                <span className="flex items-center gap-2">
+                  <PrimitiveSwatch color={selectedColor && editedValue ? editedValue.replace(/var\([^)]+\)/, selectedColor) : undefined} />
+                  Preview
+                </span>
+              </>
+            )}
           </div>
         ))}
       </StyleEditDialog>

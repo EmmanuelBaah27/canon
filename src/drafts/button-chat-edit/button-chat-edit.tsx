@@ -1,12 +1,12 @@
 import { localRevisionWorkbench } from '@/canon/local-revision-workbench'
 import { workspaceRevisions } from '@/canon/workspace-revisions'
+import { importedThemeColors } from '@/canon/visual-source'
 import css from '@/index.css?raw'
-import theme from 'tailwindcss/theme.css?raw'
 
 const revisions = workspaceRevisions('button-chat-edit')
-const primitives = Object.fromEntries([...theme
-  .matchAll(/--color-([a-z]+-\d+|black|white):\s*(oklch\([^;]+\)|#[\da-f]+);/g)]
-  .map((match) => [match[1], match[2]]))
+const colors = importedThemeColors(css)
+const primitives = Object.fromEntries([...css.matchAll(/--color-([\w-]+-\d+|black|white)\s*:/g)]
+  .flatMap(([, name]) => colors[name] ? [[name, colors[name]]] : []))
 
 export const workbench = localRevisionWorkbench({ name: 'Button', revisions, css, primitives, editLabel: 'background' })
 
