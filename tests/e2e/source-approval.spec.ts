@@ -105,6 +105,14 @@ test('checks and undoes a control repair before applying a separately approved s
     expect(brief).toContain('"conditions"')
     expect(brief).toContain('"dark": false')
     expect(brief).toContain(manifest.source.commit)
+    await page.context().route('https://chatgpt.com/', route =>
+      route.fulfill({ contentType: 'text/html', body: '<title>Chat handoff destination</title>' }))
+    const [chat] = await Promise.all([
+      page.context().waitForEvent('page'),
+      dialog.getByRole('link', { name: 'Open ChatGPT' }).click(),
+    ])
+    await expect(chat).toHaveURL('https://chatgpt.com/')
+    await chat.close()
     const replacement = dialog.getByRole('textbox', { name: 'Proposed replacement class' })
     await replacement.fill('rounded-unknown')
     await dialog.getByRole('button', { name: 'Check repair' }).click()

@@ -15,6 +15,7 @@ export function ControlRepairDialog({ evidence, context, onClose, onStage }: {
   const [after, setAfter] = useState('')
   const [verified, setVerified] = useState<{ after: string; diff: string }>()
   const [message, setMessage] = useState('')
+  const [briefCopied, setBriefCopied] = useState(false)
   const [busy, setBusy] = useState(false)
   const brief = JSON.stringify({ ...context, ...evidence }, null, 2)
   async function check(stage: boolean) {
@@ -47,9 +48,13 @@ export function ControlRepairDialog({ evidence, context, onClose, onStage }: {
         <Button variant="outline" onClick={async () => {
           try {
             await navigator.clipboard.writeText('Find an approved replacement class that restores this Canon control. Return one class value.\n' + brief)
-            setMessage('Chat brief copied.')
+            setBriefCopied(true)
+            setMessage('Chat brief copied. Open chat and paste the brief.')
           } catch { setMessage('Canon could not copy the chat brief.') }
         }}>Copy chat brief</Button>
+        {briefCopied && <Button asChild variant="outline">
+          <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT</a>
+        </Button>}
         <label className="grid gap-2 text-sm">
           Proposed replacement class
           <Input value={after} onChange={event => setAfter(event.target.value)} disabled={busy} />
