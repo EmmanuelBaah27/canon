@@ -49,10 +49,11 @@ export async function externalPreview(snapshot: ExternalSource, source: string, 
         if (id.startsWith('@/') || id.startsWith('.')) {
           const base = id.startsWith('@/') ? resolve(root, packageRoot, 'src', id.slice(2)) : resolve(dirname(importer), id)
           const file = [base, base + '.tsx', base + '.ts', base + '/index.ts'].find((candidate) => {
-            if (!candidate.startsWith(root + '/') || !/\.[jt]sx?$/.test(candidate)) return false
+            const cssModule = candidate.endsWith('.module.css')
+            if (!candidate.startsWith(root + '/') || (!/\.[jt]sx?$/.test(candidate) && !cssModule)) return false
             const relative = posix.normalize(candidate.slice(root.length + 1))
             if (Object.hasOwn(files, relative)) return true
-            if (!id.startsWith('@/') || !relative.startsWith(sourceDir)) return false
+            if ((!id.startsWith('@/') && !cssModule) || !relative.startsWith(sourceDir)) return false
             const entry = execFileSync('git', ['ls-tree', commit, '--', relative], { cwd: root, encoding: 'utf8' })
             if (!/^100(?:644|755) blob [a-f\d]+\t/.test(entry)) return false
             files[relative] = pinned(relative)
@@ -231,12 +232,19 @@ export async function externalPreview(snapshot: ExternalSource, source: string, 
         `
         if (id.startsWith(root + '/') && !id.includes('/node_modules/')) {
           const file = id.slice(root.length + 1)
-          if (Object.hasOwn(files, file)) return files[file]
+          if (Object.hasOwn(files, file)) {
+            const content = files[file]
+            // Keep CSS modules self-contained inside the pinned preview bundle.
+            if (file.endsWith('.module.css') && /[@\\]|\b(?:url\s*\(|composes\s*:)/i.test(content)) {
+              this.error(`External preview requires a self-contained CSS module: ${file}`)
+            }
+            return content
+          }
           this.error(`External preview cannot read unpinned source: ${file}`)
         }
       },
     }],
-    build: { write: false, minify: true, lib: { entry, name: 'CanonPreview', formats: ['iife'] } },
+    build: { write: false, minify: true, lib: { entry, name: 'CanonPreview', cssFileName: 'canon-preview', formats: ['iife'] } },
   })
   const result = Array.isArray(output) ? output[0] : output
   if (!('output' in result)) throw new Error('External preview did not produce a browser bundle.')
@@ -262,7 +270,10 @@ export async function externalPreview(snapshot: ExternalSource, source: string, 
     },
   })
   const candidates = Object.values(files).flatMap((value) => value.match(/[\w!:[\]()./%=-]+/g) ?? [])
+  const moduleCss = result.output.flatMap((asset) =>
+    asset.type === 'asset' && asset.fileName.endsWith('.css') ? [String(asset.source)] : []).join('\n')
   const css = compiler.build([...new Set([...candidates, 'h-10', 'w-full', 'border-0', ...(path === 'src/components/ui/dialog.tsx' ? ['flex', 'flex-col', 'gap-1', 'p-4', 'pr-10', 'pr-12'] : [])])])
+    + '\n' + moduleCss
     + '\nhtml, body { background-color: transparent; }'
     + '\n#preview { min-height: 100vh; display: flex; align-items: center; justify-content: center; }'
     + (catalog ? '\n:root { --catalog-safe-space: calc(var(--spacing, .25rem) * 6); }'
