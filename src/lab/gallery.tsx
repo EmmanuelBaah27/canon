@@ -4,10 +4,9 @@ import { isDraft, useEverything, type Specimen } from '@/specimens'
 import { kindOrder, kinds, type Kind } from '@/specimens/kinds'
 import { cn } from '@/lib/utils'
 import { FitFrame } from './fit-frame'
-import { ThemeToggle } from './chrome'
 import { DraftMenu } from './draft-menu'
 import { KindMenu, type KindFilter } from './kind-menu'
-import { HomePicker } from './home-picker'
+import { HomeHeader } from './home-header'
 import { readConnectedRepository, RepositoryActions } from '@/canon/repository-actions'
 import { TasteReviewPrompt } from './taste-review'
 
@@ -126,15 +125,9 @@ export function Gallery() {
 
   return (
     <div className="min-h-dvh">
-      <header className="flex h-16 w-full items-center gap-4 px-8">
-        <h1 className="text-base-semibold">Canon</h1>
-        {connection && <HomePicker value="components" />}
+      <HomeHeader page="components" connected={Boolean(connection)} actions={<RepositoryActions onConnected={setConnection} />}>
         <KindMenu value={filter} counts={counts} onChange={choose} />
-        <div className="ml-auto flex items-center gap-2">
-          <RepositoryActions onConnected={setConnection} />
-          <ThemeToggle />
-        </div>
-      </header>
+      </HomeHeader>
       <main className="flex w-full flex-col gap-12 px-8">
         <TasteReviewPrompt />
         {everything.length ? (

@@ -253,10 +253,10 @@ export function ConnectedPreview({ draftId, border, previewModule, frame, previe
   )
   return (
     <div ref={attachViewport} data-source-repository={draft.repositoryId} data-source-commit={draft.designSystemCommit}
-      className={cn('flex flex-col items-center gap-4', frame || needsPreviewWidth || icon ? 'w-full' : 'mx-auto w-fit')}>
+      className={cn('flex flex-col items-center gap-4', frame || needsPreviewWidth || icon ? 'w-full' : 'mx-auto w-fit', frame && viewport && 'relative h-full')}>
       {!frame && outline && <LayerHighlight node={outline} viewport={viewport} hovered={outline === hoveredNode} />}
       {frame ? <>
-        <ExternalPreviewFrame frame={frame} onPreviewReady={onPreviewReady} onPreviewError={onPreviewError} onRenderedLayers={onRenderedLayers} gestures={Boolean(viewport)} onSelectLayer={onSelectLayer} props={{ ...content.props, ...overrides, ...previewProps,
+        <ExternalPreviewFrame frame={frame} fillHeight={Boolean(viewport)} dimensions={viewport ? 'hover' : undefined} onPreviewReady={onPreviewReady} onPreviewError={onPreviewError} onRenderedLayers={onRenderedLayers} gestures={Boolean(viewport)} onSelectLayer={onSelectLayer} props={{ ...content.props, ...overrides, ...previewProps,
           style: { ...style, borderWidth: values.borderVisible === false && border?.original ? 0 : style.borderWidth } }} />
       </> : SourceComponent ? <>
         {!needsPreviewWidth && !icon ? componentPreview : (
@@ -288,7 +288,7 @@ export function ConnectedPreview({ draftId, border, previewModule, frame, previe
         {hasWorkspaceUsage && viewport && <Button variant="outline" onClick={() => setOpenUsage(!openUsage)}>
           {openUsage ? 'Close workspace form usage' : 'Open workspace form usage'}
         </Button>}
-      </> : <p role="status">{unavailable ? 'Preview unavailable.' : 'Loading source component…'}</p>}
+      </> : <p role="status">{unavailable ? 'Preview unavailable.' : 'Preparing preview…'}</p>}
       {content.conflict && <p role="status">Multiple preview examples matched. Canon used the next available source.</p>}
     </div>
   )

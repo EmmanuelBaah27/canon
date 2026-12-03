@@ -40,6 +40,10 @@ type PreviewEditors = {
   slotEditors?: { slot: string; controls: VisualControl[]; editor?: BorderEvidence }[]
   error?: string
 }
+const overlayMotionAxis: PreviewAxis = {
+  id: 'state', defaultId: 'open',
+  options: [{ id: 'open', props: { open: true } }, { id: 'closed', props: { open: false } }],
+}
 type PreviewSnapshot = PreviewEditors & {
   draftId: string
   revision?: string
@@ -171,6 +175,7 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
   const commit = source?.designSystemCommit
   const path = source?.manifest.source.path
   const exportName = source?.manifest.source.exportName
+  const [overlayMotion, setOverlayMotion] = useState<{ draftId: string; open: boolean }>()
   const history = importHistory(importRevisions, { path, exportName, draftId: sourceId, commit, repositoryId })
   const head = history.at(-1)
   const historyKey = sourceId && head ? `canon.import-history.${sourceId}.${head.id}` : undefined
@@ -195,6 +200,14 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
   const activeEditors = editors?.draftId === sourceId ? editors : undefined
   const revisionPending = !activeEditors || activeEditors.revision !== revision
   const previewResolved = Boolean(activeEditors?.previewModule || activeEditors?.frame)
+  const hasOverlayMotion = Boolean(
+    activeEditors?.frame && (
+      (path === 'src/components/ui/tooltip.tsx' && exportName === 'Tooltip')
+      || (path === 'src/components/ui/dialog.tsx' && exportName === 'Dialog')
+      || (path === 'src/components/ui/dropdown-menu.tsx' && exportName === 'DropdownMenu')
+    ) || activeEditors?.previewModule && exportName === 'DropdownMenu' && activeEditors.layers?.some(({ id }) => id === 'menu'),
+  )
+  const overlayOpen = overlayMotion?.draftId !== sourceId || overlayMotion?.open !== false
   const discovery = activeEditors?.discoveryIssues
   const issues: Issue[] = [
     ...source?.issues.filter((issue) => (discovery === undefined || !issue.id.startsWith('evidence:'))
@@ -264,20 +277,22 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
     }))
   }, [sourceId, revision, editorKey])
   const previewProps = Object.assign({}, ...axes.map((axis) =>
-    (axis.options.find(({ id }) => id === workingChoices[axis.id]) ?? axis.options.find(({ id }) => id === axis.defaultId))?.props))
+    (axis.options.find(({ id }) => id === workingChoices[axis.id]) ?? axis.options.find(({ id }) => id === axis.defaultId))?.props),
+    hasOverlayMotion ? { open: overlayOpen } : undefined)
   const toolbarControls = new Set<string>(['preview-state', ...axes.map(({ id }) => id),
     ...axes.flatMap(({ options }) => options.flatMap(({ props }) => Object.keys(props)))])
   const dialControls = source?.controls.filter((control) => isPreviewProperty(control) && !toolbarControls.has(control.id)) ?? []
   const border = activeEditors?.border
   const allLayers = activeEditors?.layers ?? (source ? [{ id: 'root', label: source.manifest.name, source: source.manifest.source, editor: border, visualControls: activeEditors?.visualControls }] : [])
   const renderedBase = localWorkbench?.layers ?? (source ? allLayers : [{ id: 'root', label: specimen.name }])
-  const visibleLayers = activeEditors?.layers && previewProps.open === false
+  const visibleLayers = !hasOverlayMotion && activeEditors?.layers && previewProps.open === false
     ? renderedBase.filter(({ id }) => id === 'menu' || id === 'trigger') : renderedBase
   const [rendered, setRendered] = useState<{ draftId: string; layers: RenderedLayer[] }>()
   const updateRenderedLayers = useCallback((children: RenderedLayer[]) => {
+    if (hasOverlayMotion && !overlayOpen) return
     setRendered((current) => current && current.draftId === workbenchId && JSON.stringify(current.layers) === JSON.stringify(children)
       ? current : { draftId: workbenchId, layers: children })
-  }, [workbenchId])
+  }, [hasOverlayMotion, overlayOpen, workbenchId])
   const renderedChildren = rendered?.draftId === workbenchId ? rendered.layers : []
   const layers: WorkbenchLayer[] = visibleLayers.flatMap((layer: WorkbenchLayer) => {
     const current = layer.id === 'item' && partProps.item?.variant === 'default' ? { ...layer, editor: undefined } : layer
@@ -362,12 +377,14 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
       if (!configurationAxes.has(axis.id)) configurationAxes.set(axis.id, { axis, ownerId: owner.id })
     }
   }
+  if (hasOverlayMotion) configurationAxes.set('state', { axis: overlayMotionAxis, ownerId: connectedRootId })
   const toolbarAxes = sourceId
     ? [...configurationAxes.values()].map(({ axis }) => axis)
     : localWorkbench ? localEditor?.axes ?? [] : layerId === 'root' ? rootAxes : []
   const toolbarChoices = sourceId
     ? Object.fromEntries([...configurationAxes.values()].flatMap(({ axis, ownerId }) => {
-        const option = (ownerId === connectedRootId ? choices : partOptions(ownerId))[axis.id]
+        const option = axis === overlayMotionAxis ? (overlayOpen ? 'open' : 'closed')
+          : (ownerId === connectedRootId ? choices : partOptions(ownerId))[axis.id]
         return option ? [[axis.id, option]] : []
       }))
     : localWorkbench ? localLayerOptions : rootOptions
@@ -375,6 +392,8 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
     const ownerId = configurationAxes.get(axis)?.ownerId
     if (!sourceId) {
       chooseLocalAxis(localLayer?.id ?? 'root', axis, value)
+    } else if (hasOverlayMotion && axis === 'state') {
+      setOverlayMotion({ draftId: sourceId, open: value === 'open' })
     } else if (ownerId === connectedRootId) {
       setConfiguration({ draftId: sourceId, choices: { ...choices, [axis]: value } })
     } else if (ownerId) {
@@ -505,7 +524,7 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
           <Button size="sm" variant="ghost" className="workbench-layer-action" aria-pressed={issuesTab === workbenchId}
             onClick={() => setIssuesTab(workbenchId)}>Issues · {issues.length}</Button>
         </div>}>
-        <WorkbenchLayers key={workbenchId} layers={layers} showIssues={issuesTab === workbenchId}
+        <WorkbenchLayers key={workbenchId} showIssues={issuesTab === workbenchId}
           selectableLayers={localWorkbench?.layers ?? selectableLayers} selectedId={localLayer?.id ?? layer?.id}
           onSelect={localWorkbench ? selectLocalLayer : selectLayer} issues={issues} />
         {issuesTab === workbenchId && activeEditors?.error && <div className="p-4">
@@ -535,7 +554,7 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
         padding={specimen.bleed ? 0 : 48}
         className={cn('rounded-(--radius-shell) shadow-inset', specimen.bleed ? 'bg-background' : 'bg-canvas dot-field')}
       >
-        <AnatomyOverlay key={specimen.slug} mode={mode}>
+        <AnatomyOverlay key={specimen.slug} mode={mode} centered={Boolean(source)}>
           {source ? <ConnectedPreview key={source.id} draftId={source.id} border={border} previewModule={activeEditors?.previewModule} frame={activeEditors?.frame}
             previewProps={previewProps} partProps={partProps} valueScope={visibleScope} toolbarControls={toolbarControls} layer={layer} showOutline={outlineVisible} onSelectLayer={selectLayer} onRenderedLayers={updateRenderedLayers} layers={layers} onPreviewReady={onPreviewReady} onPreviewError={onPreviewError} onPreviewDetails={onPreviewDetails} pending={!activeEditors} unavailable={Boolean(activeEditors?.error && !previewResolved)}
             /> : LocalPreview && localLayer

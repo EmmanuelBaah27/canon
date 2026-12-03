@@ -8,8 +8,7 @@ import type { ReactNode } from 'react'
 import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { readConnectedRepository, RepositoryActions } from '@/canon/repository-actions'
-import { ThemeToggle } from './chrome'
-import { HomePicker } from './home-picker'
+import { HomeHeader } from './home-header'
 import { HomeEmptyState } from './empty-state'
 import { SourceSearchInput } from './source-search'
 
@@ -623,14 +622,8 @@ export function Styles() {
   const [connection, setConnection] = useState(() => readConnectedRepository()?.connection)
   return (
     <div className="min-h-dvh bg-card dark:bg-background">
-      <header className="flex h-16 w-full items-center gap-4 px-4 sm:px-8">
-        <h1 className="text-base-semibold">Canon</h1>
-        {connection && <HomePicker value="styles" />}
-        <div className="ml-auto flex items-center gap-2">
-          {connection && <RepositoryActions onConnected={setConnection} showPicker={false} />}
-          <ThemeToggle />
-        </div>
-      </header>
+      <HomeHeader page="styles" connected={Boolean(connection)}
+        actions={connection && <RepositoryActions onConnected={setConnection} showPicker={false} />} />
       <main className="flex w-full flex-col gap-4 px-4 pb-8 sm:px-8">
         {connection
           ? <ConnectedStyles key={connection.id + connection.createdAt} connection={connection} />

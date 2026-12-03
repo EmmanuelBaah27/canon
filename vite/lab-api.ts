@@ -41,6 +41,19 @@ const localPreviewExports = new Map([
   ['src/components/ui/toggle.tsx', 'Toggle'],
 ])
 
+const isolatedCanonExports = new Map([
+  ...localPreviewExports,
+  ['src/components/ui/dialog.tsx', 'Dialog'],
+  ['src/components/ui/toggle-group.tsx', 'ToggleGroup'],
+  ['src/components/ui/tooltip.tsx', 'Tooltip'],
+])
+
+const overlayContentOwners = new Map([
+  ['src/components/ui/tooltip.tsx', 'TooltipContent'],
+  ['src/components/ui/dialog.tsx', 'DialogContent'],
+  ['src/components/ui/dropdown-menu.tsx', 'DropdownMenuContent'],
+])
+
 function importedRevisionSource(root: string, path: string, commit: string, revision?: string | null, draftId?: string) {
   const source = execFileSync('git', ['show', `${commit}:${path}`], { cwd: root, encoding: 'utf8' })
   if (!revision) return source
@@ -139,7 +152,7 @@ export function labApi(root: string): Plugin {
     writeFileSync(temporary, JSON.stringify(approved), { mode: 0o600 })
     renameSync(temporary, path)
   }
-  function loadDesignApproval(connection: RepositoryConnection, commit: string) {
+  function loadDesignApproval(connection: Pick<RepositoryConnection, 'id'>, commit: string) {
     if (!connection || typeof connection.id !== 'string' || !/^[\da-f]{40}$/.test(commit)) return
     const path = approvalPath(connection.id, commit)
     if (!existsSync(path)) return
@@ -348,7 +361,15 @@ export function labApi(root: string): Plugin {
             }
             const palette = (css: string) => Object.fromEntries([...css.matchAll(/--color-([a-z]+-\d+|black|white):\s*(oklch\([\d.% /+-]+\)|#[\da-f]+);/gi)]
               .map((match) => [match[1], match[2]]))
-            const snapshot = external.get(snapshotKey(repositoryId, commit, path, exportName))
+            let snapshot = external.get(snapshotKey(repositoryId, commit, path, exportName))
+            if (!snapshot && typeof repositoryId === 'string' && typeof commit === 'string' && typeof path === 'string'
+              && typeof exportName === 'string' && repositoryId === localId && isolatedCanonExports.get(path) === exportName
+              && !hasLocalPreview(repositoryId, path, exportName, commit)) {
+              const approved = loadDesignApproval({ id: repositoryId }, commit)
+              if (approved?.manifest.components.some((entry) => path === entry || path.startsWith(entry + '/'))) {
+                snapshot = { root, commit, path, exportName, sources: { [path]: pinnedText(root, commit, path) }, tokens: approved.manifest.tokens }
+              }
+            }
             if (snapshot) {
               const base = snapshot.sources[snapshot.path]
               const edits = JSON.parse(readFileSync(root + '/src/canon/import-revisions.json', 'utf8')) as ImportedRevision[]
@@ -359,7 +380,8 @@ export function labApi(root: string): Plugin {
               const axes = extractPreviewAxes(next, snapshot.exportName)
               const theme = snapshot.tokens.filter((file) => file.endsWith('.css')).map((file) => pinnedText(snapshot.root, snapshot.commit, file)).join('\n')
               const config = previewConfig(axes)
-              const visual = layerDrafts(next, theme, snapshot.exportName, config, palette(theme))
+              const owner = overlayContentOwners.get(snapshot.path) ?? snapshot.exportName
+              const visual = layerDrafts(next, theme, owner, config, palette(theme))
               const preview = applySpans(next, visual.spans)
               const key = snapshotKey(repositoryId, commit, path, exportName, preview)
               let bundle = bundles.get(key)
@@ -369,7 +391,13 @@ export function labApi(root: string): Plugin {
               }
               try {
                 const { borderFor, ...frame } = await bundle
-                return send(res, 200, { frame, discoveryIssues: discoveryIssues(next), border: borderFor(config, visual.ownedSource), axes, visualControls: visual.root.controls, slotEditors: visual.slotEditors })
+                const ownerRange = owner === snapshot.exportName ? undefined : componentBodyRange(next, owner)
+                const border = borderFor(config, ownerRange ? visual.ownedSource.slice(ownerRange.start, ownerRange.end) : visual.ownedSource)
+                const layers = owner === snapshot.exportName ? undefined : [{
+                  id: 'root', label: snapshot.exportName, source: { path: snapshot.path, exportName: owner },
+                  editor: border, visualControls: visual.root.controls,
+                }]
+                return send(res, 200, { frame, discoveryIssues: discoveryIssues(next), border, layers, axes, visualControls: visual.root.controls, slotEditors: visual.slotEditors })
               } catch (error) {
                 bundles.delete(key)
                 throw error
@@ -508,7 +536,8 @@ export function labApi(root: string): Plugin {
                 exportName: manifest.source.exportName, sources, tokens: approved.manifest.tokens,
               })
             }
-            if (!canRender && !canRenderExternal) issues.push({
+            if (!canRender && !canRenderExternal && !(connection.id === localId
+              && isolatedCanonExports.get(manifest.source.path) === manifest.source.exportName)) issues.push({
               id: `preview-reconstruction:${manifest.id}`, draftId: manifest.id, draftRevision: 0,
               type: 'validation', severity: 'blocker', target: { kind: 'component', id: manifest.id },
               message: 'Canon cannot run this imported component at its pinned commit.',

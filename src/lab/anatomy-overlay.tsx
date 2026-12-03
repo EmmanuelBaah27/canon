@@ -6,7 +6,7 @@ export type AnatomyMode = 'ui' | 'skeleton' | 'guides'
 
 const REVEAL_MS = 900
 
-export function AnatomyOverlay({ mode, children }: { mode: AnatomyMode; children: ReactNode }) {
+export function AnatomyOverlay({ mode, centered, children }: { mode: AnatomyMode; centered?: boolean; children: ReactNode }) {
   const host = useRef<HTMLDivElement>(null)
   const overlay = useRef<HTMLDivElement>(null)
 
@@ -34,7 +34,7 @@ export function AnatomyOverlay({ mode, children }: { mode: AnatomyMode; children
 
   return (
     <>
-      <div ref={host} data-specimen className="transition-opacity duration-200 ease-out" style={{ opacity: mode === 'ui' ? 1 : 0 }}>
+      <div ref={host} data-specimen className={centered ? 'flex h-full items-center justify-center transition-opacity duration-200 ease-out' : 'transition-opacity duration-200 ease-out'} style={{ opacity: mode === 'ui' ? 1 : 0 }}>
         {children}
       </div>
       <div ref={overlay} className="pointer-events-none absolute inset-0" aria-hidden />
