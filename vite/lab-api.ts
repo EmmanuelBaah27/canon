@@ -21,6 +21,7 @@ import { applyImportHistory, importHistory, type ImportedRevision } from '../src
 import { applySpans, checkoutCommit, maskVisualRanges, pinnedText, planDraftSourceEdits, sourceApprovals, visualDraft } from './source-approval.ts'
 import { colorPreview } from '../src/canon/color-trial.ts'
 import { externalPreview, type ExternalSource } from './external-preview.ts'
+import { checkGeneratedIntake } from './generated-intake.ts'
 
 function modulePadding(runtime: Pick<RuntimeApi, 'cssModuleFields' | 'cssModulePadding' | 'componentBodyRange'>,
   root: string, commit: string, path: string, source: string, part: string, theme: string) {
@@ -145,6 +146,7 @@ interface RepositoryApi {
 type RepositorySourceReader = (connection: RepositoryConnection) => Promise<{ root: string; commit: string }>
 
 interface RuntimeApi {
+  acceptGeneratedComponent: typeof import('../packages/runtime/src/generation-compliance.ts').acceptGeneratedComponent
   cssModuleFields: typeof import('../packages/runtime/src/css-module-padding.ts').cssModuleFields
   cssModulePadding: typeof import('../packages/runtime/src/css-module-padding.ts').cssModulePadding
   componentVisualSlots: (source: string, exportName: string) => {
@@ -579,8 +581,13 @@ export function labApi(root: string): Plugin {
             const { getRepositorySource } = await server.ssrLoadModule('/packages/repository/src/connect.ts') as { getRepositorySource: RepositorySourceReader }
             const restored = await restoreDesignApproval(repository, payload.connection as RepositoryConnection, getRepositorySource)
             if (!restored) throw new Error('Approve the connected design system before creating a draft')
-            const { connection, approved } = restored
+            const { connection, approved, source } = restored
             const manifest = await repository.buildComponentManifest(String(payload.componentId ?? ''))
+            try {
+              checkGeneratedIntake(runtime.acceptGeneratedComponent, source.root, manifest.source.commit, manifest.source.path, approved.manifest.rules)
+            } catch (error) {
+              return send(res, 422, { error: (error as Error).message })
+            }
             const sources = await repository.readComponentEvidence(connection, manifest.id)
             const properties = runtime.extractPublicProperties(sources[manifest.source.path] ?? '', manifest.source.exportName)
             const derived = runtime.deriveControls(manifest, properties)

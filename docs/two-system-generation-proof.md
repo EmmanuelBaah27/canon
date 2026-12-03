@@ -30,4 +30,13 @@ The test performs these review steps:
 
 The command uses the selected contract and rejects output from the other system. The contracts file supplies trusted input. This command does not grant design system approval or write generated files to the connected repository.
 
+## Check generated drafts in Canon
+
+1. Commit `canon.generation.json` with the reviewed contracts in `systems`.
+2. List each generated component path in `targets`. Give each target a `system` ID and a `stylesheets` array.
+3. Include `canon.generation.json` in the connected design system's approved `rules`.
+4. Open the component with **New component draft**.
+
+Canon reads the contract and listed source files from the approved commit. If a generated file fails the check, Canon stops draft creation and shows the reason. Run `pnpm exec playwright test tests/e2e/generated-intake.spec.ts tests/e2e/searchable-select.spec.ts` to verify this flow.
+
 The direct Open and Closed picker interaction remains outside this tracer. APF-121 owns that preview reliability work.
