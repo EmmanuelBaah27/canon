@@ -18,6 +18,7 @@ import { WorkbenchToolbar } from '@/canon/workbench-toolbar'
 import { RenderedLayerBoundary } from '@/canon/rendered-layer-boundary'
 import type { RenderedLayer } from '@/canon/rendered-layers'
 import { WorkbenchLayers, type WorkbenchLayer } from '@/canon/workbench-layers'
+import { ControlRepairDialog, type RepairEvidence } from '@/canon/control-repair-dialog'
 import { hasDialControls, isPreviewProperty } from '@/canon/dialkit-model'
 import type { LocalWorkbenchChoices, LocalWorkbenchValues } from '@/canon/local-workbench'
 import type { VisualControl } from '@/canon/visual-source'
@@ -31,6 +32,7 @@ import { isTypingTarget, useTheme } from './hooks'
 
 type PreviewEditors = {
   discoveryIssues?: Issue[]
+  repairEvidence?: RepairEvidence[]
   border?: BorderEvidence
   previewModule?: string
   frame?: FramePreview
@@ -176,7 +178,10 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
   const path = source?.manifest.source.path
   const exportName = source?.manifest.source.exportName
   const [overlayMotion, setOverlayMotion] = useState<{ draftId: string; open: boolean }>()
-  const history = importHistory(importRevisions, { path, exportName, draftId: sourceId, commit, repositoryId })
+  const [repairs, setRepairs] = useState<{ draftId: string; entries: { id: string; label: string; evidence: RepairEvidence }[] }>()
+  const [repairDialog, setRepairDialog] = useState<{ scope: string; evidence: RepairEvidence }>()
+  const history = [...importHistory(importRevisions, { path, exportName, draftId: sourceId, commit, repositoryId }),
+    ...(repairs?.draftId === sourceId ? repairs?.entries ?? [] : [])]
   const head = history.at(-1)
   const historyKey = sourceId && head ? `canon.import-history.${sourceId}.${head.id}` : undefined
   const [selection, setSelection] = useState<{ key: string; revision: string }>()
@@ -198,6 +203,10 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
   const editorKey = JSON.stringify([arrangement, variant, size, state, dark, medium])
   const [editors, setEditors] = useState<PreviewSnapshot>()
   const activeEditors = editors?.draftId === sourceId ? editors : undefined
+  const [readyRepair, setReadyRepair] = useState<PreviewSnapshot>()
+  const selectedRepair = repairs?.draftId === sourceId ? repairs?.entries.find(entry => entry.id === revision) : undefined
+  const pendingRepairEvidence = selectedRepair && (readyRepair !== activeEditors || activeEditors?.error)
+    ? [selectedRepair.evidence] : []
   const revisionPending = !activeEditors || activeEditors.revision !== revision
   const previewResolved = Boolean(activeEditors?.previewModule || activeEditors?.frame)
   const hasOverlayMotion = Boolean(
@@ -213,6 +222,13 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
     ...source?.issues.filter((issue) => (discovery === undefined || !issue.id.startsWith('evidence:'))
       && ((!previewResolved && !activeEditors?.error) || issue.id !== `preview-reconstruction:${source.manifest.id}`)) ?? [],
     ...discovery ?? [],
+    ...(source ? [...new Map([...(activeEditors?.repairEvidence ?? []), ...pendingRepairEvidence]
+      .map(evidence => [evidence.slot, evidence])).values()].map((evidence): Issue => ({
+      id: 'repair-control:' + evidence.slot, type: 'validation', severity: 'warning',
+      target: { kind: 'layer', id: evidence.slot }, createdAt: source.createdAt,
+      message: `The ${evidence.slot} layer has no ${evidence.property} control for ${evidence.before}.`,
+      resolutionActions: ['repair-in-chat'],
+    })) : []),
   ]
   if (activeEditors?.error && source) issues.push({
     id: 'preview-failure', type: 'validation', severity: 'blocker',
@@ -266,7 +282,10 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
     return () => controller.abort()
   }, [sourceId, componentId, repositoryId, commit, path, exportName, revision, arrangement, variant, size, state, dark, medium, visualKey, editorKey, previewAttempt])
   const onPreviewReady = useCallback(() => {
-    if (activeEditors && !activeEditors.error) lastWorking.current = activeEditors
+    if (activeEditors && !activeEditors.error) {
+      lastWorking.current = activeEditors
+      if (activeEditors.revision?.startsWith('repair:')) setReadyRepair(activeEditors)
+    }
   }, [activeEditors])
   const onPreviewError = useCallback((message: string) => {
     if (!sourceId) return
@@ -504,12 +523,27 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
       : <p role="status" className="text-sm text-muted-foreground">The current preview is unavailable for comparison.</p>,
   } : undefined
   const localPatch = source ? undefined : localWorkbench?.copyCode?.(localValues)
+  const repairScope = JSON.stringify([sourceId, commit, revision, editorKey, source?.revision])
 
   return (
     <WorkbenchShell specimen={specimen} dark={dark} index={index} count={specimens.length} mode={mode} onMode={setMode}
       history={historyActions} sourceReview={sourceReview}
       copyCode={localPatch ? () => void copyLocalCode(localPatch) : undefined} layersOpen={layersOpen} tuningOpen={tuningOpen} setZoomHost={setZoomHost}
       status={localWorkbench ? copyStatus : undefined}>
+      {source && repairDialog?.scope === repairScope && (
+        <ControlRepairDialog key={repairScope} evidence={repairDialog.evidence}
+          context={{ repositoryId: source.repositoryId, path: source.manifest.source.path, exportName: source.manifest.source.exportName,
+            commit: source.designSystemCommit, draftId: source.id, draftRevision: source.revision, componentId: source.manifest.id,
+            sourceRevision: revision, choices: { ...choices, dark, medium } }}
+          onClose={() => setRepairDialog(undefined)}
+          onStage={id => {
+            const prior = repairs?.draftId === source.id ? repairs.entries : []
+            const retained = prior.filter(entry => history.slice(0, cursor + 1).includes(entry))
+            setRepairs({ draftId: source.id, entries: [...retained, { id, label: `Repair ${repairDialog.evidence.property}`, evidence: repairDialog.evidence }] })
+            setSelection({ key: `canon.import-history.${source.id}.${id}`, revision: id })
+            setRepairDialog(undefined)
+          }} />
+      )}
       {source && layer && (layer.editor || layer.visualControls?.length || layer.id === 'root' && dialControls.length) &&
         <SourceDialkit controlled steppedBorderWidth={layer.id === 'root' && Boolean(activeEditors?.previewModule)
           && source.manifest.source.path === 'src/components/ui/badge.tsx' && source.manifest.source.exportName === 'Badge'} useHostTokens={Boolean(activeEditors?.previewModule)} key={`${source.id}:${layer.id}:${activeEditors?.workingKey ?? ''}:${dialReset}`}
@@ -527,7 +561,11 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
         </div>}>
         <WorkbenchLayers key={workbenchId} showIssues={issuesTab === workbenchId}
           selectableLayers={localWorkbench?.layers ?? selectableLayers} selectedId={localLayer?.id ?? layer?.id}
-          onSelect={localWorkbench ? selectLocalLayer : selectLayer} issues={issues} />
+          onSelect={localWorkbench ? selectLocalLayer : selectLayer} issues={issues}
+          onRepair={!configurationPending && !revisionPending ? issue => {
+            const evidence = activeEditors?.repairEvidence?.find(entry => entry.slot === issue.target.id)
+            if (evidence) setRepairDialog({ scope: repairScope, evidence })
+          } : undefined} />
         {issuesTab === workbenchId && activeEditors?.error && <div className="p-4">
           <Button variant="outline" size="sm" onClick={() => setPreviewAttempt((attempt) => attempt + 1)}>Retry preview</Button>
         </div>}

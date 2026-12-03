@@ -1,6 +1,6 @@
 import type { ServerResponse } from 'node:http'
 import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
 import { ApprovedDesignSystemSchema } from '../packages/core/src/schemas.ts'
 import type { Plugin } from 'vite'
@@ -16,7 +16,8 @@ import type { PreviewAxis } from '../packages/runtime/src/preview-axis.ts'
 import { workbenchValues } from '../src/canon/workbench-selection.ts'
 import { borderVisibleByDefault, discoverColorEditors, importedColorPalette, importedSemanticColors, importedThemeColors, previewBackgroundOpacity } from '../src/canon/visual-source.ts'
 import { applyImportHistory, importHistory, type ImportedRevision } from '../src/canon/import-revision-history.ts'
-import { applySpans, checkoutCommit, maskVisualRanges, pinnedText, planDraftSourceEdits, sourceApprovals, visualDraft } from './source-approval.ts'
+import { applySpans, checkoutCommit, maskVisualRanges, patchFor, pinnedText, planDraftSourceEdits, sourceApprovals, visualDraft } from './source-approval.ts'
+import { verifyControlRepair } from './control-repair.ts'
 import { colorPreview } from '../src/canon/color-trial.ts'
 import { externalPreview, type ExternalSource } from './external-preview.ts'
 
@@ -213,6 +214,15 @@ export function labApi(root: string): Plugin {
   const external = new Map<string, ExternalSource>()
   const bundles = new Map<string, ReturnType<typeof externalPreview>>()
   const snapshotKey = (...parts: unknown[]) => JSON.stringify(parts)
+  const repairRevisions = new Map<string, { scope: string; source: string }>()
+  function repairRevision(revision: unknown, ...identity: unknown[]) {
+    if (typeof revision !== 'string' || !revision.startsWith('repair:')) return
+    const repair = repairRevisions.get(revision)
+    if (!repair || repair.scope !== snapshotKey(...identity)) {
+      throw new Error('This repair revision is unavailable for this draft and source commit.')
+    }
+    return repair.source
+  }
   return {
     name: 'lab-api',
     apply: 'serve',
@@ -254,7 +264,7 @@ export function labApi(root: string): Plugin {
             const runtime = await server.ssrLoadModule('/packages/runtime/src/index.ts') as RuntimeApi
             return send(res, 200, { axes: entry ? runtime.extractPreviewAxes(readFileSync(entry, 'utf8'), exportName) : [] })
           }
-          if (action === 'draft/review-source' || action === 'draft/apply-source') {
+          if (action === 'draft/review-source' || action === 'draft/apply-source' || action === 'draft/check-control-repair') {
             const host = req.headers.host ?? ''
             if (!/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(host) || req.headers.origin !== `http://${host}`) {
               return send(res, 403, { error: 'Source approval is only available in the local Canon browser.' })
@@ -283,16 +293,51 @@ export function labApi(root: string): Plugin {
             if (attached.commit !== commit || checkoutCommit(attached.root) !== commit) {
               return send(res, 409, { error: 'Reconnect to the current source before reviewing changes.' })
             }
-            const destination = connection.kind === 'local' ? attached.root : matchesCheckout(connection.id) ? root : undefined
+            const destination = action === 'draft/check-control-repair' || connection.kind === 'local' ? attached.root : matchesCheckout(connection.id) ? root : undefined
             if (!destination) return send(res, 409, { error: 'Connect a writable local checkout of this repository to apply the patch.' })
             const { path, exportName } = manifest.source
             const source = pinnedText(destination, commit, path)
             const revisions = JSON.parse(readFileSync(root + '/src/canon/import-revisions.json', 'utf8')) as ImportedRevision[]
             const revision = payload.sourceRevision
-            const editedSource = typeof revision === 'string'
+            const repaired = repairRevision(revision, connection.id, commit, path, exportName, draftId)
+            const editedSource = repaired ?? (typeof revision === 'string'
               ? applyImportHistory(source, importHistory(revisions, { repositoryId: connection.id, path, exportName, commit, draftId }), revision)
-              : source
+              : source)
             const runtime = await server.ssrLoadModule('/packages/runtime/src/index.ts') as RuntimeApi
+            if (action === 'draft/check-control-repair') {
+              const { slot, property, before, after } = payload
+              if (typeof slot !== 'string' || typeof property !== 'string' || typeof before !== 'string' || typeof after !== 'string'
+                || [slot, property, before, after].some(value => !value || value.length > 100)) {
+                return send(res, 400, { error: 'A layer, property, and exact class replacement are required.' })
+              }
+              const binding = runtime.componentVisualSlots(editedSource, exportName).slots.find(entry => entry.slot === slot)
+              const axes = runtime.extractPreviewAxes(editedSource, exportName)
+              const choices = workbenchValues(payload, 'choices')
+              const selected = (id: PreviewAxis['id']) => {
+                const axis = axes.find(entry => entry.id === id)
+                return axis?.options.find(option => option.id === choices[id])?.id ?? axis?.defaultId
+              }
+              const conditions = { variant: selected('variant'), size: selected('size'), state: selected('state'),
+                dark: choices.dark === true, medium: choices.medium === true, ...binding?.fixed }
+              const theme = approved.manifest.tokens.filter(file => file.endsWith('.css'))
+                .map(file => pinnedText(destination, commit, file)).join('\n')
+              try {
+                const repair = verifyControlRepair(runtime, editedSource, theme, { exportName, slot, property, conditions, before, after })
+                let stagedRevision: string | undefined
+                if (payload.stage === true) {
+                  stagedRevision = 'repair:' + randomUUID()
+                  repairRevisions.set(stagedRevision, { scope: snapshotKey(connection.id, commit, path, exportName, draftId), source: repair.edited })
+                  if (repairRevisions.size > 100) {
+                    const oldest = repairRevisions.keys().next().value
+                    if (oldest) repairRevisions.delete(oldest)
+                  }
+                }
+                return send(res, 200, { path, slot, conditions, control: repair.control,
+                  diff: patchFor({ path, before: editedSource, after: repair.edited }), revision: stagedRevision })
+              } catch (error) {
+                return send(res, 422, { error: error instanceof Error ? error.message : 'Canon could not verify the repair.' })
+              }
+            }
             // Older draft clients send one target. The workbench sends all reviewable targets together.
             const requested = Array.isArray(payload.targets) ? payload.targets : [payload]
             const targets = requested.map(({ part, slot, choices, values }) => {
@@ -366,12 +411,18 @@ export function labApi(root: string): Plugin {
                   const identity = ` data-canon-source-slot=${JSON.stringify(slot)} data-canon-source-label=${JSON.stringify(label)}`
                   visual.spans.push({ offset: attributeEnd, before: '', after: identity })
                 }
-                return { slot, editor, ...visual }
+                const literal = /^(['"])((?:[\w-]+\s*)+)\1$/.exec(source.slice(range.start, range.end))
+                const radius = literal?.[2].split(/\s+/).find(value => /^rounded-[\w-]+$/.test(value))
+                const missingRadius = radius && !visual.controls.some(control => control.label === 'Radius')
+                  && (!config.state || config.state === 'default') && css.includes('--radius-') ? radius : undefined
+                return { slot, editor, missingRadius, conditions: config, ...visual }
               })
               const root = visualDraft(ownedSource, css, configuration, payload.visualSlots, componentBodyRange(source, name))
               return {
                 ownedSource, root, spans: [...root.spans, ...inner.flatMap(({ spans }) => spans)],
                 slotEditors: inner.flatMap(({ slot, editor, controls }) => controls.length || editor ? [{ slot, editor, controls }] : []),
+                repairEvidence: inner.flatMap(({ slot, missingRadius, conditions }) =>
+                  missingRadius ? [{ slot, before: missingRadius, property: 'Radius', conditions }] : []),
               }
             }
             const snapshot = external.get(snapshotKey(repositoryId, commit, path, exportName))
@@ -379,10 +430,11 @@ export function labApi(root: string): Plugin {
             if (snapshot) {
               const base = snapshot.sources[snapshot.path]
               const edits = JSON.parse(readFileSync(root + '/src/canon/import-revisions.json', 'utf8')) as ImportedRevision[]
-              const next = typeof revision === 'string' ? applyImportHistory(base, importHistory(edits, {
+              const repaired = repairRevision(revision, repositoryId, snapshot.commit, snapshot.path, snapshot.exportName, draftId)
+              const next = repaired ?? (typeof revision === 'string' ? applyImportHistory(base, importHistory(edits, {
                 repositoryId: String(repositoryId), path: snapshot.path, exportName: snapshot.exportName,
                 commit: snapshot.commit, draftId: typeof draftId === 'string' ? draftId : undefined,
-              }), revision) : base
+              }), revision) : base)
               const axes = extractPreviewAxes(next, snapshot.exportName)
               const theme = snapshot.tokens.filter((file) => file.endsWith('.css')).map((file) => pinnedText(snapshot.root, snapshot.commit, file)).join('\n')
               const config = previewConfig(axes)
@@ -403,7 +455,8 @@ export function labApi(root: string): Plugin {
                   id: 'root', label: snapshot.exportName, source: { path: snapshot.path, exportName: owner },
                   editor: border, visualControls: visual.root.controls,
                 }]
-                return send(res, 200, { frame, discoveryIssues: discoveryIssues(next), border, layers, axes, visualControls: visual.root.controls, slotEditors: visual.slotEditors })
+                return send(res, 200, { frame, discoveryIssues: discoveryIssues(next), border, layers, axes, visualControls: visual.root.controls,
+                  slotEditors: visual.slotEditors, repairEvidence: visual.repairEvidence })
               } catch (error) {
                 bundles.delete(key)
                 throw error
@@ -414,7 +467,8 @@ export function labApi(root: string): Plugin {
             }
             const edit = typeof revision === 'string' ? revision : undefined
             const targetDraftId = typeof draftId === 'string' ? draftId : undefined
-            const source = importedRevisionSource(root, path, commit, edit, targetDraftId)
+            const source = repairRevision(edit, repositoryId, commit, path, exportName, targetDraftId)
+              ?? importedRevisionSource(root, path, commit, edit, targetDraftId)
             const css = readFileSync(root + '/src/index.css', 'utf8')
             const axes = extractPreviewAxes(source, exportName as string)
             const primitives = importedColorPalette(css, payload.dark === true)
@@ -426,7 +480,7 @@ export function labApi(root: string): Plugin {
               ? visualDraft(source, css, previewConfig([]), payload.contentVisualSlots, componentBodyRange(source, 'DropdownMenuContent'))
               : undefined
             const previewSource = applySpans(source, [...visual.spans, ...(contentVisual?.spans ?? [])])
-            if (previewSource !== source) {
+            if (previewSource !== source || edit?.startsWith('repair:')) {
               const version = createHash('sha256').update(previewSource).digest('hex')
               draftModules.set(snapshotKey(commit, path, version), previewSource)
               if (draftModules.size > 100) {

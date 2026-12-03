@@ -4,7 +4,9 @@ import type { Issue } from '@canon/core'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
-export function IssuesRail({ issues, embedded = false }: { issues: Issue[]; embedded?: boolean }) {
+export function IssuesRail({ issues, embedded = false, onRepair }: {
+  issues: Issue[]; embedded?: boolean; onRepair?: (issue: Issue) => void
+}) {
   const [open, setOpen] = useState(() => issues.some((issue) => issue.severity === 'blocker'))
   const [filter, setFilter] = useState<Issue['type'] | 'all'>('all')
   const types = useMemo(() => [...new Set(issues.map((issue) => issue.type))], [issues])
@@ -27,6 +29,9 @@ export function IssuesRail({ issues, embedded = false }: { issues: Issue[]; embe
               <div key={issue.id} className="flex flex-col gap-1 rounded-xl bg-muted px-3 py-2">
                 <span className="text-[12px] font-medium capitalize">{issue.severity}</span>
                 <p className="text-[12px] leading-5 text-muted-foreground">{issue.message}</p>
+                {onRepair && issue.resolutionActions.includes('repair-in-chat') && (
+                  <Button size="sm" variant="outline" onClick={() => onRepair(issue)}>Repair with chat</Button>
+                )}
               </div>
             ))}
           </div>
