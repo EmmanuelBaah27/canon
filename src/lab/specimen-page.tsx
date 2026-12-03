@@ -178,7 +178,7 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
   const path = source?.manifest.source.path
   const exportName = source?.manifest.source.exportName
   const [overlayMotion, setOverlayMotion] = useState<{ draftId: string; open: boolean }>()
-  const [repairs, setRepairs] = useState<{ draftId: string; entries: { id: string; label: string }[] }>()
+  const [repairs, setRepairs] = useState<{ draftId: string; entries: { id: string; label: string; evidence: RepairEvidence }[] }>()
   const [repairDialog, setRepairDialog] = useState<{ scope: string; evidence: RepairEvidence }>()
   const history = [...importHistory(importRevisions, { path, exportName, draftId: sourceId, commit, repositoryId }),
     ...(repairs?.draftId === sourceId ? repairs?.entries ?? [] : [])]
@@ -203,6 +203,10 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
   const editorKey = JSON.stringify([arrangement, variant, size, state, dark, medium])
   const [editors, setEditors] = useState<PreviewSnapshot>()
   const activeEditors = editors?.draftId === sourceId ? editors : undefined
+  const [readyRepair, setReadyRepair] = useState<PreviewSnapshot>()
+  const selectedRepair = repairs?.draftId === sourceId ? repairs?.entries.find(entry => entry.id === revision) : undefined
+  const pendingRepairEvidence = selectedRepair && (readyRepair !== activeEditors || activeEditors?.error)
+    ? [selectedRepair.evidence] : []
   const revisionPending = !activeEditors || activeEditors.revision !== revision
   const previewResolved = Boolean(activeEditors?.previewModule || activeEditors?.frame)
   const hasOverlayMotion = Boolean(
@@ -218,7 +222,8 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
     ...source?.issues.filter((issue) => (discovery === undefined || !issue.id.startsWith('evidence:'))
       && ((!previewResolved && !activeEditors?.error) || issue.id !== `preview-reconstruction:${source.manifest.id}`)) ?? [],
     ...discovery ?? [],
-    ...(source ? (activeEditors?.repairEvidence ?? []).map((evidence): Issue => ({
+    ...(source ? [...new Map([...(activeEditors?.repairEvidence ?? []), ...pendingRepairEvidence]
+      .map(evidence => [evidence.slot, evidence])).values()].map((evidence): Issue => ({
       id: 'repair-control:' + evidence.slot, type: 'validation', severity: 'warning',
       target: { kind: 'layer', id: evidence.slot }, createdAt: source.createdAt,
       message: `The ${evidence.slot} layer has no ${evidence.property} control for ${evidence.before}.`,
@@ -277,7 +282,10 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
     return () => controller.abort()
   }, [sourceId, componentId, repositoryId, commit, path, exportName, revision, arrangement, variant, size, state, dark, medium, visualKey, editorKey, previewAttempt])
   const onPreviewReady = useCallback(() => {
-    if (activeEditors && !activeEditors.error) lastWorking.current = activeEditors
+    if (activeEditors && !activeEditors.error) {
+      lastWorking.current = activeEditors
+      if (activeEditors.revision?.startsWith('repair:')) setReadyRepair(activeEditors)
+    }
   }, [activeEditors])
   const onPreviewError = useCallback((message: string) => {
     if (!sourceId) return
@@ -531,7 +539,7 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
           onStage={id => {
             const prior = repairs?.draftId === source.id ? repairs.entries : []
             const retained = prior.filter(entry => history.slice(0, cursor + 1).includes(entry))
-            setRepairs({ draftId: source.id, entries: [...retained, { id, label: `Repair ${repairDialog.evidence.property}` }] })
+            setRepairs({ draftId: source.id, entries: [...retained, { id, label: `Repair ${repairDialog.evidence.property}`, evidence: repairDialog.evidence }] })
             setSelection({ key: `canon.import-history.${source.id}.${id}`, revision: id })
             setRepairDialog(undefined)
           }} />
