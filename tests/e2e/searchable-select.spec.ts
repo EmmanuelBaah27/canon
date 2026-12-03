@@ -24,7 +24,7 @@ export function SearchableSelect() {
   return <div data-state={open ? 'open' : 'closed'}>
     <Field role="combobox" aria-label="Fruit" aria-expanded={open} aria-controls="fruit-options"
       aria-activedescendant={open && options[active] ? 'fruit-' + active : undefined}
-      data-slot="field" className=${moduleStyles ? '{styles.field}' : '"px-field"'}
+      data-slot="field" className=${moduleStyles ? '{styles.field}' : '"px-2"'}
       value={value} onChange={event => { setValue(event.target.value); setActive(0); setOpen(true) }}
       onKeyDown={event => {
         if (event.key === 'Escape') setOpen(false)
@@ -47,7 +47,7 @@ export function SearchableSelect() {
       if (moduleStyles) await writeFile(join(root, 'src/components/field.module.css'), '.field { padding-inline: var(--atlas-field-space); }')
       await writeFile(join(root, 'theme.css'), moduleStyles
         ? ':root { --atlas-field-space: 12px; }'
-        : '@import "tailwindcss";\n@theme { --spacing-field: 8px; }')
+        : '@import "tailwindcss";\n@theme { --spacing: 4px; }')
       await writeFile(join(root, 'DESIGN_SYSTEM.md'), 'Use Field for text input.')
       await writeFile(join(root, 'package.json'), '{"type":"module"}')
       await writeFile(join(root, 'pnpm-lock.yaml'), "lockfileVersion: '9.0'\n")
@@ -85,6 +85,22 @@ export function SearchableSelect() {
       await field.press('Escape')
       await expect(field).toHaveAttribute('aria-expanded', 'false')
       await expect(preview.getByRole('listbox')).toHaveCount(0)
+      if (!moduleStyles) {
+        await expect(page.getByRole('group', { name: 'Component layers' }).getByRole('button', { name: 'Input', exact: true })).toHaveAttribute('aria-pressed', 'true')
+        await page.getByRole('button', { name: /^Horizontal padding/i }).click({ timeout: 5000 })
+        await page.getByRole('option', { name: /^px[ -]3$/i }).click()
+        await expect(field).toHaveCSS('padding-left', '12px')
+        await page.getByRole('button', { name: 'Review edits' }).click()
+        const review = page.getByRole('dialog', { name: 'Review shared source edits' })
+        await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+        await review.getByRole('button', { name: 'Copy diff' }).click()
+        const patch = await page.evaluate(() => navigator.clipboard.readText())
+        expect(patch).toContain('+++ b/src/components/SearchableSelect.tsx')
+        expect(patch.split('\n').filter(line => /^[+-] {2,}data-slot=/.test(line))).toEqual([
+          '-      data-slot="field" className="px-2"',
+          '+      data-slot="field" className="px-3"',
+        ])
+      }
     } finally {
       await rm(root, { recursive: true, force: true })
     }
