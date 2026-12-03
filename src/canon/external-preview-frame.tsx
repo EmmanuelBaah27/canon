@@ -2,12 +2,17 @@ import { useEffect, useRef, useState } from 'react'
 import { workbenchFramePointer, type FramePointer } from '@/lab/workbench-camera'
 import type { RenderedLayer } from './rendered-layers'
 import { useTheme } from '@/lab/hooks'
+import { cn } from '@/lib/utils'
 
 export type FramePreview = { html: string; channel: string }
+type PreviewBounds = { x: number; y: number; width: number; height: number; layoutWidth: number; layoutHeight: number }
 
 type PreviewFrameProps = {
   frame: FramePreview
   props: Record<string, unknown>
+  frameClassName?: string
+  fillHeight?: boolean
+  dimensions?: 'hover'
   gestures?: boolean
   onSelectLayer?: (id: string) => void
   onRenderedLayers?: (layers: RenderedLayer[]) => void
@@ -19,7 +24,7 @@ export function ExternalPreviewFrame({ frame, ...props }: PreviewFrameProps) {
   const [visible, setVisible] = useState(frame)
   const frames = frame.channel === visible.channel ? [frame] : [visible, frame]
   return (
-    <div className="relative w-full">
+    <div className={cn('relative w-full', props.fillHeight && 'h-full')}>
       {frames.map((entry) => <PreviewFrame key={entry.channel} {...props} frame={entry}
         pending={entry.channel !== visible.channel}
         onPreviewError={entry.channel === frame.channel ? props.onPreviewError : undefined} onReady={() => {
@@ -32,22 +37,33 @@ export function ExternalPreviewFrame({ frame, ...props }: PreviewFrameProps) {
   )
 }
 
-function PreviewFrame({ frame, props, gestures = false, onSelectLayer, onRenderedLayers, onPreviewError, pending, onReady }: PreviewFrameProps & {
+function PreviewFrame({ frame, props, frameClassName, fillHeight, dimensions, gestures = false, onSelectLayer, onRenderedLayers, onPreviewError, pending, onReady }: PreviewFrameProps & {
   pending: boolean
   onReady: () => void
 }) {
   const node = useRef<HTMLIFrameElement>(null)
   const ready = useRef(false)
+  const [measurement, setMeasurement] = useState<{ bounds: PreviewBounds; hovered: boolean }>()
   const { dark } = useTheme()
   const publish = () => {
-    node.current?.contentWindow?.postMessage({ channel: frame.channel, type: 'canon-props', dark, props, gestures: gestures && !pending, describeLayers: Boolean(onRenderedLayers) || pending }, '*')
+    node.current?.contentWindow?.postMessage({ channel: frame.channel, type: 'canon-props', dark, props, gestures: gestures && !pending, describeLayers: Boolean(onRenderedLayers) || pending, describeBounds: Boolean(dimensions) && !pending }, '*')
   }
-  useEffect(publish, [frame.channel, dark, props, gestures, onRenderedLayers, pending])
+  useEffect(publish, [frame.channel, dark, props, dimensions, gestures, onRenderedLayers, pending])
   useEffect(() => {
-    if (!gestures && !onRenderedLayers && !pending) return
+    if (!dimensions && !gestures && !onRenderedLayers && !onPreviewError && !pending) return
     const relay = ({ source, data }: MessageEvent) => {
       const iframe = node.current
       if (!iframe || source !== iframe.contentWindow || data?.channel !== frame.channel) return
+      if (data.type === 'canon-preview-bounds' && dimensions && !pending) {
+        const bounds = data.bounds as PreviewBounds | undefined
+        if (!bounds || ![bounds.x, bounds.y, bounds.width, bounds.height, bounds.layoutWidth, bounds.layoutHeight].every(Number.isFinite)
+          || bounds.width <= 0 || bounds.height <= 0) {
+          setMeasurement(undefined)
+          return
+        }
+        setMeasurement({ bounds, hovered: data.hovered === true })
+        return
+      }
       if (data.type === 'canon-preview-error') {
         onPreviewError?.('The imported component failed to render.')
         return
@@ -89,8 +105,19 @@ function PreviewFrame({ frame, props, gestures = false, onSelectLayer, onRendere
     }
     window.addEventListener('message', relay)
     return () => window.removeEventListener('message', relay)
-  }, [frame.channel, gestures, onSelectLayer, onRenderedLayers, onPreviewError, pending, onReady])
-  return <iframe ref={node} title={pending ? 'Loading imported component' : 'Imported component preview'} sandbox="allow-scripts"
+  }, [frame.channel, dimensions, gestures, onSelectLayer, onRenderedLayers, onPreviewError, pending, onReady])
+  const bounds = !pending && dimensions && measurement?.hovered ? measurement.bounds : undefined
+  return <><iframe ref={node} title={pending ? 'Loading imported component' : 'Imported component preview'} sandbox="allow-scripts"
     aria-hidden={pending || undefined} tabIndex={pending ? -1 : undefined} srcDoc={frame.html} onLoad={publish}
-    className={pending ? 'pointer-events-none invisible absolute inset-0 h-24 w-full border-0' : 'block h-24 w-full border-0'} />
+    className={cn('w-full border-0', fillHeight ? 'h-full' : 'h-24', pending ? 'pointer-events-none invisible absolute inset-0' : 'block', frameClassName)} />
+    {bounds && (
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-10">
+        <div data-preview-bounds className="absolute border border-signal/50" style={{ left: bounds.x, top: bounds.y, width: bounds.width, height: bounds.height }} />
+        <span data-preview-dimensions className="absolute mt-1 -translate-x-1/2 whitespace-nowrap bg-signal px-1.5 py-0.5 font-mono text-xs text-signal-foreground"
+          style={{ left: bounds.x + bounds.width / 2, top: bounds.y + bounds.height }}>
+          {bounds.layoutWidth} × {bounds.layoutHeight} px
+        </span>
+      </div>
+    )}
+  </>
 }

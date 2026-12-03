@@ -42,6 +42,19 @@ const localPreviewExports = new Map([
   ['src/components/ui/toggle.tsx', 'Toggle'],
 ])
 
+const isolatedCanonExports = new Map([
+  ...localPreviewExports,
+  ['src/components/ui/dialog.tsx', 'Dialog'],
+  ['src/components/ui/toggle-group.tsx', 'ToggleGroup'],
+  ['src/components/ui/tooltip.tsx', 'Tooltip'],
+])
+
+const overlayContentOwners = new Map([
+  ['src/components/ui/tooltip.tsx', 'TooltipContent'],
+  ['src/components/ui/dialog.tsx', 'DialogContent'],
+  ['src/components/ui/dropdown-menu.tsx', 'DropdownMenuContent'],
+])
+
 function importedRevisionSource(root: string, path: string, commit: string, revision?: string | null, draftId?: string) {
   const source = execFileSync('git', ['show', `${commit}:${path}`], { cwd: root, encoding: 'utf8' })
   if (!revision) return source
@@ -188,7 +201,7 @@ export function labApi(root: string): Plugin {
   }
   function approvedPinnedPreview(repositoryId: unknown, path: unknown, exportName: unknown, commit: unknown): ExternalSource | undefined {
     if (typeof repositoryId !== 'string' || !matchesCheckout(repositoryId)
-      || typeof path !== 'string' || typeof exportName !== 'string' || localPreviewExports.get(path) !== exportName
+      || typeof path !== 'string' || typeof exportName !== 'string' || isolatedCanonExports.get(path) !== exportName
       || typeof commit !== 'string' || !/^[\da-f]{40}$/.test(commit)) return
     const approved = loadDesignApproval(repositoryId, commit)
     if (!approved || !approved.manifest.components.some((dir) => path.startsWith(dir + '/'))
@@ -373,7 +386,8 @@ export function labApi(root: string): Plugin {
               const axes = extractPreviewAxes(next, snapshot.exportName)
               const theme = snapshot.tokens.filter((file) => file.endsWith('.css')).map((file) => pinnedText(snapshot.root, snapshot.commit, file)).join('\n')
               const config = previewConfig(axes)
-              const visual = layerDrafts(next, theme, snapshot.exportName, config, importedColorPalette(theme, config.dark))
+              const owner = overlayContentOwners.get(snapshot.path) ?? snapshot.exportName
+              const visual = layerDrafts(next, theme, owner, config, importedColorPalette(theme, config.dark))
               const preview = applySpans(next, visual.spans)
               const key = snapshotKey(repositoryId, commit, path, exportName, preview)
               let bundle = bundles.get(key)
@@ -383,7 +397,13 @@ export function labApi(root: string): Plugin {
               }
               try {
                 const { borderFor, ...frame } = await bundle
-                return send(res, 200, { frame, discoveryIssues: discoveryIssues(next), border: borderFor(config, visual.ownedSource), axes, visualControls: visual.root.controls, slotEditors: visual.slotEditors })
+                const ownerRange = owner === snapshot.exportName ? undefined : componentBodyRange(next, owner)
+                const border = borderFor(config, ownerRange ? visual.ownedSource.slice(ownerRange.start, ownerRange.end) : visual.ownedSource)
+                const layers = owner === snapshot.exportName ? undefined : [{
+                  id: 'root', label: snapshot.exportName, source: { path: snapshot.path, exportName: owner },
+                  editor: border, visualControls: visual.root.controls,
+                }]
+                return send(res, 200, { frame, discoveryIssues: discoveryIssues(next), border, layers, axes, visualControls: visual.root.controls, slotEditors: visual.slotEditors })
               } catch (error) {
                 bundles.delete(key)
                 throw error
@@ -520,7 +540,8 @@ export function labApi(root: string): Plugin {
                 exportName: manifest.source.exportName, sources, tokens: approved.manifest.tokens,
               })
             }
-            if (!canRender && !canRenderExternal) issues.push({
+            if (!canRender && !canRenderExternal && !(connection.id === localId
+              && isolatedCanonExports.get(manifest.source.path) === manifest.source.exportName)) issues.push({
               id: `preview-reconstruction:${manifest.id}`, draftId: manifest.id, draftRevision: 0,
               type: 'validation', severity: 'blocker', target: { kind: 'component', id: manifest.id },
               message: 'Canon cannot run this imported component at its pinned commit.',

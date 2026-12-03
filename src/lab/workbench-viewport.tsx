@@ -58,7 +58,7 @@ export function WorkbenchViewport({ width, height, padding, className, overlay, 
   const surface = useRef<HTMLDivElement>(null)
   const fitted = useRef(true)
   const fitScale = useRef(1)
-  const [camera, setCamera] = useState<Camera>({ ...origin, scale: 0 })
+  const [camera, setCamera] = useState<Camera>({ ...origin, scale: 1 })
   const [space, setSpace] = useState(false)
   const [dragging, setDragging] = useState(false)
   const pointers = useRef(new Map<number, Point>())
@@ -237,8 +237,7 @@ export function WorkbenchViewport({ width, height, padding, className, overlay, 
           if (target === surface.current || target === world.current || target.hasAttribute('data-specimen')) onEmptyClick?.()
         }}>
         <div ref={world} className="absolute top-1/2 left-1/2"
-          style={{ width, height, transform: `translate(-50%, -50%) translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})`,
-            visibility: camera.scale ? undefined : 'hidden' }}>
+          style={{ width, height, transform: `translate(-50%, -50%) translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})` }}>
           {children}
         </div>
         {dimensionTarget && surface.current && !dragging && !space &&
