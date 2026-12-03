@@ -56,13 +56,19 @@ test('requires approval before applying a connected component edit to shared sou
   }
 })
 
-test('reviews several imported edits and applies the combined patch to a disposable checkout', async ({ page }) => {
+test('reviews several imported edits and applies the combined patch to a disposable checkout', async ({ page, request, baseURL }) => {
   const temporary = await realpath(await mkdtemp(join(tmpdir(), 'canon-review-workflow-')))
   const root = join(temporary, 'source')
   const path = 'src/components/ui/badge.tsx'
+  const usagePath = 'src/components/ui/badge-usage.tsx'
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], { cwd: root, stdio: 'pipe' })
+  const post = (action: string, data: object) => request.post('/__lab/' + action, { data, headers: { Origin: baseURL! } })
   try {
     execFileSync('git', ['clone', '--quiet', '--no-hardlinks', process.cwd(), root], { stdio: 'pipe' })
     await symlink(join(process.cwd(), 'node_modules'), join(root, 'node_modules'))
+    await writeFile(join(root, usagePath), "import { Badge } from './badge'\nexport function BadgeUsage() { return <Badge>Existing usage</Badge> }\n")
+    git('add', usagePath)
+    git('-c', 'user.email=canon@example.test', '-c', 'user.name=Canon', 'commit', '-m', 'Add Badge usage fixture')
     const before = await readFile(join(root, path), 'utf8')
 
     await page.goto('/')
@@ -93,22 +99,59 @@ test('reviews several imported edits and applies the combined patch to a disposa
     await expect(review.getByRole('region', { name: 'Edited component' }).locator('iframe').contentFrame().locator('[data-slot="badge"]'))
       .toHaveCSS('border-top-width', '2px')
     await review.getByRole('button', { name: 'Badge Background semantic color' }).click()
-    await page.getByRole('menuitemradio', { name: /^muted Light/i }).click()
+    await page.getByRole('menuitemradio', { name: /^accent Light/i }).click()
     await review.getByText(path, { exact: true }).click()
     await expect(review.locator('pre:visible')).toContainText(/border-2/)
-    await expect(review.locator('pre:visible')).toContainText(/bg-muted/)
+    await expect(review.locator('pre:visible')).toContainText(/bg-accent/)
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
     await review.getByRole('button', { name: 'Copy diff' }).click()
     const combined = await page.evaluate(() => navigator.clipboard.readText())
     expect(combined).toContain(`+++ b/${path}`)
     expect(combined).toContain('border-2')
-    expect(combined).toContain('bg-muted')
+    expect(combined).toContain('bg-accent')
+    await writeFile(join(root, path), before + '\n// stale source\n')
+    await review.getByRole('button', { name: 'Approve and apply' }).click()
+    await expect(review.getByRole('alert')).toContainText('Source changed')
+    expect(await readFile(join(root, path), 'utf8')).toBe(before + '\n// stale source\n')
+    await writeFile(join(root, path), before)
+    await review.getByRole('button', { name: 'Close' }).click()
+    await border.getByRole('button', { name: /^Width 2$/i }).click()
+    await page.getByRole('option', { name: '4', exact: true }).click()
+    await border.getByRole('button', { name: /^Width 4$/i }).click()
+    await page.getByRole('option', { name: '2', exact: true }).click()
+    await page.getByRole('button', { name: 'Review edits' }).click()
+    await review.getByRole('button', { name: 'Badge Background semantic color' }).click()
+    await page.getByRole('menuitemradio', { name: /^accent Light/i }).click()
     await review.getByRole('button', { name: 'Approve and apply' }).click()
     await expect(review).toHaveCount(0)
     const applied = await readFile(join(root, path), 'utf8')
     expect(applied).not.toBe(before)
     expect(applied).toContain('border-2')
-    expect(applied).toContain('bg-muted')
+    expect(applied).toContain('bg-accent')
+
+    git('add', path)
+    git('-c', 'user.email=canon@example.test', '-c', 'user.name=Canon', 'commit', '-m', 'Apply reviewed Badge edit')
+    const { connection } = await (await post('repository/connect', { kind: 'local', path: root })).json()
+    const discovery = await post('repository/discover', { connection })
+    await expect(discovery).toBeOK()
+    const { proposal } = await discovery.json()
+    await expect(await post('repository/approve', { connection, proposal, manifest: proposal.manifest })).toBeOK()
+    const { components } = await (await post('repository/components', { connection })).json()
+    await page.evaluate(({ connection, components }) => {
+      sessionStorage.setItem('canon.connected-repository', JSON.stringify({ connection, components }))
+      sessionStorage.removeItem('canon.source-drafts.v1')
+    }, { connection, components })
+    await page.reload()
+
+    for (const [name, text] of [['Badge', 'In review'], ['BadgeUsage', 'Existing usage']] as const) {
+      await page.getByRole('button', { name: 'New component draft' }).click()
+      await page.getByRole('textbox', { name: 'Search components' }).fill(name)
+      await page.getByRole('option', { name: new RegExp(`^${name} `) }).click()
+      const rendered = page.locator('iframe[title="Imported component preview"]').contentFrame().getByText(text, { exact: true })
+      await expect(rendered).toHaveCSS('border-top-width', '2px')
+      await expect(rendered).toHaveClass(/\bbg-accent\b/)
+      await page.getByRole('link', { name: 'Lab' }).click()
+    }
   } finally {
     await rm(temporary, { recursive: true, force: true })
   }
