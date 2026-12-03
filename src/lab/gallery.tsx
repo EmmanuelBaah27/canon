@@ -127,7 +127,7 @@ export function Gallery() {
   return (
     <div className="min-h-dvh">
       <header className="flex h-16 w-full items-center gap-4 px-8">
-        <h1 className="text-[15px] font-semibold tracking-[-0.01em]">Canon</h1>
+        <h1 className="text-base-semibold">Canon</h1>
         {connection && <HomePicker value="components" />}
         <KindMenu value={filter} counts={counts} onChange={choose} />
         <div className="ml-auto flex items-center gap-2">

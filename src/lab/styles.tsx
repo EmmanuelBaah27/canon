@@ -12,6 +12,40 @@ import { ThemeToggle } from './chrome'
 import { HomePicker } from './home-picker'
 import { HomeEmptyState } from './empty-state'
 import { SourceSearchInput } from './source-search'
+
+function TokenName({ name }: { name: string }) {
+  return <span data-css-token={name} title={name}>{name.replace(/^--/, '')}</span>
+}
+
+function copyTokenNames(event: ClipboardEvent) {
+  const selection = window.getSelection()
+  if (!selection?.rangeCount || selection.isCollapsed) return
+  const range = selection.getRangeAt(0)
+  const names = [...document.querySelectorAll<HTMLElement>('table [data-css-token]')]
+    .filter((label) => selection.containsNode(label, true) && label.firstChild && selection.containsNode(label.firstChild))
+  if (!names.length) return
+  let text = selection.toString()
+  for (const label of names.reverse()) {
+    const before = range.cloneRange()
+    before.setEnd(label.firstChild!, 0)
+    const visible = label.textContent ?? ''
+    // Selection serialization can insert line breaks between cells.
+    const position = before.toString().replace(/\s/g, '').length
+    let index = 0
+    let count = 0
+    while (index < text.length && count < position) {
+      if (!/\s/.test(text[index])) count++
+      index++
+    }
+    while (/\s/.test(text[index] ?? '')) index++
+    if (text.slice(index, index + visible.length) === visible) {
+      text = text.slice(0, index) + label.dataset.cssToken + text.slice(index + visible.length)
+    }
+  }
+  if (!event.clipboardData) return
+  event.clipboardData.setData('text/plain', text)
+  event.preventDefault()
+}
 type ManagedStyle = {
   name: string
   light: string
@@ -99,7 +133,7 @@ function TextStyleTable({ styles, onSave }: { styles: ManagedStyle[]; onSave: (n
               return (
                 <tr key={name}>
                   <th scope="row" className="px-4 py-2 font-mono font-normal">
-                    {name.slice(2)}
+                    <TokenName name={name} />
                   </th>
                   <td className="px-4 py-2">
                     <span className="block font-sans text-muted-foreground" style={{ fontSize: current[0], lineHeight: current[1], fontWeight: current[2], letterSpacing: current[3] }}>Sample text</span>
@@ -389,12 +423,27 @@ function ConnectedTokenList({ connection, view, query, scope, searchField }: { c
     const peers = bySource.get(JSON.stringify([token.path, token.name]))
     const pair = view === 'colors' && peers?.length === 2 && peers[0].dark !== peers[1].dark ? peers : undefined
     const lightPeer = pair?.find((entry) => !entry.dark)
-    return token.dark && lightPeer && shown?.includes(lightPeer) ? [] : [{ token, pair }]
+    if (token.dark && lightPeer && shown?.includes(lightPeer)) return []
+    const light = lightPeer ?? (!token.dark ? token : undefined)
+    const dark = pair?.find((entry) => entry.dark) ?? (token.dark || token.darkColors.length ? token : undefined)
+    return [{ token, light, dark }]
   })
-  const singleColorValue = view === 'colors' && (search
-    ? rows.length > 0 && rows.every(({ token }) => token.scope === 'Primitive')
-    : scope === 'Primitive')
-  function themeValue(token: NonNullable<typeof shown>[number], theme: 'Light' | 'Dark', shared = false) {
+  const paletteView = view === 'colors' && scope === 'Primitive'
+  const themeColumns = view === 'colors' && !paletteView
+  const palette = new Map<string, NonNullable<typeof shown>>()
+  if (paletteView) {
+    for (const { light, dark } of rows) {
+      for (const [source, colors] of [[light, light?.lightColors], [dark, dark?.darkColors]] as const) {
+        if (source?.scope !== 'Primitive') continue
+        for (const color of colors ?? []) {
+          const sources = palette.get(color) ?? []
+          if (!sources.includes(source)) sources.push(source)
+          palette.set(color, sources)
+        }
+      }
+    }
+  }
+  function themeValue(token: NonNullable<typeof shown>[number], theme: 'Light' | 'Dark') {
     const { name, value: original, colors } = token
     const role = name.startsWith('--color-') ? `--${name.slice(8)}` : undefined
     const declarations = role && original === `var(${role})` ? catalog?.filter((entry) => entry.name === role) : undefined
@@ -410,15 +459,20 @@ function ConnectedTokenList({ connection, view, query, scope, searchField }: { c
     const resolved = theme === 'Light' ? token.lightValues : token.darkValues
     const primitiveNames = stagedPrimitive ? [stagedPrimitive.name]
       : staged ? [] : [...new Set(resolved.flatMap(({ primitive }) => primitive ? [primitive] : []))]
+    const referencedToken = colorReference.exec(staged ?? original)?.[1]
     const description = token.scope !== 'Primitive' && primitiveNames.length
-      ? primitiveNames.join(', ') : swatches.length ? swatches.join(', ') : staged ?? original
+      ? primitiveNames.join(', ') : referencedToken ?? (swatches.length ? swatches.join(', ') : staged ?? original)
     const content = <>
-      {swatches.map((color) => <span key={color} aria-hidden className="size-6 shrink-0 rounded-sm border border-border" style={{ backgroundColor: color }} />)}
-      <code className="break-all">{description}</code>
+      {swatches.map((color) => <PrimitiveSwatch key={color} color={color} />)}
+      <code className="break-all text-muted-500 dark:text-muted-foreground">
+        {description.startsWith('--') ? description.split(', ').map((reference, index) => (
+          <span key={reference}>{index > 0 && ', '}<TokenName name={reference} /></span>
+        )) : description}
+      </code>
     </>
     return editable
-      ? <Button variant="ghost" className="h-auto w-full justify-start whitespace-normal px-2 py-2 text-left font-mono text-small-regular active:not-aria-[haspopup]:scale-99 motion-reduce:active:not-aria-[haspopup]:scale-100 motion-reduce:transition-none"
-          title={staged ?? original} aria-label={`Edit ${name}${shared ? '' : ` (${theme})`}: ${description}`}
+      ? <Button variant="ghost" className="h-auto max-w-full justify-start whitespace-normal px-2 py-1 text-left font-mono text-small-regular active:not-aria-[haspopup]:scale-99 motion-reduce:active:not-aria-[haspopup]:scale-100 motion-reduce:transition-none"
+          title={staged ?? original} aria-label={`Edit ${name} (${theme}): ${description}`}
           disabled={busy || Boolean(saved)} onClick={() => { setEditing(target); setValue(target.value); setError('') }}>{content}</Button>
       : <div className="flex items-center gap-2 px-2 py-2" title={staged ?? original}>{content}</div>
   }
@@ -443,34 +497,40 @@ function ConnectedTokenList({ connection, view, query, scope, searchField }: { c
       )}
       {!tokens && !error && <p role="status">Loading tokens…</p>}
       {categoryTokens?.length === 0 && <p>No tokens in this category were found in the approved CSS files.</p>}
-      {categoryTokens?.length && shown?.length === 0 ? <p>No matching tokens.</p> : null}
-      {shown && shown.length > 0 && (
-        <div className="overflow-x-auto rounded-lg border border-border bg-card">
+      {categoryTokens?.length && (paletteView ? palette.size === 0 : shown?.length === 0) ? <p>No matching tokens.</p> : null}
+      {(paletteView ? palette.size > 0 : Boolean(shown?.length)) && (
+        <div className="overflow-x-auto rounded-lg bg-card">
           <table className="w-full text-left text-small-regular">
             <thead className="bg-muted/50 text-muted-foreground">
-              <tr>{(view === 'colors' && !singleColorValue ? ['Token', 'Light', 'Dark'] : ['Token', 'Value']).map((label) =>
+              <tr>{(themeColumns ? ['Token', 'Light', 'Dark'] : ['Token', 'Value']).map((label) =>
                 <th key={label} scope="col" className={view === 'colors' && label !== 'Token' ? 'px-2 py-2 font-medium' : 'px-4 py-2 font-medium'}>{label}</th>)}</tr>
             </thead>
-            <tbody className="divide-y divide-border">
-              {rows.map(({ token, pair }, index) => {
-                const light = pair?.find((entry) => !entry.dark) ?? (!token.dark ? token : undefined)
-                const dark = pair?.find((entry) => entry.dark) ?? (token.dark || token.darkColors.length ? token : undefined)
-                const sharedPrimitive = token.scope === 'Primitive' && light === dark
-                return (
+            <tbody>
+              {paletteView ? [...palette].map(([color, sources]) => {
+                const target = sources.length === 1 && isDirectColor(sources[0].value) ? sources[0] : undefined
+                const staged = target && saved?.token === target ? saved.draft.values[0] : undefined
+                const displayed = staged && isColor(staged) ? staged : color
+                const names = [...new Set(sources.map(({ name }) => name))].join(', ')
+                const content = <><PrimitiveSwatch color={displayed} /><code className="break-all text-muted-500 dark:text-muted-foreground">{displayed}</code></>
+                return <tr key={color} className="font-mono">
+                  <th scope="row" className="px-4 py-2 font-normal">{names.split(', ').map((name, index) => (
+                    <span key={name}>{index > 0 && ', '}<TokenName name={name} /></span>
+                  ))}</th>
+                  <td className="p-0">{target ? (
+                    <Button variant="ghost" className="h-auto max-w-full justify-start whitespace-normal px-2 py-1 text-left font-mono text-small-regular"
+                      aria-label={`Edit ${names}: ${displayed}`} disabled={busy || Boolean(saved)}
+                      onClick={() => { setEditing(target); setValue(target.value); setError('') }}>{content}</Button>
+                  ) : <div className="flex items-center gap-2 px-2 py-2">{content}</div>}</td>
+                </tr>
+              }) : rows.map(({ token, light, dark }, index) => (
                   <tr key={`${token.path}:${token.name}:${index}`} className="font-mono">
-                    <th scope="row" className="px-4 py-2 font-normal">{token.name}</th>
-                    {singleColorValue ? <td className="p-0">
-                      {light && themeValue(light, 'Light', sharedPrimitive)}
-                      {dark && dark !== light && themeValue(dark, 'Dark')}
-                    </td> : view === 'colors' && sharedPrimitive && light ? (
-                      <td colSpan={2} className="p-0">{themeValue(light, 'Light', true)}</td>
-                    ) : view === 'colors' ? <>
+                    <th scope="row" className="px-4 py-2 font-normal"><TokenName name={token.name} /></th>
+                    {themeColumns ? <>
                       <td className="p-0">{light && themeValue(light, 'Light')}</td>
                       <td className="p-0">{dark && themeValue(dark, 'Dark')}</td>
                     </> : <td className="px-4 py-2"><code className="break-all">{token.value}</code></td>}
                   </tr>
-                )
-              })}
+              ))}
             </tbody>
           </table>
         </div>
@@ -543,7 +603,7 @@ function ConnectedStyles({ connection }: { connection: RepositoryConnection }) {
           if (next) setScope(next)
         }} variant="outline" size="default" spacing={2} className="max-w-full flex-wrap gap-2">
           {colorChips.map((item) => (
-            <ToggleGroupItem key={item} value={item} className="rounded-full data-[state=on]:border-transparent data-[state=on]:bg-muted data-[state=on]:text-foreground">{item}</ToggleGroupItem>
+            <ToggleGroupItem key={item} value={item} className="rounded-full data-[state=on]:border-transparent data-[state=on]:bg-muted-strong data-[state=on]:text-foreground">{item}</ToggleGroupItem>
           ))}
         </ToggleGroup>
           {searchField}
@@ -556,6 +616,10 @@ function ConnectedStyles({ connection }: { connection: RepositoryConnection }) {
 }
 
 export function Styles() {
+  useEffect(() => {
+    document.addEventListener('copy', copyTokenNames)
+    return () => document.removeEventListener('copy', copyTokenNames)
+  }, [])
   const [connection, setConnection] = useState(() => readConnectedRepository()?.connection)
   return (
     <div className="min-h-dvh bg-card dark:bg-background">
