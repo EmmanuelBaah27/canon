@@ -1,6 +1,6 @@
 import type { ServerResponse } from 'node:http'
 import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
 import { ApprovedDesignSystemSchema } from '../packages/core/src/schemas.ts'
 import type { Plugin } from 'vite'
@@ -214,6 +214,15 @@ export function labApi(root: string): Plugin {
   const external = new Map<string, ExternalSource>()
   const bundles = new Map<string, ReturnType<typeof externalPreview>>()
   const snapshotKey = (...parts: unknown[]) => JSON.stringify(parts)
+  const repairRevisions = new Map<string, { scope: string; source: string }>()
+  function repairRevision(revision: unknown, ...identity: unknown[]) {
+    if (typeof revision !== 'string' || !revision.startsWith('repair:')) return
+    const repair = repairRevisions.get(revision)
+    if (!repair || repair.scope !== snapshotKey(...identity)) {
+      throw new Error('This repair revision is unavailable for this draft and source commit.')
+    }
+    return repair.source
+  }
   return {
     name: 'lab-api',
     apply: 'serve',
@@ -290,9 +299,10 @@ export function labApi(root: string): Plugin {
             const source = pinnedText(destination, commit, path)
             const revisions = JSON.parse(readFileSync(root + '/src/canon/import-revisions.json', 'utf8')) as ImportedRevision[]
             const revision = payload.sourceRevision
-            const editedSource = typeof revision === 'string'
+            const repaired = repairRevision(revision, connection.id, commit, path, exportName, draftId)
+            const editedSource = repaired ?? (typeof revision === 'string'
               ? applyImportHistory(source, importHistory(revisions, { repositoryId: connection.id, path, exportName, commit, draftId }), revision)
-              : source
+              : source)
             const runtime = await server.ssrLoadModule('/packages/runtime/src/index.ts') as RuntimeApi
             if (action === 'draft/check-control-repair') {
               const { slot, property, before, after } = payload
@@ -313,8 +323,17 @@ export function labApi(root: string): Plugin {
                 .map(file => pinnedText(destination, commit, file)).join('\n')
               try {
                 const repair = verifyControlRepair(runtime, editedSource, theme, { exportName, slot, property, conditions, before, after })
+                let stagedRevision: string | undefined
+                if (payload.stage === true) {
+                  stagedRevision = 'repair:' + randomUUID()
+                  repairRevisions.set(stagedRevision, { scope: snapshotKey(connection.id, commit, path, exportName, draftId), source: repair.edited })
+                  if (repairRevisions.size > 100) {
+                    const oldest = repairRevisions.keys().next().value
+                    if (oldest) repairRevisions.delete(oldest)
+                  }
+                }
                 return send(res, 200, { path, slot, conditions, control: repair.control,
-                  diff: patchFor({ path, before: editedSource, after: repair.edited }) })
+                  diff: patchFor({ path, before: editedSource, after: repair.edited }), revision: stagedRevision })
               } catch (error) {
                 return send(res, 422, { error: error instanceof Error ? error.message : 'Canon could not verify the repair.' })
               }
@@ -405,10 +424,11 @@ export function labApi(root: string): Plugin {
             if (snapshot) {
               const base = snapshot.sources[snapshot.path]
               const edits = JSON.parse(readFileSync(root + '/src/canon/import-revisions.json', 'utf8')) as ImportedRevision[]
-              const next = typeof revision === 'string' ? applyImportHistory(base, importHistory(edits, {
+              const repaired = repairRevision(revision, repositoryId, snapshot.commit, snapshot.path, snapshot.exportName, draftId)
+              const next = repaired ?? (typeof revision === 'string' ? applyImportHistory(base, importHistory(edits, {
                 repositoryId: String(repositoryId), path: snapshot.path, exportName: snapshot.exportName,
                 commit: snapshot.commit, draftId: typeof draftId === 'string' ? draftId : undefined,
-              }), revision) : base
+              }), revision) : base)
               const axes = extractPreviewAxes(next, snapshot.exportName)
               const theme = snapshot.tokens.filter((file) => file.endsWith('.css')).map((file) => pinnedText(snapshot.root, snapshot.commit, file)).join('\n')
               const config = previewConfig(axes)
@@ -440,7 +460,8 @@ export function labApi(root: string): Plugin {
             }
             const edit = typeof revision === 'string' ? revision : undefined
             const targetDraftId = typeof draftId === 'string' ? draftId : undefined
-            const source = importedRevisionSource(root, path, commit, edit, targetDraftId)
+            const source = repairRevision(edit, repositoryId, commit, path, exportName, targetDraftId)
+              ?? importedRevisionSource(root, path, commit, edit, targetDraftId)
             const css = readFileSync(root + '/src/index.css', 'utf8')
             const axes = extractPreviewAxes(source, exportName as string)
             const primitives = importedColorPalette(css, payload.dark === true)
@@ -452,7 +473,7 @@ export function labApi(root: string): Plugin {
               ? visualDraft(source, css, previewConfig([]), payload.contentVisualSlots, componentBodyRange(source, 'DropdownMenuContent'))
               : undefined
             const previewSource = applySpans(source, [...visual.spans, ...(contentVisual?.spans ?? [])])
-            if (previewSource !== source) {
+            if (previewSource !== source || edit?.startsWith('repair:')) {
               const version = createHash('sha256').update(previewSource).digest('hex')
               draftModules.set(snapshotKey(commit, path, version), previewSource)
               if (draftModules.size > 100) {

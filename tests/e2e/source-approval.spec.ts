@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'playwright/test'
@@ -15,6 +15,8 @@ test('requires approval before applying a connected component edit to shared sou
     await writeFile(join(root, path), before)
     await writeFile(join(root, 'theme.css'), '@theme inline {\n  --color-panel: white;\n  --color-line: gray;\n  --color-gray-500: gray;\n  --radius-sm: 4px;\n}\n')
     await writeFile(join(root, 'DESIGN_SYSTEM.md'), 'Use declared tokens.\n')
+    await writeFile(join(root, 'package.json'), '{"type":"module"}\n')
+    await writeFile(join(root, 'pnpm-lock.yaml'), "lockfileVersion: '9.0'\n")
     await writeFile(join(root, 'canon.design-system.json'), JSON.stringify({
       $schema: 'https://canon.dev/schemas/design-system.v1.json',
       version: 1, tokens: ['theme.css'], components: ['src/components'], rules: ['DESIGN_SYSTEM.md'], themes: ['light'],
@@ -23,6 +25,7 @@ test('requires approval before applying a connected component edit to shared sou
     git('init')
     git('add', '.')
     git('-c', 'user.email=canon@example.test', '-c', 'user.name=Canon', 'commit', '-m', 'Add Notice')
+    await symlink(join(process.cwd(), 'node_modules'), join(root, 'node_modules'))
     const { connection } = await (await post('repository/connect', { kind: 'local', path: root })).json()
     const discovery = await post('repository/discover', { connection })
     await expect(discovery).toBeOK()
@@ -46,6 +49,37 @@ test('requires approval before applying a connected component edit to shared sou
     expect(verified.diff).toContain('+++ b/src/components/notice.tsx')
     expect(verified.diff).toContain('+export function Notice() { return <div className="border border-line bg-panel"><span data-slot="label" className="rounded-sm" />')
     expect(verified.id).toBeUndefined()
+    expect(await readFile(join(root, path), 'utf8')).toBe(before)
+    const stagedResponse = await post('draft/check-control-repair', { ...candidate, stage: true })
+    await expect(stagedResponse).toBeOK()
+    const { revision } = await stagedResponse.json()
+    expect(revision).toMatch(/^repair:/)
+    const preview = async (revision?: string) => {
+      const response = await post('draft/preview-module', {
+        repositoryId: manifest.repositoryId, commit: manifest.source.commit, path, exportName: 'Notice',
+        componentId, draftId: identity.draftId, revision,
+      })
+      await expect(response).toBeOK()
+      return response.json()
+    }
+    const repairedPreview = await preview(revision)
+    expect(repairedPreview.frame.html).toContain('rounded-sm')
+    expect(repairedPreview.slotEditors).toEqual(expect.arrayContaining([
+      expect.objectContaining({ slot: 'label', controls: expect.arrayContaining([expect.objectContaining({ label: 'Radius' })]) }),
+    ]))
+    const originalPreview = await preview()
+    expect(originalPreview.frame.html).toContain('rounded-custom')
+    expect(originalPreview.slotEditors.find(({ slot }: { slot: string }) => slot === 'label')).toBeUndefined()
+    const reviewRepair = (draftId: string, sourceRevision?: string) => post('draft/review-source', {
+      ...identity, draftId, connection, componentId, commit: manifest.source.commit, sourceRevision, targets: [],
+    })
+    const stagedReview = await reviewRepair(identity.draftId, revision)
+    await expect(stagedReview).toBeOK()
+    expect((await stagedReview.json()).files[0].diff).toContain('rounded-sm')
+    expect((await reviewRepair(componentId + '-other', revision)).ok()).toBe(false)
+    const baseReview = await reviewRepair(identity.draftId)
+    await expect(baseReview).toBeOK()
+    expect((await baseReview.json()).files).toEqual([])
     expect(await readFile(join(root, path), 'utf8')).toBe(before)
     const response = await post('draft/review-source', {
       ...identity, connection, componentId, commit: manifest.source.commit,
