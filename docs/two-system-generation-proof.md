@@ -20,6 +20,14 @@ The test performs these review steps:
 4. Change Northwind field padding to the exact approved compact token and review the exact diff.
 5. Change padding to an invented same-prefix token and confirm acceptance blocks it.
 
-This branch adds the generation acceptance proof, not a new Canon screen. The focused command is the owner-testable entry point.
+## Check agent output
+
+1. Prepare the system contracts from reviewed component and token evidence. Keep the contracts separate from the agent output.
+2. Save the contracts as a JSON array. Use the fields in `ApprovedGenerationSystem`.
+3. Ask the agent to return a JSON object with a `files` map from relative paths to source text.
+4. Run `pnpm check:generated approved-systems.json northwind artifact.json`.
+5. If the check passes, review the generated files in the connected repository workflow.
+
+The command uses the selected contract and rejects output from the other system. The contracts file supplies trusted input. This command does not grant design system approval or write generated files to the connected repository.
 
 The direct Open and Closed picker interaction remains outside this tracer. APF-121 owns that preview reliability work.

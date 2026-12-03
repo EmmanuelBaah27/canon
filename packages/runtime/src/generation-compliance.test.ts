@@ -1,4 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { acceptGeneratedComponent, stageExactGeneratedEdit, verifyGeneratedComponent, type ApprovedGenerationSystem, type GeneratedComponentArtifact } from './generation-compliance'
 
 const behavior = ['search', 'arrow-navigation', 'commit', 'dismiss'] as const
@@ -23,6 +28,31 @@ export function SearchableSelect(){return <Select><Select.Field data-slot="field
 } }
 
 describe('two-system generated component acceptance', () => {
+  it('checks agent output at the command-line entry point for both systems', () => {
+    const temp = mkdtempSync(join(tmpdir(), 'canon-generation-check-'))
+    try {
+      const contracts = join(temp, 'approved.json')
+      const candidate = join(temp, 'candidate.json')
+      writeFileSync(contracts, JSON.stringify(systems))
+      const root = fileURLToPath(new URL('../../../', import.meta.url))
+      const check = (id: string, output: GeneratedComponentArtifact) => {
+        writeFileSync(candidate, JSON.stringify(output))
+        return spawnSync(process.execPath, ['scripts/check-generated.mjs', contracts, id, candidate],
+          { cwd: root, encoding: 'utf8' })
+      }
+      for (const [id, output] of [['northwind', northwindSelect], ['atlas', atlasSelect]] as const) {
+        const accepted = check(id, output)
+        expect(accepted.status, accepted.stderr).toBe(0)
+        expect(JSON.parse(accepted.stdout)).toMatchObject({ accepted: true, system: id })
+      }
+      const rejected = check('northwind', atlasSelect)
+      expect(rejected.status).toBe(1)
+      expect(rejected.stderr).toContain('foreign-component')
+      expect(rejected.stderr).toContain('foreign-token')
+    } finally {
+      rmSync(temp, { recursive: true, force: true })
+    }
+  }, 20_000)
   it('accepts the same behavior and layers through each system approved primitive', () => {
     expect(acceptGeneratedComponent(northwind, northwindSelect, systems)).toBe(northwindSelect)
     expect(acceptGeneratedComponent(atlas, atlasSelect, systems)).toBe(atlasSelect)
