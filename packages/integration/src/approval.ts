@@ -19,7 +19,7 @@ export interface ApprovedIntegration { approval: IntegrationApproval; proposal: 
 export interface IntegrationServiceOptions { projectRoot: string; drafts: DraftService; connection: RepositoryConnection }
 interface Span { path: string; property: string; token: string; start: number; end: number }
 function propertyName(node: ts.PropertyName, file: ts.SourceFile): string { return node.getText(file).replace(/^['"]|['"]$/g, ''); }
-function spans(path: string, text: string): Span[] {
+export function spans(path: string, text: string): Span[] {
   const found: Span[] = [];
   if (/\.[cm]?[jt]sx?$/.test(path)) {
     const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, path.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);

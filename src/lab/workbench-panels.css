@@ -137,7 +137,7 @@
   }
 
   .workbench-panel-surface {
-    background: var(--background);
+    background: var(--color-background);
     border-radius: 0;
     box-shadow: none;
   }

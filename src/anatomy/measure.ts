@@ -77,7 +77,7 @@ export function measureAnatomy(root: HTMLElement, unit = 1): Anatomy {
           ...visible,
           opacity,
           radius: style.borderRadius,
-          fill: isTransparent(style.backgroundColor) ? 'var(--card)' : style.backgroundColor,
+          fill: isTransparent(style.backgroundColor) ? 'var(--color-card)' : style.backgroundColor,
         })
       }
     }

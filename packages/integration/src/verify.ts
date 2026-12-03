@@ -32,17 +32,17 @@ export function verificationTimeout(options: VerificationOptions): number {
 function contentHash(bytes: Buffer, sampleHash: string): string {
   return createHash(sampleHash.length === 64 ? 'sha256' : 'sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
 }
-async function expectedTree(root: string, proposal: IntegrationProposal) {
-  const expected = await tree(root, proposal.baseCommit);
+async function expectedTree(root: string, proposal: IntegrationProposal, options?: { allowUnchangedLinks?: boolean }) {
+  const expected = await tree(root, proposal.baseCommit, options);
   for (const change of proposal.changes) {
     const entry = expected.get(change.path);
-    if (!entry) throw new Error('Approved path missing from source tree');
+    if (!entry || (entry.mode !== '100644' && entry.mode !== '100755')) throw new Error('Approved path is not a regular source file');
     expected.set(change.path, { mode: entry.mode, hash: contentHash(Buffer.from(change.after, 'utf8'), entry.hash) });
   }
   return expected;
 }
-export async function assertApprovedTree(root: string, proposal: IntegrationProposal, revision: string): Promise<void> {
-  const expected = await expectedTree(root, proposal), actual = await tree(root, revision);
+export async function assertApprovedTree(root: string, proposal: IntegrationProposal, revision: string, options?: { allowUnchangedLinks?: boolean }): Promise<void> {
+  const expected = await expectedTree(root, proposal, options), actual = await tree(root, revision, options);
   if (JSON.stringify([...actual]) !== JSON.stringify([...expected])) throw new Error('Candidate tree contains unapproved path, mode, type or content changes');
 }
 export async function assertApprovedFiles(root: string, proposal: IntegrationProposal): Promise<void> {

@@ -9,6 +9,7 @@ export function useRoute() {
   const hash = useSyncExternalStore(subscribeHash, () => location.hash)
   const [, page, slug] = hash.replace(/^#\/?/, '/').split('/')
   if (page === 's' && slug) return { page: 'specimen' as const, slug }
+  if (page === 'styles') return { page: 'styles' as const }
   return { page: 'gallery' as const }
 }
 

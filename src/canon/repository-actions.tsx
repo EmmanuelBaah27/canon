@@ -15,12 +15,14 @@ async function post<T>(action: string, body: object): Promise<T> {
   return result
 }
 
-export function RepositoryActions() {
-  const [stored] = useState(() => {
+export function readConnectedRepository() {
     if (typeof sessionStorage === 'undefined') return undefined
     try { return JSON.parse(sessionStorage.getItem('canon.connected-repository') ?? 'null') as { connection: RepositoryConnection; components: ComponentChoice[] } | undefined }
     catch { sessionStorage.removeItem('canon.connected-repository'); return undefined }
-  })
+}
+
+export function RepositoryActions({ onConnected, showPicker = true }: { onConnected?: (connection: RepositoryConnection) => void; showPicker?: boolean } = {}) {
+  const [stored] = useState(readConnectedRepository)
   const [connection, setConnection] = useState<RepositoryConnection | undefined>(stored?.connection)
   const [proposal, setProposal] = useState<DesignSystemProposal>()
   const [components, setComponents] = useState<ComponentChoice[]>(stored?.components ?? [])
@@ -60,6 +62,7 @@ export function RepositoryActions() {
       setComponents(listed.components)
       setApproved(true)
       sessionStorage.setItem('canon.connected-repository', JSON.stringify({ connection, components: listed.components }))
+      onConnected?.(connection)
       if (pendingDraft) {
         const component = listed.components.find((entry) => entry.name === pendingDraft.name && entry.source.path === pendingDraft.source.path)
         if (!component) throw new Error(`${pendingDraft.name} is no longer available in the approved repository.`)
@@ -91,9 +94,9 @@ export function RepositoryActions() {
 
   return (
     <div className="flex items-center gap-2">
-      {connection && approved && <><Badge variant="success">Design system connected</Badge><ComponentPicker components={components} onSelect={select} /></>}
+      {connection && approved && <><Badge variant="success">{connection.name} connected</Badge>{showPicker && <ComponentPicker components={components} onSelect={select} />}</>}
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogTrigger asChild><Button size="sm" variant={connection ? 'ghost' : 'default'}>{connection ? 'Change' : 'Connect design system'}</Button></DialogTrigger>
+        <DialogTrigger asChild><Button size={approved ? 'sm' : 'lg'} className={approved ? undefined : 'h-10 px-4'} variant={approved ? 'ghost' : 'default'}>{approved ? 'Change' : 'Connect design system'}</Button></DialogTrigger>
         <DialogContent>
           {proposal ? <div className="p-5">
             <RepositorySetup proposal={proposal} onApprove={approve} />

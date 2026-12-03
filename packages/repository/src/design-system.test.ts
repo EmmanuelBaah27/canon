@@ -80,7 +80,7 @@ describe('connected design-system discovery', () => {
     expect(proposal.ambiguities).toContainEqual(expect.objectContaining({ path: 'src/theme-components.ts' }));
   });
 
-  it('rejects malicious, duplicated, symlink, and submodule manifest paths', async () => {
+  it('rejects unsafe paths and submodules but permits an in-repository CSS token link', async () => {
     const root = await repository({ 'outside.css': ':root{}' });
     await writeFile(join(root, 'canon.design-system.json'), JSON.stringify({
       $schema: 'https://canon.dev/schemas/design-system.v1.json', version: 1,
@@ -94,11 +94,13 @@ describe('connected design-system discovery', () => {
 
     const symlinkRoot = await repository({ 'target.css': ':root{}' });
     await symlink('target.css', join(symlinkRoot, 'tokens.css'));
-    execFileSync('git', ['-C', symlinkRoot, 'add', 'tokens.css']);
+    await symlink('../outside.css', join(symlinkRoot, 'tokens-outside.css'));
+    execFileSync('git', ['-C', symlinkRoot, 'add', 'tokens.css', 'tokens-outside.css']);
     execFileSync('git', ['-C', symlinkRoot, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', 'commit', '-m', 'symlink']);
     const symlinkConnection = await connectRepository({ kind: 'local', path: symlinkRoot });
     const inferred = await discoverDesignSystem(symlinkConnection);
-    expect(inferred.manifest.tokens).not.toContain('tokens.css');
+    expect(inferred.manifest.tokens).toContain('tokens.css');
+    expect(inferred.manifest.tokens).not.toContain('tokens-outside.css');
 
     const gitlinkRoot = await repository({ 'README.md': 'fixture' });
     const head = execFileSync('git', ['-C', gitlinkRoot, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
