@@ -4,8 +4,8 @@ import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import type { SourceDraft } from './source-draft'
-import { workbenchValues } from './workbench-selection'
+import { sourceDraftStore, type SourceDraft } from './source-draft'
+import { hasUnappliedEdits, reviewBase, reviewTargets } from './draft-review-state'
 
 type Review = {
   id?: string
@@ -24,39 +24,6 @@ async function request<T>(action: string, payload: object): Promise<T> {
   return result as T
 }
 
-function reviewTargets(draft: SourceDraft) {
-  const scopes = [{ choices: {}, values: draft.values }]
-  for (const [key] of Object.entries(draft.values)) {
-    if (!key.startsWith('workbench-config:')) continue
-    try {
-      scopes.push({ choices: Object.fromEntries(JSON.parse(key.slice('workbench-config:'.length))),
-        values: workbenchValues(draft.values, key) })
-    } catch { continue }
-  }
-  const hasCandidate = (values: Record<string, unknown>) =>
-    typeof values.borderVisible === 'boolean' || typeof values.borderWidth === 'string' || typeof values.borderColor === 'string'
-    || Object.entries(workbenchValues(values, 'visualSlots')).some(([id, value]) => value !== id.slice(id.indexOf(':') + 1))
-    || ['Border', 'Background', 'Text', 'Icon'].some((property) => {
-      if (typeof values[`try${property}Opacity`] === 'number') return true
-      const shade = values[`try${property}Color`]
-      return typeof shade === 'string' && shade !== 'current'
-    })
-  return scopes.flatMap(({ choices, values }) => {
-    const exportName = draft.manifest.source.exportName
-    const part = exportName === 'DropdownMenu' ? 'DropdownMenuItem' : exportName
-    const inner = Object.keys(workbenchValues(values, 'layerEdits')).flatMap((slot) => {
-      const layer = workbenchValues(workbenchValues(values, 'layerEdits'), slot)
-      return hasCandidate(layer) ? [{ part, slot, choices, values: layer }] : []
-    })
-    const content = workbenchValues(values, 'workbenchContent')
-    return [
-      ...inner,
-      ...(hasCandidate(values) ? [{ part, choices, values }] : []),
-      ...(exportName === 'DropdownMenu' && hasCandidate(content) ? [{ part: 'DropdownMenuContent', choices, values: content }] : []),
-    ]
-  })
-}
-
 export function SourceApproval({ draft, sourceRevision, comparison }: { draft: SourceDraft; sourceRevision?: string; comparison?: ReactNode }) {
   const fileGroup = useId()
   const [open, setOpen] = useState(false)
@@ -68,7 +35,7 @@ export function SourceApproval({ draft, sourceRevision, comparison }: { draft: S
   const [roleChoices, setRoleChoices] = useState<{ base: string; values: Record<string, string> }>()
   const targets = reviewTargets(draft)
   const identity = { draftId: draft.id, draftRevision: draft.revision }
-  const base = JSON.stringify([identity, sourceRevision, targets])
+  const base = reviewBase(draft, sourceRevision, targets)
   const selectedRoles = roleChoices?.base === base ? roleChoices.values : {}
   const reviewedTargets = targets.map((target, index) => {
     const prefix = index + ':'
@@ -77,7 +44,7 @@ export function SourceApproval({ draft, sourceRevision, comparison }: { draft: S
     return { ...target, values: { ...target.values, ...Object.fromEntries(roles) } }
   })
   const fingerprint = JSON.stringify([base, selectedRoles])
-  const payload = targets.length || sourceRevision ? JSON.stringify({
+  const payload = hasUnappliedEdits(draft, sourceRevision, targets) ? JSON.stringify({
     ...identity, componentId: draft.manifest.id, commit: draft.designSystemCommit, targets: reviewedTargets, sourceRevision,
   }) : ''
   const currentReview = review?.fingerprint === fingerprint && fingerprint !== applied ? review.result : undefined
@@ -107,6 +74,7 @@ export function SourceApproval({ draft, sourceRevision, comparison }: { draft: S
       await request<{ files: string[] }>('apply-source', {
         ...identity, proposalId: currentReview.id, confirmation: 'Approve and apply',
       })
+      sourceDraftStore.markApplied(draft.id, base)
       setApplied(fingerprint)
       setReview(undefined)
       setOpen(false)

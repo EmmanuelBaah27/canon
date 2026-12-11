@@ -1,3 +1,4 @@
+import { Badge } from '@/components/ui/badge'
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { ComponentsIcon } from '@/components/ui/icons'
@@ -6,18 +7,20 @@ export const cardGridClass = 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols
 
 type CardAction = { href: string; onOpen?: never } | { href?: never; onOpen: () => void }
 
-export function ComponentCard({ name, label, href, onOpen, opening, disabled, preview, menu }: CardAction & {
+export function ComponentCard({ name, label, href, onOpen, opening, disabled, preview, menu, unapplied }: CardAction & {
   name: string
   label: string
   opening?: boolean
   disabled?: boolean
   preview: ReactNode
   menu?: ReactNode
+  unapplied?: boolean
 }) {
   const footer = (
     <>
       <ComponentsIcon aria-hidden="true" className="size-5 shrink-0 self-start text-muted-foreground" />
       <span className="min-w-0 flex-1 truncate text-sm font-medium">{opening ? 'Opening…' : name}</span>
+      {unapplied && <Badge variant="warning">Unapplied</Badge>}
     </>
   )
 

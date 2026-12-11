@@ -38,4 +38,20 @@ test('searches approved components, renders a card preview, and opens its draft'
   await card.getByRole('button', { name: 'Open: Kbd', exact: true }).click()
   await expect(page).toHaveURL(/#\/s\//)
   await expect(page.getByRole('heading', { name: 'Kbd', level: 1 })).toBeVisible()
+  await page.getByRole('button', { name: 'Undo stroke' }).click()
+  await page.goBack()
+  await page.getByRole('tab', { name: 'Drafts', exact: true }).click()
+  const kbdDraft = page.getByRole('link', { name: 'Open Kbd', exact: true }).locator('..')
+  await expect(kbdDraft.getByText('Unapplied', { exact: true })).toHaveCount(0)
+
+  // Seed the same stored draft value that DialKit saves.
+  await page.evaluate(() => {
+    const key = 'canon.source-drafts.v1'
+    const drafts = JSON.parse(sessionStorage.getItem(key) ?? '[]')
+    drafts[0].values.borderWidth = '2'
+    sessionStorage.setItem(key, JSON.stringify(drafts))
+  })
+  await page.reload()
+  await page.getByRole('tab', { name: 'Drafts', exact: true }).click()
+  await expect(kbdDraft.getByText('Unapplied', { exact: true })).toBeVisible()
 })

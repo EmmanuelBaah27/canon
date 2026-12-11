@@ -15,6 +15,7 @@ export interface SourceDraft {
   behaviors: Record<string, unknown>
   createdAt: string
   previewModule?: string
+  appliedReviewBase?: string
 }
 
 export interface CreateSourceDraftInput {
@@ -65,6 +66,9 @@ export const sourceDraftStore = {
   add(draft: SourceDraft) { write([...read().filter((item) => item.id !== draft.id), structuredClone(draft)]) },
   keep(id: string) { write(read().map((draft) => draft.id === id ? { ...draft, status: 'kept' as const, revision: draft.revision + 1 } : draft)) },
   remove(id: string) { write(read().filter((draft) => draft.id !== id)) },
+  markApplied(id: string, appliedReviewBase: string) {
+    write(read().map((draft) => draft.id === id ? { ...draft, appliedReviewBase } : draft))
+  },
   replaceValues(id: string, values: Record<string, unknown>) {
     write(read().map((draft) => draft.id === id ? { ...draft, values, revision: draft.revision + 1 } : draft))
   },

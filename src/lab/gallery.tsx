@@ -1,3 +1,4 @@
+import { hasUnappliedEdits } from '@/canon/draft-review-state'
 import { Button } from '@/components/ui/button'
 import { ComponentCatalog } from './component-catalog'
 import { Tabs } from 'radix-ui'
@@ -19,6 +20,7 @@ function Tile({ specimen }: { specimen: Specimen }) {
   const { Component } = specimen
   return (
     <ComponentCard name={specimen.name} href={`#/s/${specimen.slug}`} label={`Open ${specimen.name}`}
+      unapplied={Boolean(specimen.sourceDraft && hasUnappliedEdits(specimen.sourceDraft))}
       menu={isDraft(specimen) ? <DraftMenu specimen={specimen} /> : undefined}
       preview={<FitFrame
             width={specimen.width}
