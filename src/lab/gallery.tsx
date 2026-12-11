@@ -1,10 +1,10 @@
 import { Button } from '@/components/ui/button'
 import { ComponentCatalog } from './component-catalog'
 import { Tabs } from 'radix-ui'
-import { cardActionClass, cardGridClass, ComponentCard } from './component-card'
+import { cardGridClass, ComponentCard } from './component-card'
 import { useState } from 'react'
 import { isDraft, useEverything, type Specimen } from '@/specimens'
-import { kindOrder, kinds, type Kind } from '@/specimens/kinds'
+import { kindOrder, type Kind } from '@/specimens/kinds'
 import { cn } from '@/lib/utils'
 import { FitFrame } from './fit-frame'
 import { DraftMenu } from './draft-menu'
@@ -18,8 +18,7 @@ const tabClass = 'rounded-none text-muted-foreground data-[state=active]:bg-acce
 function Tile({ specimen }: { specimen: Specimen }) {
   const { Component } = specimen
   return (
-    <ComponentCard name={specimen.name} detail={kinds[specimen.kind].label.replace(/s$/, '')}
-      action={<a href={`#/s/${specimen.slug}`} aria-label={`Open ${specimen.name}`} className={cardActionClass} />}
+    <ComponentCard name={specimen.name} href={`#/s/${specimen.slug}`} label={`Open ${specimen.name}`}
       menu={isDraft(specimen) ? <DraftMenu specimen={specimen} /> : undefined}
       preview={<FitFrame
             width={specimen.width}

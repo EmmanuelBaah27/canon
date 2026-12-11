@@ -4,8 +4,7 @@ import type { ComponentChoice } from '@/canon/component-picker'
 import { listConnectedComponents, loadComponentPreview, openConnectedComponent } from '@/canon/repository-actions'
 import { ExternalPreviewFrame } from '@/canon/external-preview-frame'
 import { workbenchName } from '@/canon/workbench-selection'
-import { Button } from '@/components/ui/button'
-import { cardActionClass, cardGridClass, ComponentCard } from './component-card'
+import { cardGridClass, ComponentCard } from './component-card'
 import { SourceSearch } from './source-search'
 
 function CatalogPreview({ connection, componentId }: { connection: RepositoryConnection; componentId: string }) {
@@ -82,11 +81,10 @@ export function ComponentCatalog({ connection, drafts }: { connection: Repositor
             const name = workbenchName(component.name)
             return (
               <li key={component.id}>
-                <ComponentCard name={name} detail={opening === component.id ? 'Opening…' : action}
+                <ComponentCard name={name} label={`${action}: ${name}`}
                   preview={<CatalogPreview connection={connection} componentId={component.id} />}
-                  action={<Button variant="ghost" className={`${cardActionClass} h-full w-full hover:bg-transparent`}
-                    aria-label={`${action}: ${name}`} aria-busy={opening === component.id}
-                    disabled={Boolean(opening)} onClick={() => void open(component)} />}
+                  opening={opening === component.id} disabled={Boolean(opening)}
+                  onOpen={() => void open(component)}
                 />
               </li>
             )

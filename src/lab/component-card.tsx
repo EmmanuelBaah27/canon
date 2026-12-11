@@ -1,30 +1,37 @@
 import type { ReactNode } from 'react'
+import { Button } from '@/components/ui/button'
 import { LabGridIcon } from '@/components/ui/icons'
 
 export const cardGridClass = 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3'
-export const cardActionClass = 'absolute inset-0 z-10 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-focus-ring/50'
 
-export function ComponentCard({ name, detail, action, preview, menu }: {
+type CardAction = { href: string; onOpen?: never } | { href?: never; onOpen: () => void }
+
+export function ComponentCard({ name, label, href, onOpen, opening, disabled, preview, menu }: CardAction & {
   name: string
-  detail: string
-  action: ReactNode
+  label: string
+  opening?: boolean
+  disabled?: boolean
   preview: ReactNode
   menu?: ReactNode
 }) {
+  const footer = (
+    <>
+      <LabGridIcon aria-hidden="true" className="size-5 shrink-0 self-start text-muted-foreground" />
+      <span className="min-w-0 flex-1 truncate text-sm font-medium">{opening ? 'Opening…' : name}</span>
+    </>
+  )
+
   return (
-    <article className="relative min-w-0 rounded-xl border border-border bg-card">
-      {action}
-      <div className="pointer-events-none m-px grid h-40 place-items-center overflow-hidden rounded-xl bg-muted/50">
-        <div className="h-full w-full">{preview}</div>
+    <article className="relative min-w-0">
+      <Button asChild={Boolean(href)} variant="ghost" aria-label={label} aria-busy={opening}
+        disabled={disabled} onClick={onOpen}
+        className="h-full min-h-12 w-full justify-start gap-3 rounded-xl border-border bg-card px-4 pt-44 pb-4 text-left active:not-aria-[haspopup]:scale-100 active:bg-accent motion-reduce:transition-none">
+        {href ? <a href={href}>{footer}</a> : footer}
+      </Button>
+      <div inert className="pointer-events-none absolute inset-px overflow-hidden rounded-xl">
+        <div className="h-40 overflow-hidden bg-muted/50">{preview}</div>
       </div>
-      <div className="flex min-h-12 items-start gap-3 p-4">
-        <LabGridIcon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
-        <div className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium">{name}</span>
-          <span className="block truncate font-mono text-xs text-muted-foreground">{detail}</span>
-        </div>
-        {menu && <div className="relative z-20">{menu}</div>}
-      </div>
+      {menu && <div className="absolute right-2 top-2">{menu}</div>}
     </article>
   )
 }
