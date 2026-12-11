@@ -9,6 +9,7 @@ import { ConnectedPreview } from '@/canon/connected-preview'
 import { borderVisibleByDefault, type BorderEvidence } from '@/canon/visual-editors'
 import type { FramePreview } from '@/canon/external-preview-frame'
 import importRevisions from '@/canon/import-revisions.json'
+import { importRevisionIndex } from '@/canon/draft-review-state'
 import { importHistory } from '@/canon/import-revision-history'
 import { cn } from '@/lib/utils'
 import { useEverything, type Specimen } from '@/specimens'
@@ -180,10 +181,7 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
   const head = history.at(-1)
   const historyKey = sourceId && head ? `canon.import-history.${sourceId}.${head.id}` : undefined
   const [selection, setSelection] = useState<{ key: string; revision: string }>()
-  const stored = historyKey && (selection?.key === historyKey ? selection.revision : sessionStorage.getItem(historyKey))
-  const previousUndo = sourceId && head && stored == null && sessionStorage.getItem(`canon.import-edit.${sourceId}.${head.id}`) === 'undone'
-  const storedIndex = history.findIndex((entry) => entry.id === stored)
-  const cursor = stored === 'base' || previousUndo ? -1 : storedIndex >= 0 ? storedIndex : history.length - 1
+  const cursor = importRevisionIndex(sourceId, history, selection?.key === historyKey ? selection?.revision : undefined)
   const revision = history[cursor]?.id
   function moveRevision(index: number) {
     if (!historyKey) return

@@ -1,7 +1,11 @@
-import { ArrowRightIcon } from '@/components/ui/icons'
+import { hasUnappliedEdits } from '@/canon/draft-review-state'
+import { Button } from '@/components/ui/button'
+import { ComponentCatalog } from './component-catalog'
+import { Tabs } from 'radix-ui'
+import { cardGridClass, ComponentCard } from './component-card'
 import { useState } from 'react'
 import { isDraft, useEverything, type Specimen } from '@/specimens'
-import { kindOrder, kinds, type Kind } from '@/specimens/kinds'
+import { kindOrder, type Kind } from '@/specimens/kinds'
 import { cn } from '@/lib/utils'
 import { FitFrame } from './fit-frame'
 import { DraftMenu } from './draft-menu'
@@ -10,68 +14,23 @@ import { HomeHeader } from './home-header'
 import { readConnectedRepository, RepositoryActions } from '@/canon/repository-actions'
 import { TasteReviewPrompt } from './taste-review'
 
-const EASE = 'ease-[cubic-bezier(0.23,1,0.32,1)]'
+const tabClass = 'rounded-none text-muted-foreground data-[state=active]:bg-accent data-[state=active]:text-foreground'
 
 function Tile({ specimen }: { specimen: Specimen }) {
   const { Component } = specimen
-  const draft = isDraft(specimen)
   return (
-    <article className="group/tile relative">
-      <a
-        href={`#/s/${specimen.slug}`}
-        aria-label={`Open ${specimen.name}`}
-        className="absolute inset-0 z-10 rounded-gallery-outline outline-none focus-visible:ring-3 focus-visible:ring-focus-ring/50"
-      />
-      <div
-        className={cn(
-          'relative flex flex-col rounded-[24px] bg-card p-2 shadow-[var(--rim),var(--elevation-raised)] transition-[scale] duration-150 ease-out group-has-[a:active]/tile:scale-[0.99] motion-reduce:transition-none',
-          '[--rim:inset_0_0_0_1px_var(--border),inset_0_1px_0_oklch(1_0_0/0.8)] dark:[--rim:inset_0_0_0_1px_oklch(1_0_0/0.09),inset_0_1px_0_oklch(1_0_0/0.12)]',
-        )}
-      >
-        <span
-          aria-hidden
-          className={cn(
-            'pointer-events-none absolute inset-0 z-[1] rounded-[24px] opacity-0 shadow-floating transition-opacity duration-200 group-hover/tile:opacity-100 group-has-[a:focus-visible]/tile:opacity-100 motion-reduce:transition-none',
-            '[box-shadow:var(--elevation-floating),inset_0_0_0_1px_oklch(0.2_0_0/0.18)] dark:[box-shadow:var(--elevation-floating),inset_0_0_0_1px_oklch(1_0_0/0.22),inset_0_1px_0_oklch(1_0_0/0.18)]',
-            EASE,
-          )}
-        />
-        <div className="relative overflow-hidden rounded-[16px] shadow-[inset_0_0_0_1px_var(--border),inset_0_1px_2px_oklch(0_0_0/0.06)]">
-          <FitFrame
+    <ComponentCard name={specimen.name} href={`#/s/${specimen.slug}`} label={`Open ${specimen.name}`}
+      unapplied={Boolean(specimen.sourceDraft && hasUnappliedEdits(specimen.sourceDraft))}
+      menu={isDraft(specimen) ? <DraftMenu specimen={specimen} /> : undefined}
+      preview={<FitFrame
             width={specimen.width}
             height={specimen.height}
             padding={specimen.bleed ? 0 : 24}
-            className={cn('pointer-events-none aspect-[4/3]', specimen.bleed ? 'bg-background' : 'bg-canvas dot-field')}
+            className={cn('pointer-events-none h-full', specimen.bleed ? 'bg-background' : 'bg-canvas dot-field')}
           >
             <Component />
-          </FitFrame>
-        </div>
-        <div className="flex min-h-12 items-center justify-between gap-2 px-2 pt-2">
-          <div className="flex min-w-0 flex-col">
-            <span className="truncate text-[14px] font-medium">{specimen.name}</span>
-            <span className="truncate text-[12px] text-muted-foreground">{kinds[specimen.kind].label.replace(/s$/, '')}</span>
-          </div>
-          {draft ? (
-            <span className="relative z-20">
-              <DraftMenu specimen={specimen} />
-            </span>
-          ) : (
-            <span className="grid h-8 shrink-0 place-items-center">
-              <span
-                aria-hidden
-                className={cn(
-                  'col-start-1 row-start-1 flex items-center gap-1 justify-self-end text-[14px] font-medium opacity-0 transition-opacity duration-200 group-hover/tile:opacity-100 group-hover/tile:delay-75 group-has-[a:focus-visible]/tile:opacity-100 motion-reduce:transition-none',
-                  EASE,
-                )}
-              >
-                Open
-                <ArrowRightIcon />
-              </span>
-            </span>
-          )}
-        </div>
-      </div>
-    </article>
+          </FitFrame>}
+    />
   )
 }
 
@@ -85,7 +44,7 @@ function Group({ title, note, items }: { title: string; note: string; items: Spe
           {items.length} · {note}
         </span>
       </div>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,272px),1fr))] gap-4">
+      <div className={cardGridClass}>
         {items.map((specimen) => (
           <Tile key={specimen.slug} specimen={specimen} />
         ))}
@@ -115,7 +74,7 @@ export function Gallery() {
   const [connection, setConnection] = useState(() => readConnectedRepository()?.connection)
   const [filter, setFilter] = useState<KindFilter>(() => (sessionStorage.getItem('kind') as KindFilter | null) ?? 'all')
   const counts = Object.fromEntries(kindOrder.map((kind) => [kind, everything.filter((specimen) => specimen.kind === kind).length])) as Record<Kind, number>
-  const shown = everything.filter((specimen) => filter === 'all' || specimen.kind === filter)
+  const shown = connection || filter === 'all' ? everything : everything.filter((specimen) => specimen.kind === filter)
   const pending = shown.filter(isDraft)
   const kept = shown.filter((specimen) => !isDraft(specimen))
   const choose = (next: KindFilter) => {
@@ -123,21 +82,36 @@ export function Gallery() {
     setFilter(next)
   }
 
+  const draftGallery = everything.length ? (
+    <>
+      <Group title="Drafts" note="in the lab" items={pending} />
+      <Group title="Kept" note="in the lab" items={kept} />
+    </>
+  ) : <Empty />
+
   return (
     <div className="min-h-dvh">
       <HomeHeader page="components" connected={Boolean(connection)} actions={<RepositoryActions onConnected={setConnection} />}>
-        <KindMenu value={filter} counts={counts} onChange={choose} />
+        {!connection && <KindMenu value={filter} counts={counts} onChange={choose} />}
       </HomeHeader>
       <main className="flex w-full flex-col gap-12 px-8">
         <TasteReviewPrompt />
-        {everything.length ? (
-          <>
-            <Group title="Drafts" note="in the lab" items={pending} />
-            <Group title="Kept" note="in the lab" items={kept} />
-          </>
-        ) : (
-          <Empty />
-        )}
+        {connection ? (
+          <Tabs.Root key={connection.id} defaultValue="source" className="flex flex-col gap-4">
+            <Tabs.List aria-label="Component views" className="flex gap-2">
+              <Tabs.Trigger asChild value="source"><Button variant="ghost" className={tabClass}>Source</Button></Tabs.Trigger>
+              <Tabs.Trigger asChild value="drafts"><Button variant="ghost" className={tabClass}>Drafts</Button></Tabs.Trigger>
+            </Tabs.List>
+            <Tabs.Content value="source" forceMount className="data-[state=inactive]:hidden">
+              <ComponentCatalog connection={connection} drafts={new Map(everything.flatMap(({ sourceDraft }) =>
+                sourceDraft?.repositoryId === connection.id ? [[sourceDraft.manifest.id, sourceDraft.status] as const] : []
+              ))} />
+            </Tabs.Content>
+            <Tabs.Content value="drafts" className="flex flex-col gap-8">
+              {draftGallery}
+            </Tabs.Content>
+          </Tabs.Root>
+        ) : draftGallery}
       </main>
     </div>
   )

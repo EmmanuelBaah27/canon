@@ -511,7 +511,7 @@ export function labApi(root: string): Plugin {
             const components = await repository.discoverComponents(connection, approved.manifest.components)
             return send(res, 200, { components })
           }
-          if (action === 'draft/create') {
+          if (action === 'draft/create' || action === 'repository/component-preview') {
             const repository = await server.ssrLoadModule('/packages/repository/src/index.ts') as RepositoryApi
             const runtime = await server.ssrLoadModule('/packages/runtime/src/index.ts') as RuntimeApi
             const { getRepositorySource } = await server.ssrLoadModule('/packages/repository/src/connect.ts') as { getRepositorySource: RepositorySourceReader }
@@ -520,6 +520,27 @@ export function labApi(root: string): Plugin {
             const { connection, approved } = restored
             const manifest = await repository.buildComponentManifest(String(payload.componentId ?? ''))
             const sources = await repository.readComponentEvidence(connection, manifest.id)
+            const canRenderExternal = connection.kind === 'local' && connection.path !== root
+              && /^[\da-f]{40}$/.test(manifest.source.commit) && /^[$A-Z_a-z][$\w]*$/.test(manifest.source.exportName)
+              && manifest.repositoryId === approved.repositoryId && manifest.source.commit === approved.sourceCommit
+              && (manifest.source.path.startsWith('src/') || manifest.source.path.includes('/src/')) && approved.manifest.tokens.some((path) => path.endsWith('.css'))
+            if (action === 'repository/component-preview') {
+              const { path, exportName, commit } = manifest.source
+              const canonSource = manifest.repositoryId === approved.repositoryId && commit === approved.sourceCommit
+                && connection.id === localId && isolatedCanonExports.get(path) === exportName
+              const previewRoot = canonSource ? root : canRenderExternal && connection.kind === 'local' ? connection.path : undefined
+              if (!previewRoot) return send(res, 200, {})
+              const { resolveImportedPreview } = await server.ssrLoadModule('/src/canon/preview-content.ts') as {
+                resolveImportedPreview: (component: typeof manifest, values: Record<string, unknown>) => { kind: string; props: Record<string, unknown> }
+              }
+              const example = resolveImportedPreview(manifest, {})
+              if (example.kind === 'Preview unavailable' && !canonSource) return send(res, 200, {})
+              const { html, channel } = await externalPreview(
+                { root: previewRoot, commit, path, exportName, sources, tokens: approved.manifest.tokens },
+                sources[path], true,
+              )
+              return send(res, 200, { frame: { html, channel }, props: example.props })
+            }
             const properties = runtime.extractPublicProperties(sources[manifest.source.path] ?? '', manifest.source.exportName)
             const derived = runtime.deriveControls(manifest, properties)
             const findings = runtime.validateDesignContract({
@@ -530,10 +551,6 @@ export function labApi(root: string): Plugin {
             const issues = [...derived.issues, ...findings.map((finding) => runtime.findingToIssue(finding))]
             const canRender = manifest.repositoryId === approved.repositoryId && manifest.source.commit === approved.sourceCommit
               && hasLocalPreview(connection.id, manifest.source.path, manifest.source.exportName, manifest.source.commit)
-            const canRenderExternal = connection.kind === 'local' && connection.path !== root
-              && /^[\da-f]{40}$/.test(manifest.source.commit) && /^[$A-Z_a-z][$\w]*$/.test(manifest.source.exportName)
-              && manifest.repositoryId === approved.repositoryId && manifest.source.commit === approved.sourceCommit
-              && (manifest.source.path.startsWith('src/') || manifest.source.path.includes('/src/')) && approved.manifest.tokens.some((path) => path.endsWith('.css'))
             if (canRenderExternal && connection.kind === 'local') {
               external.set(snapshotKey(connection.id, manifest.source.commit, manifest.source.path, manifest.source.exportName), {
                 root: connection.path, commit: manifest.source.commit, path: manifest.source.path,

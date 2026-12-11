@@ -8,8 +8,10 @@ import { ComponentPicker, type ComponentChoice } from './component-picker'
 import { RepositorySetup } from './repository-setup'
 import { createSourceDraft, sourceDraftStore } from './source-draft'
 
-async function post<T>(action: string, body: object): Promise<T> {
-  const response = await fetch(`/__lab/${action}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+import type { FramePreview } from './external-preview-frame'
+
+async function post<T>(action: string, body: object, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(`/__lab/${action}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal })
   const result = await response.json() as T & { error?: string }
   if (!response.ok) throw new Error(result.error ?? 'Repository request failed')
   return result
@@ -19,6 +21,26 @@ export function readConnectedRepository() {
     if (typeof sessionStorage === 'undefined') return undefined
     try { return JSON.parse(sessionStorage.getItem('canon.connected-repository') ?? 'null') as { connection: RepositoryConnection; components: ComponentChoice[] } | undefined }
     catch { sessionStorage.removeItem('canon.connected-repository'); return undefined }
+}
+
+export async function listConnectedComponents(connection: RepositoryConnection) {
+  return (await post<{ components: ComponentChoice[] }>('repository/components', { connection })).components
+}
+
+export function loadComponentPreview(connection: RepositoryConnection, componentId: string, signal: AbortSignal) {
+  return post<{ frame?: FramePreview; props: Record<string, unknown> }>('repository/component-preview', { connection, componentId }, signal)
+}
+
+export async function openConnectedComponent(connection: RepositoryConnection, component: ComponentChoice) {
+  const existing = sourceDraftStore.snapshot().find((draft) => draft.repositoryId === connection.id && draft.manifest.id === component.id)
+  if (existing) {
+    location.hash = `#/s/${existing.slug}`
+    return
+  }
+  const result = await post<Parameters<typeof createSourceDraft>[0]>('draft/create', { connection, componentId: component.id })
+  const draft = createSourceDraft(result)
+  sourceDraftStore.add(draft)
+  location.hash = `#/s/${draft.slug}`
 }
 
 export function RepositoryActions({ onConnected, showPicker = true }: { onConnected?: (connection: RepositoryConnection) => void; showPicker?: boolean } = {}) {

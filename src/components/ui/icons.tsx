@@ -1,4 +1,5 @@
 import type { ComponentProps, NamedExoticComponent } from 'react'
+import { IconComponents } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconComponents'
 import { IconFloppyDisk1 } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconFloppyDisk1'
 import { IconLayoutGrid2 } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconLayoutGrid2'
 import { IconArrowRedoDown } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconArrowRedoDown'
@@ -16,7 +17,7 @@ import { IconChevronLeftSmall } from '@central-icons-react/round-outlined-radius
 import { IconChevronDownSmall } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconChevronDownSmall'
 import { IconCodeBrackets } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconCodeBrackets'
 import { IconPlay } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconPlay'
-import { IconCircleDotsCenter1 } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconCircleDotsCenter1'
+import { IconDotGrid1x3HorizontalTight } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconDotGrid1x3HorizontalTight'
 import { IconTrashCanSimple } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconTrashCanSimple'
 import { IconCircleInfo } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconCircleInfo'
 import { IconClipboard } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconClipboard'
@@ -35,6 +36,7 @@ function icon(Icon: NamedExoticComponent<IconProps>, name: string) {
 }
 
 export const LabGridIcon = icon(IconLayoutGrid2, 'IconLayoutGrid2')
+export const ComponentsIcon = icon(IconComponents, 'IconComponents')
 export const Redo2Icon = icon(IconArrowRedoDown, 'IconArrowRedoDown')
 export const Undo2Icon = icon(IconArrowUndoUp, 'IconArrowUndoUp')
 export const LayersIcon = icon(IconLayersThree, 'IconLayersThree')
@@ -50,7 +52,7 @@ export const ChevronLeftIcon = icon(IconChevronLeftSmall, 'IconChevronLeftSmall'
 export const ChevronDownIcon = icon(IconChevronDownSmall, 'IconChevronDownSmall')
 export const CodeXmlIcon = icon(IconCodeBrackets, 'IconCodeBrackets')
 export const PlayIcon = icon(IconPlay, 'IconPlay')
-export const EllipsisIcon = icon(IconCircleDotsCenter1, 'IconCircleDotsCenter1')
+export const EllipsisIcon = icon(IconDotGrid1x3HorizontalTight, 'IconDotGrid1x3HorizontalTight')
 export const Trash2Icon = icon(IconTrashCanSimple, 'IconTrashCanSimple')
 export const AlertCircleIcon = icon(IconCircleInfo, 'IconCircleInfo')
 export const ClipboardIcon = icon(IconClipboard, 'IconClipboard')
