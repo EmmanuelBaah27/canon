@@ -1,3 +1,4 @@
+import { ComponentCatalog } from './component-catalog'
 import { ArrowRightIcon } from '@/components/ui/icons'
 import { useState } from 'react'
 import { isDraft, useEverything, type Specimen } from '@/specimens'
@@ -130,6 +131,9 @@ export function Gallery() {
       </HomeHeader>
       <main className="flex w-full flex-col gap-12 px-8">
         <TasteReviewPrompt />
+        {connection && <ComponentCatalog key={connection.id} connection={connection} drafts={new Map(everything.flatMap(({ sourceDraft }) =>
+          sourceDraft?.repositoryId === connection.id ? [[sourceDraft.manifest.id, sourceDraft.status] as const] : []
+        ))} />}
         {everything.length ? (
           <>
             <Group title="Drafts" note="in the lab" items={pending} />
