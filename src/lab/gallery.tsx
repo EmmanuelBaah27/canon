@@ -25,7 +25,7 @@ function Tile({ specimen }: { specimen: Specimen }) {
             width={specimen.width}
             height={specimen.height}
             padding={specimen.bleed ? 0 : 24}
-            className={cn('pointer-events-none aspect-[4/3]', specimen.bleed ? 'bg-background' : 'bg-canvas dot-field')}
+            className={cn('pointer-events-none h-full', specimen.bleed ? 'bg-background' : 'bg-canvas dot-field')}
           >
             <Component />
           </FitFrame>}

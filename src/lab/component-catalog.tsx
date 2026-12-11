@@ -28,8 +28,8 @@ function CatalogPreview({ connection, componentId }: { connection: RepositoryCon
   }, [connection, componentId])
 
   return (
-    <div inert ref={region} className="pointer-events-none relative grid aspect-[4/3] place-items-center overflow-hidden bg-canvas dot-field">
-      {preview?.frame ? <ExternalPreviewFrame frame={preview.frame} props={preview.props} frameClassName="aspect-[4/3] h-auto" onPreviewError={() => setPreview(null)} />
+    <div inert ref={region} className="pointer-events-none relative grid h-full place-items-center overflow-hidden">
+      {preview?.frame ? <ExternalPreviewFrame frame={preview.frame} props={preview.props} frameClassName="h-40" onPreviewError={() => setPreview(null)} />
         : preview !== undefined && <span className="text-xs text-muted-foreground">Preview unavailable</span>}
     </div>
   )
@@ -82,7 +82,7 @@ export function ComponentCatalog({ connection, drafts }: { connection: Repositor
             const name = workbenchName(component.name)
             return (
               <li key={component.id}>
-                <ComponentCard name={name} detail={opening === component.id ? 'Opening…' : 'Component'}
+                <ComponentCard name={name} detail={opening === component.id ? 'Opening…' : action}
                   preview={<CatalogPreview connection={connection} componentId={component.id} />}
                   action={<Button variant="ghost" className={`${cardActionClass} h-full w-full hover:bg-transparent`}
                     aria-label={`${action}: ${name}`} aria-busy={opening === component.id}
