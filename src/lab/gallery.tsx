@@ -72,7 +72,7 @@ export function Gallery() {
   const [connection, setConnection] = useState(() => readConnectedRepository()?.connection)
   const [filter, setFilter] = useState<KindFilter>(() => (sessionStorage.getItem('kind') as KindFilter | null) ?? 'all')
   const counts = Object.fromEntries(kindOrder.map((kind) => [kind, everything.filter((specimen) => specimen.kind === kind).length])) as Record<Kind, number>
-  const shown = everything.filter((specimen) => filter === 'all' || specimen.kind === filter)
+  const shown = connection || filter === 'all' ? everything : everything.filter((specimen) => specimen.kind === filter)
   const pending = shown.filter(isDraft)
   const kept = shown.filter((specimen) => !isDraft(specimen))
   const choose = (next: KindFilter) => {
@@ -90,7 +90,7 @@ export function Gallery() {
   return (
     <div className="min-h-dvh">
       <HomeHeader page="components" connected={Boolean(connection)} actions={<RepositoryActions onConnected={setConnection} />}>
-        <KindMenu value={filter} counts={counts} onChange={choose} />
+        {!connection && <KindMenu value={filter} counts={counts} onChange={choose} />}
       </HomeHeader>
       <main className="flex w-full flex-col gap-12 px-8">
         <TasteReviewPrompt />

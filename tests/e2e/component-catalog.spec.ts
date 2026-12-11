@@ -3,10 +3,12 @@ import { expect, test } from 'playwright/test'
 
 test('searches approved components, renders a card preview, and opens its draft', async ({ page }) => {
   await page.goto('/')
+  await expect(page.getByRole('button', { name: 'All work', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Connect design system' }).click()
   await page.getByRole('textbox').fill(resolve('.'))
   await page.getByRole('button', { name: 'Review repository' }).click()
   await page.getByRole('button', { name: 'Approve design system' }).dispatchEvent('click')
+  await expect(page.getByRole('button', { name: 'All work', exact: true })).toHaveCount(0)
 
   const catalog = page.getByRole('region', { name: 'Source components' })
   const search = catalog.getByRole('searchbox', { name: 'Search components' })
