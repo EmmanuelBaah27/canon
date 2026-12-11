@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
-import { LabGridIcon } from '@/components/ui/icons'
+import { ComponentsIcon } from '@/components/ui/icons'
 
 export const cardGridClass = 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3'
 
@@ -16,7 +16,7 @@ export function ComponentCard({ name, label, href, onOpen, opening, disabled, pr
 }) {
   const footer = (
     <>
-      <LabGridIcon aria-hidden="true" className="size-5 shrink-0 self-start text-muted-foreground" />
+      <ComponentsIcon aria-hidden="true" className="size-5 shrink-0 self-start text-muted-foreground" />
       <span className="min-w-0 flex-1 truncate text-sm font-medium">{opening ? 'Opening…' : name}</span>
     </>
   )

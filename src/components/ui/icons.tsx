@@ -1,4 +1,5 @@
 import type { ComponentProps, NamedExoticComponent } from 'react'
+import { IconComponents } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconComponents'
 import { IconFloppyDisk1 } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconFloppyDisk1'
 import { IconLayoutGrid2 } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconLayoutGrid2'
 import { IconArrowRedoDown } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconArrowRedoDown'
@@ -35,6 +36,7 @@ function icon(Icon: NamedExoticComponent<IconProps>, name: string) {
 }
 
 export const LabGridIcon = icon(IconLayoutGrid2, 'IconLayoutGrid2')
+export const ComponentsIcon = icon(IconComponents, 'IconComponents')
 export const Redo2Icon = icon(IconArrowRedoDown, 'IconArrowRedoDown')
 export const Undo2Icon = icon(IconArrowUndoUp, 'IconArrowUndoUp')
 export const LayersIcon = icon(IconLayersThree, 'IconLayersThree')
