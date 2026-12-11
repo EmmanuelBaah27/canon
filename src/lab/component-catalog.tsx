@@ -5,7 +5,7 @@ import { listConnectedComponents, loadComponentPreview, openConnectedComponent }
 import { ExternalPreviewFrame } from '@/canon/external-preview-frame'
 import { workbenchName } from '@/canon/workbench-selection'
 import { Button } from '@/components/ui/button'
-import { LabGridIcon } from '@/components/ui/icons'
+import { cardActionClass, cardGridClass, ComponentCard } from './component-card'
 import { SourceSearch } from './source-search'
 
 function CatalogPreview({ connection, componentId }: { connection: RepositoryConnection; componentId: string }) {
@@ -28,11 +28,9 @@ function CatalogPreview({ connection, componentId }: { connection: RepositoryCon
   }, [connection, componentId])
 
   return (
-    <div inert className="pointer-events-none absolute inset-px overflow-hidden rounded-xl">
-      <div ref={region} className="grid h-40 place-items-center overflow-hidden bg-muted/50">
-        {preview?.frame ? <ExternalPreviewFrame frame={preview.frame} props={preview.props} frameClassName="h-40" onPreviewError={() => setPreview(null)} />
-          : preview !== undefined && <span className="text-xs text-muted-foreground">Preview unavailable</span>}
-      </div>
+    <div inert ref={region} className="pointer-events-none relative grid aspect-[4/3] place-items-center overflow-hidden bg-canvas dot-field">
+      {preview?.frame ? <ExternalPreviewFrame frame={preview.frame} props={preview.props} frameClassName="aspect-[4/3] h-auto" onPreviewError={() => setPreview(null)} />
+        : preview !== undefined && <span className="text-xs text-muted-foreground">Preview unavailable</span>}
     </div>
   )
 }
@@ -77,30 +75,19 @@ export function ComponentCatalog({ connection, drafts }: { connection: Repositor
       {components?.length === 0 && <p className="text-muted-foreground">No components found in the approved source files.</p>}
       {components?.length !== 0 && shown?.length === 0 && <p className="text-muted-foreground">No matching components.</p>}
       {shown && shown.length > 0 && (
-        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className={cardGridClass}>
           {shown.map((component) => {
             const status = drafts.get(component.id)
             const action = status === 'kept' ? 'Open kept draft' : status ? 'Open draft' : 'Open'
             const name = workbenchName(component.name)
             return (
-              <li key={component.id} className="relative min-w-0">
-                <Button
-                  variant="ghost"
-                  className="h-full min-h-12 w-full justify-start gap-3 rounded-xl border-border bg-card px-4 pt-44 pb-4 text-left active:not-aria-[haspopup]:scale-100 active:bg-accent motion-reduce:transition-none"
-                  aria-label={`${action}: ${name}`}
-                  aria-busy={opening === component.id}
-                  disabled={Boolean(opening)}
-                  onClick={() => void open(component)}
-                >
-                  <LabGridIcon aria-hidden="true" className="size-5 shrink-0 self-start text-muted-foreground" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">{name}</span>
-                    <span className="block truncate font-mono text-xs text-muted-foreground" >
-                      {opening === component.id ? 'Opening…' : action}
-                    </span>
-                  </span>
-                </Button>
-                <CatalogPreview connection={connection} componentId={component.id} />
+              <li key={component.id}>
+                <ComponentCard name={name} detail={opening === component.id ? 'Opening…' : 'Component'}
+                  preview={<CatalogPreview connection={connection} componentId={component.id} />}
+                  action={<Button variant="ghost" className={`${cardActionClass} h-full w-full hover:bg-transparent`}
+                    aria-label={`${action}: ${name}`} aria-busy={opening === component.id}
+                    disabled={Boolean(opening)} onClick={() => void open(component)} />}
+                />
               </li>
             )
           })}

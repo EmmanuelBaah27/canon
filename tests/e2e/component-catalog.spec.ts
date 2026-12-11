@@ -14,7 +14,17 @@ test('searches approved components, renders a card preview, and opens its draft'
   await expect(catalog.getByText('No matching components.')).toBeVisible()
   await search.fill('Kbd')
 
+  await page.getByRole('tab', { name: 'Drafts', exact: true }).click()
+  const draft = page.getByRole('link', { name: 'Open Button chat edit' }).locator('..')
+  await expect(draft).toBeVisible()
+  const thumbnailClass = await draft.getAttribute('class')
+  await expect(catalog).toBeHidden()
+  await page.getByRole('tab', { name: 'Source', exact: true }).click()
+  await expect(search).toHaveValue('Kbd')
+
   const card = catalog.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Open: Kbd', exact: true }) })
+  const sourceCard = card.locator('article')
+  await expect(sourceCard).toHaveClass(thumbnailClass ?? '')
   const frame = card.locator('iframe[title="Imported component preview"]')
   await expect(frame).toHaveAttribute('sandbox', 'allow-scripts', { timeout: 30_000 })
   await expect(frame.contentFrame().locator('kbd[data-slot=kbd]')).toBeVisible()
