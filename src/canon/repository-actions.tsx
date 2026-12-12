@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ApprovedDesignSystem, DesignSystemManifest, DesignSystemProposal, RepositoryConnection } from '@canon/core'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -35,8 +35,15 @@ export function approvePromotionCandidate(connection: RepositoryConnection, id: 
   return post<{ branch: string }>('repository/approve-promotion', { connection, id, ...proposal })
 }
 
-export function mergePromotionCandidate(connection: RepositoryConnection, id: string) {
-  return post('repository/merge-promotion', { connection, id })
+const componentsChanged = 'canon:connected-components'
+
+export async function mergePromotionCandidate(connection: RepositoryConnection, id: string) {
+  await post('repository/merge-promotion', { connection, id })
+  // Keep the header picker and the saved session in step with the merged revision.
+  const components = await listConnectedComponents(connection)
+  const stored = readConnectedRepository()
+  if (stored?.connection.id === connection.id) sessionStorage.setItem('canon.connected-repository', JSON.stringify({ ...stored, components }))
+  window.dispatchEvent(new CustomEvent(componentsChanged, { detail: { connectionId: connection.id, components } }))
 }
 
 export function loadComponentPreview(connection: RepositoryConnection, componentId: string, signal: AbortSignal) {
@@ -66,6 +73,15 @@ export function RepositoryActions({ onConnected, showPicker = true }: { onConnec
   const [approved, setApproved] = useState(Boolean(stored))
   const [pendingDraft, setPendingDraft] = useState<ComponentChoice>()
   const [progress, setProgress] = useState('')
+
+  useEffect(() => {
+    const update = (event: Event) => {
+      const { connectionId, components: next } = (event as CustomEvent<{ connectionId: string; components: ComponentChoice[] }>).detail
+      if (connectionId === connection?.id) setComponents(next)
+    }
+    window.addEventListener(componentsChanged, update)
+    return () => window.removeEventListener(componentsChanged, update)
+  }, [connection])
 
   const connect = async (address = path) => {
     setError('')

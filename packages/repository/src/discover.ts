@@ -57,7 +57,9 @@ async function readSource(snapshot: Snapshot, path: string): Promise<string> {
   return text;
 }
 function parse(path: string, text: string): ts.SourceFile {
-  return ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, /x$/.test(path) ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  // Plain .js files in React projects often hold JSX; the JS script kind parses it.
+  const kind = /x$/.test(path) ? ts.ScriptKind.TSX : /\.[cm]?js$/.test(path) ? ts.ScriptKind.JS : ts.ScriptKind.TS;
+  return ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, kind);
 }
 function imports(source: ts.SourceFile): string[] {
   const result = new Set<string>();
@@ -357,7 +359,7 @@ export async function discoverPromotionCandidates(connection: RepositoryConnecti
         /\.generated\./.test(path) || !['100644', '100755'].includes(entry.mode)) continue;
     sources.set(`/${path}`, parse(`/${path}`, await readSource(files, path)));
   }
-  const options = { noLib: true, jsx: ts.JsxEmit.Preserve, allowJs: true, moduleResolution: ts.ModuleResolutionKind.Bundler, module: ts.ModuleKind.ESNext };
+  const options: ts.CompilerOptions = { noLib: true, jsx: ts.JsxEmit.Preserve, allowJs: true, moduleResolution: ts.ModuleResolutionKind.Bundler, module: ts.ModuleKind.ESNext, ...await aliasOptions(files) };
   const program = ts.createProgram([...sources.keys()], options, {
     ...ts.createCompilerHost(options),
     getSourceFile: (path) => sources.get(path),
@@ -368,6 +370,9 @@ export async function discoverPromotionCandidates(connection: RepositoryConnecti
     realpath: (path) => path,
   });
   const checker = program.getTypeChecker();
+  // Propose into the first approved directory. File roots cannot hold a new component.
+  const destinationRoot = roots.map((root) => root.replace(/\/+$/, '')).find((root) => /^[\w./-]+$/.test(root) &&
+    !files.entries.has(root) && [...files.entries.keys()].some((path) => path.startsWith(`${root}/`)));
   const candidates = new Map<ts.Symbol, { id: string; name: string; proposal?: { path: string; code: string }; uses: { path: string; line: number; column: number }[] }>();
   for (const source of sources.values()) {
     const path = source.fileName.slice(1);
@@ -381,8 +386,7 @@ export async function discoverPromotionCandidates(connection: RepositoryConnecti
         const symbol = checker.getSymbolAtLocation(name);
         if (!symbol) continue;
         const id = createHash('sha256').update(JSON.stringify([files.source.commit, path, name.text])).digest('hex');
-        const root = roots.length === 1 && /^[\w./-]+$/.test(roots[0]) ? roots[0] : undefined;
-        const destination = root && `${root}/${name.text}.tsx`;
+        const destination = destinationRoot && `${destinationRoot}/${name.text}.tsx`;
         const jsx = ts.isFunctionDeclaration(declaration) && !declaration.modifiers?.some((modifier) => modifier.kind !== ts.SyntaxKind.ExportKeyword) &&
           !declaration.asteriskToken && !declaration.parameters.length && !declaration.type && !declaration.typeParameters?.length &&
           declaration.body?.statements.length === 1 && declaration.body.statements[0];
@@ -412,6 +416,25 @@ export async function discoverPromotionCandidates(connection: RepositoryConnecti
     visit(source);
   }
   return [...candidates.values()].filter(({ uses }) => uses.length >= 3);
+}
+
+/** Path aliases from the committed root tsconfig or jsconfig, such as `@/*`. Extended configs are not followed. */
+async function aliasOptions(files: Snapshot): Promise<ts.CompilerOptions> {
+  for (const path of ['tsconfig.app.json', 'tsconfig.json', 'jsconfig.json']) {
+    const entry = files.entries.get(path);
+    if (!entry || !['100644', '100755'].includes(entry.mode)) continue;
+    const { config } = ts.parseConfigFileTextToJson(path, await readSource(files, path));
+    const compilerOptions = config?.compilerOptions as { baseUrl?: unknown; paths?: unknown } | undefined;
+    const paths = compilerOptions?.paths;
+    if (!paths || typeof paths !== 'object' || Array.isArray(paths)) continue;
+    const entries = Object.entries(paths).filter((pair): pair is [string, string[]] =>
+      Array.isArray(pair[1]) && pair[1].every((target) => typeof target === 'string' && !target.split('/').includes('..')));
+    if (!entries.length) continue;
+    const baseUrl = typeof compilerOptions?.baseUrl === 'string' ? compilerOptions.baseUrl : '.';
+    if (posix.isAbsolute(baseUrl) || baseUrl.split('/').includes('..')) continue;
+    return { baseUrl: posix.join('/', baseUrl), paths: Object.fromEntries(entries) };
+  }
+  return {};
 }
 
 function containsJsx(node: ts.Node): boolean {

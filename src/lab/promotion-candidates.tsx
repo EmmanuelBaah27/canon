@@ -108,6 +108,15 @@ export function PromotionCandidates({ connection, revision, onMerged }: { connec
                     ))}
                   </ul>
                 </details>
+                {candidate.proposal && (
+                  <details className="text-muted-foreground">
+                    <summary className="cursor-pointer">
+                      <span className="ml-1">Adds <code className="break-all font-medium text-foreground">{candidate.proposal.path}</code></span>
+                      <span className="ml-2">View proposed file</span>
+                    </summary>
+                    <pre className="mt-2 max-h-64 overflow-auto rounded-shape-field bg-muted p-3 text-xs text-foreground">{candidate.proposal.code}</pre>
+                  </details>
+                )}
                 <PromotionApproval connection={connection} candidate={candidate} onMerged={onMerged} onDiscard={() => setCandidates((entries) => entries.filter((entry) => entry.id !== id))} />
               </DialogContent>
             </Dialog>

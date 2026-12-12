@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ApprovedDesignSystem, RepositoryConnection } from '@canon/core';
@@ -69,6 +69,13 @@ export async function mergePromotion(connection: RepositoryConnection, approved:
   if (await readGit(root, ['status', '--porcelain', '--untracked-files=all'])) {
     throw new Error('Save or commit your checkout changes before merging.');
   }
-  await readGit(root, ['merge', '--ff-only', '--no-edit', '--no-autostash', '--', next]);
+  // Status omits ignored files, and a merge would replace one at the destination.
+  for (let part = path; part && part !== '.'; part = part.slice(0, Math.max(part.lastIndexOf('/'), 0))) {
+    const entry = await lstat(join(root, part)).catch(() => undefined);
+    if (entry && (part === path || !entry.isDirectory())) {
+      throw new Error(`${part} already exists in your checkout. Move it, then merge again.`);
+    }
+  }
+  await readGit(root, ['merge', '--ff-only', '--no-edit', '--no-autostash', '--no-overwrite-ignore', '--', next]);
   return next;
 }
