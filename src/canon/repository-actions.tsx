@@ -130,7 +130,7 @@ export function RepositoryActions({ onConnected, showPicker = true }: { onConnec
               <div className="flex flex-col gap-1 pr-8"><DialogTitle>Connect design system</DialogTitle><DialogDescription className="text-sm text-muted-foreground">Use a local repository path or credential-free GitHub URL.</DialogDescription></div>
               <Input value={path} onChange={(event) => setPath(event.target.value)} placeholder="/path/to/repository or https://github.com/…" />
               {progress && <InlineMessage size="sm">{progress}</InlineMessage>}
-              {error && <InlineMessage tone="error" size="sm" icon>{error}</InlineMessage>}
+              {error && <InlineMessage tone="error" size="sm">{error}</InlineMessage>}
               <Button className="self-end" onClick={() => void connect()} disabled={!path.trim() || Boolean(progress)}>Review repository</Button>
             </div>
           )}
