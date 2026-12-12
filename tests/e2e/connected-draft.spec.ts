@@ -101,7 +101,7 @@ test('connects, creates a source draft in the original specimen shell, and wires
   await page.getByRole('button', { name: 'Undo text color' }).click()
   await expect(textShade).toHaveCount(0)
   await page.getByRole('button', { name: 'Open workspace form usage' }).click()
-  await page.getByRole('button', { name: /^Issues/ }).click()
+  await page.getByRole('tab', { name: /^Issues/ }).click()
   const details = page.locator('details').filter({ hasText: 'Preview details' })
   await expect(details.getByText('src/components/ui/input.tsx', { exact: true })).toBeHidden()
   await details.getByText('Preview details', { exact: true }).click()

@@ -47,6 +47,7 @@ All reusable product controls live in `src/components/ui`. Use an existing compo
 | Slider | horizontal and vertical, single or multiple thumb | keyboard adjustment, focus, disabled, accessible name at use site |
 | Switch | small and default | checked, unchecked, focus, disabled, invalid; accessible name at use site |
 | Toggle | default, outline, segmented; sm, default, lg | pressed, hover, focus, disabled, invalid |
+| Tabs | underline; list, trigger and content | selected text and 2 px underline on a 1 px divider; rounded hover container; focus ring on the label; arrow-key navigation; list needs an accessible name |
 | Toggle group | single or multiple selection, horizontal or vertical | group label, pressed state and keyboard navigation |
 | Tooltip | delayed or immediate | supplements a named trigger; never contains required interactive content |
 

@@ -6,6 +6,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenu
 import { ChevronDownIcon } from '@/components/ui/icons'
 import type { ReactNode } from 'react'
 import { Input } from '@/components/ui/input'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { readConnectedRepository, RepositoryActions } from '@/canon/repository-actions'
 import { HomeHeader } from './home-header'
@@ -613,16 +614,14 @@ function ConnectedStyles({ connection }: { connection: RepositoryConnection }) {
   const [scope, setScope] = useState<ColorScope>('Semantic')
   const searchField = <div className="ml-auto w-full max-w-64"><SourceSearchInput label="Search styles" query={query} onChange={setQuery} /></div>
   return (
-    <>
-      <ToggleGroup aria-label="Styles categories" type="single" className="max-w-full flex-wrap gap-2 rounded-none" value={view} onValueChange={(value) => {
-        if (value === 'colors' || value === 'typography' || value === 'spacing' || value === 'other') setView(value)
-      }}>
+    <Tabs value={view} onValueChange={(value) => {
+      if (value === 'colors' || value === 'typography' || value === 'spacing' || value === 'other') setView(value)
+    }}>
+      <TabsList aria-label="Styles categories">
         {[['colors', 'Color'], ['typography', 'Typography'], ['spacing', 'Spacing'], ['other', 'Other']].map(([id, label]) => (
-          <ToggleGroupItem key={id} value={id} className="group/category h-10 rounded-none bg-transparent px-2 text-muted-foreground first:pl-0 hover:bg-transparent hover:text-foreground data-[state=on]:bg-transparent data-[state=on]:font-semibold data-[state=on]:text-foreground">
-            <span className="relative flex h-full items-center after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-transparent group-data-[state=on]/category:after:bg-foreground">{label}</span>
-          </ToggleGroupItem>
+          <TabsTrigger key={id} value={id}>{label}</TabsTrigger>
         ))}
-      </ToggleGroup>
+      </TabsList>
       {view === 'colors' && (
         <div className="flex flex-wrap items-center gap-2 py-2">
         <ToggleGroup aria-label="Color scope" type="single" value={scope} onValueChange={(value) => {
@@ -636,9 +635,9 @@ function ConnectedStyles({ connection }: { connection: RepositoryConnection }) {
           {searchField}
         </div>
       )}
-      <div hidden={view === 'typography'}><ConnectedTokenList connection={connection} view={view === 'typography' ? 'colors' : view} query={query} scope={scope} searchField={searchField} /></div>
-      <div hidden={view !== 'typography'}><ConnectedTypography connection={connection} query={query} searchField={searchField} /></div>
-    </>
+      <TabsContent value={view === 'typography' ? 'colors' : view} forceMount className="data-[state=inactive]:hidden"><ConnectedTokenList connection={connection} view={view === 'typography' ? 'colors' : view} query={query} scope={scope} searchField={searchField} /></TabsContent>
+      <TabsContent value="typography" forceMount className="data-[state=inactive]:hidden"><ConnectedTypography connection={connection} query={query} searchField={searchField} /></TabsContent>
+    </Tabs>
   )
 }
 
