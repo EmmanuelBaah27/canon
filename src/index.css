@@ -539,7 +539,7 @@
   --color-focus-ring: var(--primitive-brand-200);
   --color-slider-thumb-border: var(--primitive-neutral-400);
   --color-tooltip: var(--primitive-neutral-800);
-  --color-success: var(--primitive-green-400);
+  --color-success: var(--primitive-green-300);
   --color-warning: var(--primitive-orange-300);
   --tooltip-ring: oklch(100% 0 0 / 0.09);
   --dot: oklch(100% 0 0 / 0.06);

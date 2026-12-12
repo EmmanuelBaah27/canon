@@ -63,7 +63,7 @@
       "signal-foreground": { "$value": "{color.primitive.neutral.1000}" },
       "tooltip": { "$value": "{color.primitive.neutral.800}" },
       "tooltip-foreground": { "$value": "{color.primitive.neutral.0}" },
-      "success": { "$value": "{color.primitive.green.400}" },
+      "success": { "$value": "{color.primitive.green.300}" },
       "warning": { "$value": "{color.primitive.orange.300}" }
     },
     "effect": {

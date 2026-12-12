@@ -171,7 +171,7 @@ Semantic color roles for Canon chrome. Each role has one interface job and a val
 | `color-signal-foreground` | `primitive-neutral-1000` | `primitive-neutral-1000` | Text and icons on signal fills. |
 | `color-tooltip` | `primitive-neutral-1000` | `primitive-neutral-800` | Surface for brief contextual help. |
 | `color-tooltip-foreground` | `primitive-neutral-0` | `primitive-neutral-0` | Text and icons on a contextual help surface. |
-| `color-success` | `primitive-green-800` | `primitive-green-400` | Successful outcome or positive status. Also the text on success-background. |
+| `color-success` | `primitive-green-800` | `primitive-green-300` | Successful outcome or positive status. Also the text on success-background. |
 | `color-warning` | `primitive-orange-700` | `primitive-orange-300` | A condition that needs attention, such as a warning badge. Also the text on warning-background. |
 
 ## Component colors

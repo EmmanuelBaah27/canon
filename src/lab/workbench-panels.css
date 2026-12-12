@@ -184,7 +184,7 @@
 .dark .review-diff-added {
   --review-diff-line: var(--color-green-900);
   --review-diff-marker: var(--color-green-800);
-  color: var(--color-green-400);
+  color: var(--color-green-300);
 }
 
 .dark .review-diff-removed {
