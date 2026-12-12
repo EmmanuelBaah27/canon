@@ -12,6 +12,7 @@ import importRevisions from '@/canon/import-revisions.json'
 import { importRevisionIndex } from '@/canon/draft-review-state'
 import { importHistory } from '@/canon/import-revision-history'
 import { cn } from '@/lib/utils'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useEverything, type Specimen } from '@/specimens'
 import type { PreviewAxis } from '../../packages/runtime/src/preview-axis'
 import { workbenchName, workbenchValues } from '@/canon/workbench-selection'
@@ -516,13 +517,13 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
           controls={layer.id === 'root' ? dialControls : []} border={layer.editor} iconInheritsText={layer.iconInheritsText} visualControls={layer.visualControls} initialValues={layer.sourceSlot ? workbenchValues(workbenchValues(visibleValues, 'layerEdits'), layer.sourceSlot) : layer.id === 'content' || layer.parentId === 'content' && layer.id.startsWith('rendered:') ? workbenchValues(visibleValues, 'workbenchContent') : visibleValues} onChange={configurationPending || activeEditors?.error ? ignorePendingEdit : updateSourceValues} />}
       {localLayer && localEditor && <SourceDialkit key={localEditorKey} draftId={localRevision ? specimen.slug + '-' + localRevision : localEditorKey} name={localLayer.label} initialValues={localValues[localLayer.id]}
         controls={[]} border={localEditor.editor} visualControls={localEditor.properties} onChange={updateLocalValues} />}
+      <Tabs value={issuesTab === workbenchId ? 'issues' : 'layers'} onValueChange={(value) => setIssuesTab(value === 'issues' ? workbenchId : undefined)} className="contents">
       <WorkbenchPanel label="layers" side="left" open={layersOpen} docked={docked} dark={dark} onOpenChange={setLayersOpen}
-        heading={<div className="workbench-layer-tabs flex min-w-0 items-center gap-2">
-          <Button size="sm" variant="ghost" className="workbench-layer-action" aria-pressed={issuesTab !== workbenchId}
-            onClick={() => setIssuesTab(undefined)}>Layers</Button>
-          <Button size="sm" variant="ghost" className="workbench-layer-action" aria-pressed={issuesTab === workbenchId}
-            onClick={() => setIssuesTab(workbenchId)}>Issues · {issues.length}</Button>
-        </div>}>
+        heading={<TabsList aria-label="Workbench views" className="min-w-0 flex-nowrap">
+          <TabsTrigger value="layers">Layers</TabsTrigger>
+          <TabsTrigger value="issues">Issues · {issues.length}</TabsTrigger>
+        </TabsList>}>
+        <TabsContent value={issuesTab === workbenchId ? 'issues' : 'layers'} className="flex min-h-0 flex-1 flex-col">
         <WorkbenchLayers key={workbenchId} showIssues={issuesTab === workbenchId}
           selectableLayers={localWorkbench?.layers ?? selectableLayers} selectedId={localLayer?.id ?? layer?.id}
           onSelect={localWorkbench ? selectLocalLayer : selectLayer} issues={issues} />
@@ -545,7 +546,9 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
             </dl>
           </details>
         )}
+        </TabsContent>
       </WorkbenchPanel>
+      </Tabs>
       <WorkbenchViewport key={`canvas:${workbenchId}`} zoomHost={zoomHost} onEmptyClick={() => setOutlineVisible(false)}
         overlay={<WorkbenchToolbar axes={toolbarAxes} choices={toolbarChoices} onChoose={chooseLayerAxis} />}
         width={specimen.width}

@@ -12,7 +12,7 @@ test('selects real menu layers and tunes each layer independently', async ({ pag
   await page.getByRole('textbox', { name: 'Search components' }).fill('DropdownMenu')
   await page.getByRole('option', { name: /^DropdownMenu / }).click()
 
-  await page.getByRole('button', { name: 'Layers', exact: true }).click()
+  await page.getByRole('tab', { name: 'Layers', exact: true }).click()
   const layers = page.getByRole('group', { name: 'Component layers' })
   const menu = page.getByRole('menu')
   const item = page.getByRole('menuitem', { name: 'Delete workspace' })
@@ -39,9 +39,9 @@ test('selects real menu layers and tunes each layer independently', async ({ pag
   await expect(menu).toHaveCSS('background-color', 'oklch(0.551 0.027 264.364)')
 
 
-  await page.getByRole('button', { name: /^Issues/ }).click()
+  await page.getByRole('tab', { name: /^Issues/ }).click()
   await expect(backgroundShade).toBeVisible()
-  await page.getByRole('button', { name: 'Layers', exact: true }).click()
+  await page.getByRole('tab', { name: 'Layers', exact: true }).click()
   await expect(layers.getByRole('button', { name: 'Menu panel' })).toHaveAttribute('aria-pressed', 'true')
 
   await item.click()
@@ -119,7 +119,7 @@ test('previews and reviews an imported label and container edit together', async
   await page.getByRole('button', { name: 'New component draft' }).click()
   await page.getByRole('textbox', { name: 'Search components' }).fill('DropdownMenu')
   await page.getByRole('option', { name: /^DropdownMenu / }).click()
-  await page.getByRole('button', { name: 'Layers', exact: true }).click()
+  await page.getByRole('tab', { name: 'Layers', exact: true }).click()
 
   const layers = page.getByRole('group', { name: 'Component layers' })
   const label = page.getByRole('menuitem', { name: 'Delete workspace' }).getByText('Delete workspace')
@@ -532,7 +532,7 @@ test('keeps a real imported Button visible when a new preview fails', async ({ p
   })
   await canvas.getByRole('button', { name: 'Variant Default' }).click()
   await page.getByRole('menuitemradio', { name: 'Secondary', exact: true }).click()
-  await page.getByRole('button', { name: /^Issues/ }).click()
+  await page.getByRole('tab', { name: /^Issues/ }).click()
   const issues = page.getByRole('complementary', { name: 'Draft issues' })
   await expect(issues.getByText('Preview could not load. The preview build failed.')).toBeVisible()
   await expect(button).toHaveAttribute('data-variant', 'default')
@@ -567,7 +567,7 @@ test('moves only the preview and floats both panels on narrower screens', async 
   await expect(tuning.locator('.dialkit-panel')).toHaveAttribute('data-mode', 'inline')
   const layerToggle = layers.getByRole('button', { name: 'Hide layers' })
   await expect(layerToggle.locator('svg[data-canon-icon="IconSidebarHiddenLeftWide"]')).toHaveCount(1)
-  const layersTab = layers.getByRole('button', { name: 'Layers', exact: true })
+  const layersTab = layers.getByRole('tab', { name: 'Layers', exact: true })
   const layerRow = layers.getByRole('button', { name: 'Button', exact: true })
   const controlsToggle = tuning.getByRole('button', { name: 'Hide controls' })
   for (const button of [layerToggle, controlsToggle]) {
@@ -854,7 +854,7 @@ test('reviews the restored border on the imported Badge neutral variant', async 
   const tuning = page.getByRole('complementary', { name: 'Tuning' })
   await expect(tuning.getByText('As Child', { exact: true })).toHaveCount(0)
   await expect(canvas.getByRole('button', { name: /^State / })).toHaveCount(0)
-  await page.getByRole('button', { name: /^Issues/ }).click()
+  await page.getByRole('tab', { name: /^Issues/ }).click()
   await expect(page.getByText('No issues', { exact: true })).toBeVisible()
   await canvas.getByRole('button', { name: 'Variant Neutral' }).click()
   await expect(page.getByRole('menuitemradio')).toHaveText(['Informative', 'Success', 'Destructive', 'Warning', 'Neutral'])
