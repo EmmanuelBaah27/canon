@@ -1,4 +1,5 @@
 import { previewBackgroundOpacity } from './visual-source'
+import { InlineMessage } from '@/components/ui/inline-message'
 import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore, type ComponentType } from 'react'
 import { workbenchCameraChange } from '@/lab/workbench-camera'
 import { createPortal } from 'react-dom'
@@ -288,8 +289,8 @@ export function ConnectedPreview({ draftId, border, previewModule, frame, previe
         {hasWorkspaceUsage && viewport && <Button variant="outline" onClick={() => setOpenUsage(!openUsage)}>
           {openUsage ? 'Close workspace form usage' : 'Open workspace form usage'}
         </Button>}
-      </> : <p role="status">{unavailable ? 'Preview unavailable.' : 'Preparing preview…'}</p>}
-      {content.conflict && <p role="status">Multiple preview examples matched. Canon used the next available source.</p>}
+      </> : <InlineMessage size="sm">{unavailable ? 'Preview unavailable.' : 'Preparing preview…'}</InlineMessage>}
+      {content.conflict && <InlineMessage size="sm">Multiple preview examples matched. Canon used the next available source.</InlineMessage>}
     </div>
   )
 }

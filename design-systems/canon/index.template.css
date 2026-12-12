@@ -1,0 +1,129 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+
+/* Token files and their generated docs mention class names; they are not interface code. */
+@source not "../design-systems";
+
+@custom-variant dark (&:is(.dark *));
+
+@property --progress {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --count {
+  syntax: "<integer>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --collapse {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@theme inline {
+  /* @tokens theme-inline */
+
+  /* Not tokens: visual editor settings, and a percentage that DTCG dimensions cannot express. */
+  --visual-component-color-prefixes: badge, slider-thumb, switch-track;
+  --spacing-dialog-top: 18%;
+}
+
+/* Color roles in the light theme. Dark values follow in .dark. */
+@theme {
+  /* @tokens theme */
+}
+
+:root {
+  /* @tokens root */
+
+  /* Not tokens: device-pixel hairline, shadcn aliases, and layout math. */
+  --hairline: 1px;
+
+  --background: var(--color-background);
+  --border: var(--color-border);
+  --canvas: var(--color-canvas);
+  --card: var(--color-card);
+  --foreground: var(--color-foreground);
+  --popover: var(--color-popover);
+  --popover-foreground: var(--color-popover-foreground);
+  --signal: var(--color-signal);
+  --primary-raised: linear-gradient(to bottom, oklch(1 0 0 / 0.14), transparent);
+  --switch-thumb-travel: calc(100% - 2px);
+  --tooltip-arrow-offset: calc(-50% - 2px);
+}
+
+@media (min-resolution: 2dppx) {
+  :root {
+    --hairline: 0.5px;
+  }
+}
+
+.dark {
+  /* @tokens dark */
+
+  --background: var(--color-background);
+  --border: var(--color-border);
+  --canvas: var(--color-canvas);
+  --card: var(--color-card);
+  --foreground: var(--color-foreground);
+  --popover: var(--color-popover);
+  --popover-foreground: var(--color-popover-foreground);
+  --signal: var(--color-signal);
+}
+
+.dark ::selection {
+  background: oklch(0.274 0.043 255.9);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-focus-ring/50;
+  }
+  html {
+    @apply font-sans antialiased;
+    color-scheme: light;
+    text-rendering: optimizeLegibility;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-canvas text-foreground;
+  }
+  ::selection {
+    background: color-mix(in oklch, var(--signal) 22%, transparent);
+  }
+}
+
+.theme-swap,
+.theme-swap *,
+.theme-swap *::before,
+.theme-swap *::after {
+  transition: none !important;
+}
+
+@keyframes balloon-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+
+@utility dot-field {
+  background-image: radial-gradient(var(--dot) 1px, transparent 1px);
+  background-size: 16px 16px;
+  background-position: -8px -8px;
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+@source inline("hover:bg-primary/{85,95} md:text-{xs,base}");
+@source inline("{dark:,}bg-destructive/{0..100..5}");

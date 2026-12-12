@@ -1,0 +1,195 @@
+{
+  "elevation": {
+    "$description": "Shadow scale. Every level starts with a 1px ring that outlines the container, then adds soft shadows tinted from the neutral palette. Dark tints 2 to 4 are provisional until they are checked on dark surfaces.",
+    "$extensions": {
+      "dev.canon": {
+        "css": { "block": "root", "prefix": "elevation" },
+        "title": "Elevation"
+      }
+    },
+    "ring": {
+      "$type": "shadow",
+      "$description": "The 1px outline every elevation level starts with.",
+      "$value": {
+        "color": "{color.role.border}",
+        "offsetX": { "value": 0, "unit": "px" },
+        "offsetY": { "value": 0, "unit": "px" },
+        "blur": { "value": 0, "unit": "px" },
+        "spread": { "value": 1, "unit": "px" }
+      }
+    },
+    "tint-1": {
+      "$type": "color",
+      "$description": "Shadow tint for elevation step 1.",
+      "$value": { "colorSpace": "oklch", "components": [0.205, 0, 0], "alpha": 0.06 },
+      "$extensions": {
+        "dev.canon": { "alphaOf": "{color.primitive.neutral.900}" }
+      }
+    },
+    "tint-2": {
+      "$type": "color",
+      "$description": "Shadow tint for elevation step 2.",
+      "$value": { "colorSpace": "oklch", "components": [0.205, 0, 0], "alpha": 0.09 },
+      "$extensions": {
+        "dev.canon": { "alphaOf": "{color.primitive.neutral.900}" }
+      }
+    },
+    "tint-3": {
+      "$type": "color",
+      "$description": "Shadow tint for elevation step 3.",
+      "$value": { "colorSpace": "oklch", "components": [0.205, 0, 0], "alpha": 0.12 },
+      "$extensions": {
+        "dev.canon": { "alphaOf": "{color.primitive.neutral.900}" }
+      }
+    },
+    "tint-4": {
+      "$type": "color",
+      "$description": "Shadow tint for elevation step 4.",
+      "$value": { "colorSpace": "oklch", "components": [0.205, 0, 0], "alpha": 0.14 },
+      "$extensions": {
+        "dev.canon": { "alphaOf": "{color.primitive.neutral.900}" }
+      }
+    },
+    "tint-5": {
+      "$type": "color",
+      "$description": "Shadow tint for elevation step 5.",
+      "$value": { "colorSpace": "oklch", "components": [0.205, 0, 0], "alpha": 0.16 },
+      "$extensions": {
+        "dev.canon": { "alphaOf": "{color.primitive.neutral.900}" }
+      }
+    },
+    "hairline": {
+      "$type": "shadow",
+      "$description": "Flat surface with only the outline.",
+      "$value": "{elevation.ring}"
+    },
+    "raised": {
+      "$type": "shadow",
+      "$description": "Surface lifted slightly off the canvas, such as a card.",
+      "$value": [
+        "{elevation.ring}",
+        {
+          "color": "{elevation.tint-1}",
+          "offsetX": { "value": 0, "unit": "px" },
+          "offsetY": { "value": 1, "unit": "px" },
+          "blur": { "value": 2, "unit": "px" },
+          "spread": { "value": 0, "unit": "px" }
+        }
+      ]
+    },
+    "raised-hover": {
+      "$type": "shadow",
+      "$description": "Raised surface under the pointer.",
+      "$value": [
+        "{elevation.ring}",
+        {
+          "color": "{elevation.tint-2}",
+          "offsetX": { "value": 0, "unit": "px" },
+          "offsetY": { "value": 1, "unit": "px" },
+          "blur": { "value": 4, "unit": "px" },
+          "spread": { "value": 0, "unit": "px" }
+        }
+      ]
+    },
+    "floating": {
+      "$type": "shadow",
+      "$description": "Surface above the page, such as a menu or popover.",
+      "$value": [
+        "{elevation.ring}",
+        {
+          "color": "{elevation.tint-3}",
+          "offsetX": { "value": 0, "unit": "px" },
+          "offsetY": { "value": 4, "unit": "px" },
+          "blur": { "value": 6, "unit": "px" },
+          "spread": { "value": -1, "unit": "px" }
+        },
+        {
+          "color": "{elevation.tint-4}",
+          "offsetX": { "value": 0, "unit": "px" },
+          "offsetY": { "value": 10, "unit": "px" },
+          "blur": { "value": 15, "unit": "px" },
+          "spread": { "value": -3, "unit": "px" }
+        }
+      ]
+    },
+    "window": {
+      "$type": "shadow",
+      "$description": "Highest surface, such as a dialog.",
+      "$value": [
+        "{elevation.ring}",
+        {
+          "color": "{elevation.tint-3}",
+          "offsetX": { "value": 0, "unit": "px" },
+          "offsetY": { "value": 4, "unit": "px" },
+          "blur": { "value": 6, "unit": "px" },
+          "spread": { "value": -1, "unit": "px" }
+        },
+        {
+          "color": "{elevation.tint-4}",
+          "offsetX": { "value": 0, "unit": "px" },
+          "offsetY": { "value": 10, "unit": "px" },
+          "blur": { "value": 15, "unit": "px" },
+          "spread": { "value": -3, "unit": "px" }
+        },
+        {
+          "color": "{elevation.tint-5}",
+          "offsetX": { "value": 0, "unit": "px" },
+          "offsetY": { "value": 20, "unit": "px" },
+          "blur": { "value": 25, "unit": "px" },
+          "spread": { "value": -5, "unit": "px" }
+        }
+      ]
+    },
+    "inset": {
+      "$type": "shadow",
+      "$description": "Recessed well, such as a track or sunken field.",
+      "$value": [
+        {
+          "color": { "colorSpace": "oklch", "components": [0.2, 0.006, 70], "alpha": 0.06 },
+          "offsetX": { "value": 0, "unit": "px" },
+          "offsetY": { "value": 0, "unit": "px" },
+          "blur": { "value": 0, "unit": "px" },
+          "spread": { "value": 1, "unit": "px" },
+          "inset": true
+        },
+        {
+          "color": { "colorSpace": "oklch", "components": [0.2, 0.006, 70], "alpha": 0.05 },
+          "offsetX": { "value": 0, "unit": "px" },
+          "offsetY": { "value": 1, "unit": "px" },
+          "blur": { "value": 2, "unit": "px" },
+          "spread": { "value": 0, "unit": "px" },
+          "inset": true
+        }
+      ]
+    }
+  },
+  "shadow": {
+    "$type": "shadow",
+    "$description": "Named shadows, such as shadow-floating. Each points at an elevation level.",
+    "$extensions": {
+      "dev.canon": {
+        "css": { "block": "theme-inline", "prefix": "shadow" },
+        "title": "Shadow utilities"
+      }
+    },
+    "hairline": { "$value": "{elevation.hairline}" },
+    "raised": { "$value": "{elevation.raised}" },
+    "raised-hover": { "$value": "{elevation.raised-hover}" },
+    "floating": { "$value": "{elevation.floating}" },
+    "window": { "$value": "{elevation.window}" },
+    "inset": { "$value": "{elevation.inset}" },
+    "tooltip": {
+      "$description": "Tooltip outline plus the floating elevation.",
+      "$value": [
+        {
+          "color": "{color.effect.tooltip-ring}",
+          "offsetX": { "value": 0, "unit": "px" },
+          "offsetY": { "value": 0, "unit": "px" },
+          "blur": { "value": 0, "unit": "px" },
+          "spread": { "value": 1, "unit": "px" }
+        },
+        "{elevation.floating}"
+      ]
+    }
+  }
+}

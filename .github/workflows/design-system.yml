@@ -37,5 +37,6 @@ jobs:
           node-version: '22'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: node --test scripts/tokens.test.mjs
       - run: node --test scripts/verify-design.test.mjs
       - run: pnpm verify:design "$BASE_SHA"

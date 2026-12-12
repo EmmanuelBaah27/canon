@@ -24,6 +24,8 @@ import { IconClipboard } from '@central-icons-react/round-outlined-radius-2-stro
 import { IconCrossMedium } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconCrossMedium'
 import { IconMagnifyingGlass } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconMagnifyingGlass'
 import { IconArrowRight } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconArrowRight'
+import { IconPlusSmall } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconPlusSmall'
+import { IconMinusSmall } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconMinusSmall'
 
 import { cn } from '@/lib/utils'
 
@@ -60,3 +62,5 @@ export const XIcon = icon(IconCrossMedium, 'IconCrossMedium')
 export const SearchIcon = icon(IconMagnifyingGlass, 'IconMagnifyingGlass')
 export const ArrowRightIcon = icon(IconArrowRight, 'IconArrowRight')
 export const SaveIcon = icon(IconFloppyDisk1, 'IconFloppyDisk1')
+export const PlusIcon = icon(IconPlusSmall, 'IconPlusSmall')
+export const MinusIcon = icon(IconMinusSmall, 'IconMinusSmall')

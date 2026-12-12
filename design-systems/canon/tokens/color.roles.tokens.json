@@ -1,0 +1,186 @@
+{
+  "color": {
+    "role": {
+      "$type": "color",
+      "$description": "Semantic color roles for Canon chrome. Each role has one interface job and a value per theme. Keep two roles that need to change independently, even when they share a shade, and pair every surface with a text role.",
+      "$extensions": {
+        "dev.canon": {
+          "css": { "block": "theme", "prefix": "color" },
+          "title": "Color roles"
+        }
+      },
+      "canvas": {
+        "$description": "Work area surface, such as the specimen canvas.",
+        "$value": "{color.primitive.neutral.100}"
+      },
+      "background": {
+        "$description": "Base interface surface, such as the workbench shell.",
+        "$value": "{color.primitive.neutral.50}"
+      },
+      "foreground": { "$description": "Default text and icons.", "$value": "{color.primitive.neutral.1000}" },
+      "card": {
+        "$description": "Contained surface set apart from its surroundings.",
+        "$value": "{color.primitive.neutral.0}"
+      },
+      "card-foreground": { "$description": "Text and icons on contained surfaces.", "$value": "{color.primitive.neutral.1000}" },
+      "popover": {
+        "$description": "Floating surface, such as an open dropdown menu.",
+        "$value": "{color.primitive.neutral.0}"
+      },
+      "popover-foreground": { "$description": "Text and icons on floating surfaces.", "$value": "{color.primitive.neutral.1000}" },
+      "primary": {
+        "$description": "Main action fill, such as the main button in a dialog.",
+        "$value": "{color.primitive.brand.500}"
+      },
+      "primary-foreground": { "$description": "Text and icons on primary action fills.", "$value": "{color.primitive.neutral.0}" },
+      "secondary": { "$description": "Fill for a lower-priority action.", "$value": "{color.primitive.neutral.100}" },
+      "secondary-foreground": {
+        "$description": "Text and icons on secondary action fills.",
+        "$value": "{color.primitive.neutral.700}"
+      },
+      "secondary-hover": {
+        "$description": "Fill for a secondary action under the pointer.",
+        "$value": "{color.primitive.neutral.200}"
+      },
+      "muted": { "$description": "Subtle background fill.", "$value": "{color.primitive.neutral.100}" },
+      "muted-strong": {
+        "$description": "Muted background fill with more contrast than muted.",
+        "$value": "{color.primitive.neutral.200}"
+      },
+      "muted-foreground": { "$description": "Secondary text and icons.", "$value": "{color.primitive.neutral.600}" },
+      "accent": {
+        "$description": "General emphasis fill retained for existing drafts.",
+        "$value": { "colorSpace": "oklch", "components": [0.168, 0, 0], "alpha": 0.05 },
+        "$extensions": {
+          "dev.canon": { "alphaOf": "{color.primitive.neutral.1000}", "status": "compatibility" }
+        }
+      },
+      "accent-foreground": {
+        "$description": "Text and icons on accent fills.",
+        "$value": "{color.primitive.neutral.1000}",
+        "$extensions": {
+          "dev.canon": { "status": "compatibility" }
+        }
+      },
+      "highlight-background": {
+        "$description": "Fill for the item you are on, such as a focused menu item.",
+        "$value": { "colorSpace": "oklch", "components": [0.168, 0, 0], "alpha": 0.05 },
+        "$extensions": {
+          "dev.canon": { "alphaOf": "{color.primitive.neutral.1000}" }
+        }
+      },
+      "highlight-foreground": { "$description": "Text and icons on highlighted items.", "$value": "{color.primitive.neutral.1000}" },
+      "pressed-background": {
+        "$description": "Fill while pressing an interactive surface.",
+        "$value": { "colorSpace": "oklch", "components": [0.168, 0, 0], "alpha": 0.08 },
+        "$extensions": {
+          "dev.canon": { "alphaOf": "{color.primitive.neutral.1000}" }
+        }
+      },
+      "destructive": { "$description": "Destructive actions and error text.", "$value": "{color.primitive.red.600}" },
+      "destructive-text": {
+        "$description": "Destructive text on destructive-background.",
+        "$value": "{color.primitive.red.700}"
+      },
+      "destructive-background": {
+        "$description": "Soft fill for destructive feedback, such as an error badge.",
+        "$value": "{color.primitive.red.50}"
+      },
+      "success-background": {
+        "$description": "Soft fill for success feedback. Pair with success text.",
+        "$value": "{color.primitive.green.50}"
+      },
+      "warning-background": {
+        "$description": "Soft fill for warning feedback. Pair with warning text.",
+        "$value": "{color.primitive.orange.50}"
+      },
+      "signal-text": { "$description": "Informational text on signal-background.", "$value": "{color.primitive.blue.700}" },
+      "signal-background": { "$description": "Soft fill for informational feedback.", "$value": "{color.primitive.blue.50}" },
+      "decorative-accent": {
+        "$description": "Visual emphasis in graphics and illustrations.",
+        "$value": "{color.primitive.pink.700}"
+      },
+      "decorative-background": { "$description": "Soft fill behind decorative content.", "$value": "{color.primitive.pink.50}" },
+      "border": { "$description": "General outlines and dividers.", "$value": "{color.primitive.neutral.200}" },
+      "input": {
+        "$description": "Field color retained for existing drafts.",
+        "$value": "{color.primitive.neutral.500}",
+        "$extensions": {
+          "dev.canon": { "status": "compatibility" }
+        }
+      },
+      "input-border": {
+        "$description": "Resting outline for a field or outlined control.",
+        "$value": "{color.primitive.neutral.500}"
+      },
+      "input-background": {
+        "$description": "Fill for a field where the theme or state calls for one.",
+        "$value": "{color.primitive.neutral.0}"
+      },
+      "switch-track-off": {
+        "$description": "Track fill when a switch is off.",
+        "$value": { "colorSpace": "oklch", "components": [0.168, 0, 0], "alpha": 0.1 },
+        "$extensions": {
+          "dev.canon": { "alphaOf": "{color.primitive.neutral.1000}" }
+        }
+      },
+      "ring": {
+        "$description": "Outline color retained for existing drafts.",
+        "$value": "{color.primitive.brand.700}",
+        "$extensions": {
+          "dev.canon": { "status": "compatibility" }
+        }
+      },
+      "focus-ring": { "$description": "Outline that marks keyboard focus.", "$value": "{color.primitive.brand.700}" },
+      "slider-thumb-border": { "$description": "Resting outline of the slider handle.", "$value": "{color.primitive.neutral.500}" },
+      "slider-thumb-halo": {
+        "$description": "Outer highlight when hovering or pressing the slider handle.",
+        "$value": "{color.primitive.neutral.500}"
+      },
+      "signal": { "$description": "Informational emphasis as a solid fill.", "$value": "{color.primitive.blue.400}" },
+      "signal-foreground": { "$description": "Text and icons on signal fills.", "$value": "{color.primitive.neutral.1000}" },
+      "tooltip": { "$description": "Surface for brief contextual help.", "$value": "{color.primitive.neutral.1000}" },
+      "tooltip-foreground": {
+        "$description": "Text and icons on a contextual help surface.",
+        "$value": "{color.primitive.neutral.0}"
+      },
+      "success": {
+        "$description": "Successful outcome or positive status. Also the text on success-background.",
+        "$value": "{color.primitive.green.800}"
+      },
+      "warning": {
+        "$description": "A condition that needs attention, such as a warning badge. Also the text on warning-background.",
+        "$value": "{color.primitive.orange.700}"
+      }
+    },
+    "component": {
+      "$type": "color",
+      "$description": "Colors that belong to one component.",
+      "$extensions": {
+        "dev.canon": {
+          "css": { "block": "theme-inline", "prefix": "color" },
+          "title": "Component colors"
+        }
+      },
+      "badge-border": { "$description": "Outline of a badge.", "$value": "{color.primitive.red.300}" }
+    },
+    "effect": {
+      "$type": "color",
+      "$description": "Colors used inside effects rather than as a fill or text color.",
+      "$extensions": {
+        "dev.canon": {
+          "css": { "block": "root", "prefix": "" },
+          "title": "Effect colors"
+        }
+      },
+      "tooltip-ring": {
+        "$value": { "colorSpace": "oklch", "components": [0, 0, 0], "alpha": 0 },
+        "$description": "Outline around a tooltip. Transparent in light, a faint white ring in dark."
+      },
+      "dot": {
+        "$value": { "colorSpace": "oklch", "components": [0.2, 0.0036, 70], "alpha": 0.09 },
+        "$description": "Dots in the dot-field background pattern."
+      }
+    }
+  }
+}

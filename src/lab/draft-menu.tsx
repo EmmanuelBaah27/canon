@@ -1,4 +1,6 @@
 import { CodeXmlIcon, PlayIcon, EllipsisIcon, Trash2Icon } from '@/components/ui/icons'
+import { IconButton } from '@/components/ui/icon-button'
+import { InlineMessage } from '@/components/ui/inline-message'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
@@ -51,22 +53,20 @@ export function DraftMenu({ specimen, copyCode, filmTheme }: {
     <>
       {filmTheme ? (
         <>
-          {canDiscard && <Button aria-label="Discard draft" title="Discard draft" variant="ghost" size="icon"
-            onClick={requestDiscard}><Trash2Icon className="text-muted-foreground" /></Button>}
-          {copyCode && <Button aria-label="Copy code" title="Copy code" variant="ghost" size="icon" onClick={copyCode}><CodeXmlIcon className="text-muted-foreground" /></Button>}
+          {canDiscard && <IconButton label="Discard draft" onClick={requestDiscard}><Trash2Icon aria-hidden="true" /></IconButton>}
+          {copyCode && <IconButton label="Copy code" onClick={copyCode}><CodeXmlIcon aria-hidden="true" /></IconButton>}
           {films.map((film) => (
-            <Button key={film} variant="ghost" size="icon" asChild>
-              <a aria-label={films.length === 1 ? 'Play prototype' : `Play ${film}`} title="Play prototype"
-                href={`/film.html?film=${film}&theme=${filmTheme}&from=${specimen.slug}`}><PlayIcon className="text-muted-foreground" /></a>
-            </Button>
+            <IconButton key={film} label={films.length === 1 ? 'Play prototype' : `Play ${film}`} asChild>
+              <a href={`/film.html?film=${film}&theme=${filmTheme}&from=${specimen.slug}`}><PlayIcon aria-hidden="true" /></a>
+            </IconButton>
           ))}
         </>
       ) : (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button aria-label={canDiscard ? 'Draft menu' : 'Workbench menu'} variant="ghost" size="icon">
-              <EllipsisIcon />
-            </Button>
+            <IconButton label={canDiscard ? 'Draft menu' : 'Workbench menu'} tooltip={false} tone="foreground">
+              <EllipsisIcon aria-hidden="true" />
+            </IconButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             {films.map((film) => (
@@ -90,7 +90,7 @@ export function DraftMenu({ specimen, copyCode, filmTheme }: {
           <div className="flex flex-col gap-4 p-4">
             <DialogTitle>Discard draft?</DialogTitle>
             <DialogDescription>Remove {specimen.name} from the lab.</DialogDescription>
-            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            {error && <InlineMessage tone="error" size="sm">{error}</InlineMessage>}
             <div className="flex justify-end gap-2">
               <DialogClose asChild><Button size="sm" variant="outline" disabled={busy}>Cancel</Button></DialogClose>
               <Button size="sm" variant="destructive" disabled={busy} onClick={() => void discard()}>Discard draft</Button>

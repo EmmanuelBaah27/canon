@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
+import { InlineMessage } from '@/components/ui/inline-message'
 import type { RepositoryConnection } from '@canon/core'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { SelectMenu, SelectMenuItem } from '@/components/ui/select-menu'
 import type { ReactNode } from 'react'
 import { Input } from '@/components/ui/input'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { readConnectedRepository, RepositoryActions } from '@/canon/repository-actions'
 import { HomeHeader } from './home-header'
@@ -82,7 +84,7 @@ function StyleEditDialog({ name, description, busy, error, canSave, close, save,
         </div>
         <form className="flex flex-col gap-4" onSubmit={(event) => { event.preventDefault(); if (canSave && !busy) save() }}>
           {children}
-          {error && <p role="alert" className="text-small-regular text-destructive">{error}</p>}
+          {error && <InlineMessage tone="error" size="sm">{error}</InlineMessage>}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" disabled={busy} onClick={close}>Cancel</Button>
             <Button type="submit" disabled={busy || !canSave}>{busy ? 'Saving…' : 'Save'}</Button>
@@ -231,9 +233,9 @@ function ConnectedTypography({ connection, query, searchField }: { connection: R
         <h3 className="px-2 text-base-medium">Text styles</h3>
         {searchField}
       </div>
-      {error && <p role="alert" className="text-destructive">{error}</p>}
-      {notice && <p role="status" className="text-muted-foreground">{notice}</p>}
-      {!styles && !error && <p role="status">Loading typography…</p>}
+      {error && <InlineMessage tone="error">{error}</InlineMessage>}
+      {notice && <InlineMessage>{notice}</InlineMessage>}
+      {!styles && !error && <InlineMessage>Loading typography…</InlineMessage>}
       {styles?.length === 0 && <p>No editable text styles were found in the approved CSS token files.</p>}
       {Boolean(styles?.length) && visibleStyles?.length === 0 && <p>No matching text styles.</p>}
       {entries.length > 0 && <TextStyleTable styles={entries} onSave={save} />}
@@ -495,8 +497,8 @@ function ConnectedTokenList({ connection, view, query, scope, searchField }: { c
           {searchField}
         </div>
       )}
-      {error && !editing && <p role="alert" className="text-destructive">{error}</p>}
-      {notice && <p role="status" className="text-muted-foreground">{notice}</p>}
+      {error && !editing && <InlineMessage tone="error">{error}</InlineMessage>}
+      {notice && <InlineMessage>{notice}</InlineMessage>}
       {view === 'colors' && saved && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card p-2">
           <p className="min-w-0 flex-1 break-words text-small-regular">
@@ -506,7 +508,7 @@ function ConnectedTokenList({ connection, view, query, scope, searchField }: { c
           <Button disabled={busy} onClick={() => void submit(true)}>Apply to review branch</Button>
         </div>
       )}
-      {!tokens && !error && <p role="status">Loading tokens…</p>}
+      {!tokens && !error && <InlineMessage>Loading tokens…</InlineMessage>}
       {categoryTokens?.length === 0 && <p>No tokens in this category were found in the approved CSS files.</p>}
       {categoryTokens?.length && (paletteView ? palette.size === 0 : shown?.length === 0) ? <p>No matching tokens.</p> : null}
       {(paletteView ? palette.size > 0 : Boolean(shown?.length)) && (
@@ -601,16 +603,14 @@ function ConnectedStyles({ connection }: { connection: RepositoryConnection }) {
   const [scope, setScope] = useState<ColorScope>('Semantic')
   const searchField = <div className="ml-auto w-full max-w-64"><SourceSearchInput label="Search styles" query={query} onChange={setQuery} /></div>
   return (
-    <>
-      <ToggleGroup aria-label="Styles categories" type="single" className="max-w-full flex-wrap gap-2 rounded-none" value={view} onValueChange={(value) => {
-        if (value === 'colors' || value === 'typography' || value === 'spacing' || value === 'other') setView(value)
-      }}>
+    <Tabs value={view} onValueChange={(value) => {
+      if (value === 'colors' || value === 'typography' || value === 'spacing' || value === 'other') setView(value)
+    }}>
+      <TabsList aria-label="Styles categories">
         {[['colors', 'Color'], ['typography', 'Typography'], ['spacing', 'Spacing'], ['other', 'Other']].map(([id, label]) => (
-          <ToggleGroupItem key={id} value={id} className="group/category h-10 rounded-none bg-transparent px-2 text-muted-foreground first:pl-0 hover:bg-transparent hover:text-foreground data-[state=on]:bg-transparent data-[state=on]:font-semibold data-[state=on]:text-foreground">
-            <span className="relative flex h-full items-center after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-transparent group-data-[state=on]/category:after:bg-foreground">{label}</span>
-          </ToggleGroupItem>
+          <TabsTrigger key={id} value={id}>{label}</TabsTrigger>
         ))}
-      </ToggleGroup>
+      </TabsList>
       {view === 'colors' && (
         <div className="flex flex-wrap items-center gap-2 py-2">
         <ToggleGroup aria-label="Color scope" type="single" value={scope} onValueChange={(value) => {
@@ -624,9 +624,9 @@ function ConnectedStyles({ connection }: { connection: RepositoryConnection }) {
           {searchField}
         </div>
       )}
-      <div hidden={view === 'typography'}><ConnectedTokenList connection={connection} view={view === 'typography' ? 'colors' : view} query={query} scope={scope} searchField={searchField} /></div>
-      <div hidden={view !== 'typography'}><ConnectedTypography connection={connection} query={query} searchField={searchField} /></div>
-    </>
+      <TabsContent value={view === 'typography' ? 'colors' : view} forceMount className="data-[state=inactive]:hidden"><ConnectedTokenList connection={connection} view={view === 'typography' ? 'colors' : view} query={query} scope={scope} searchField={searchField} /></TabsContent>
+      <TabsContent value="typography" forceMount className="data-[state=inactive]:hidden"><ConnectedTypography connection={connection} query={query} searchField={searchField} /></TabsContent>
+    </Tabs>
   )
 }
 

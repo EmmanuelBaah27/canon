@@ -1,0 +1,55 @@
+{
+  "radius": {
+    "$type": "dimension",
+    "$description": "Two tiers. Size steps (sm to 4xl) are fixed radii. Shape roles (shape-control, shape-field, shape-surface, shape-overlay) pick a step by job, and components use the roles. GRID.md keeps 8px for controls.",
+    "$extensions": {
+      "dev.canon": {
+        "css": { "block": "theme-inline", "prefix": "radius" },
+        "title": "Radius"
+      }
+    },
+    "base": {
+      "$description": "Base radius that radius-lg follows.",
+      "$value": { "value": 0.75, "unit": "rem" },
+      "$extensions": {
+        "dev.canon": {
+          "css": { "block": "root", "name": "--radius" }
+        }
+      }
+    },
+    "sm": {
+      "$value": { "value": 6, "unit": "px" }
+    },
+    "md": {
+      "$value": { "value": 8, "unit": "px" }
+    },
+    "lg": { "$value": "{radius.base}" },
+    "xl": {
+      "$value": { "value": 16, "unit": "px" }
+    },
+    "2xl": {
+      "$value": { "value": 24, "unit": "px" }
+    },
+    "3xl": {
+      "$value": { "value": 32, "unit": "px" }
+    },
+    "4xl": {
+      "$value": { "value": 32, "unit": "px" }
+    },
+    "shape-control": { "$description": "Buttons, toggles, menu items and other controls.", "$value": "{radius.md}" },
+    "shape-field": { "$description": "Text inputs and other fields.", "$value": "{radius.md}" },
+    "shape-surface": { "$description": "Cards and contained surfaces.", "$value": "{radius.lg}" },
+    "shape-overlay": { "$description": "Menus, popovers and dialogs.", "$value": "{radius.xl}" },
+    "control-xs": { "$description": "Extra small control. Follows shape-control.", "$value": "{radius.shape-control}" },
+    "control-sm": { "$description": "Small control. Follows shape-control.", "$value": "{radius.shape-control}" },
+    "tooltip-arrow": {
+      "$description": "Rounding on the tooltip arrow tip.",
+      "$value": { "value": 2, "unit": "px" }
+    },
+    "shell": { "$description": "Dialog panel. Follows shape-overlay.", "$value": "{radius.shape-overlay}" },
+    "gallery-outline": {
+      "$description": "Outer frame of a gallery card (GRID.md 24/24 rule).",
+      "$value": { "value": 24, "unit": "px" }
+    }
+  }
+}

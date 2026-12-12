@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { InlineMessage } from '@/components/ui/inline-message'
 import { ChevronDownIcon, SmallCheckIcon } from '@/components/ui/icons'
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
@@ -116,8 +117,8 @@ export function SourceApproval({ draft, sourceRevision, comparison }: { draft: S
         <div className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4">
           <DialogTitle>Review shared source edits</DialogTitle>
           <DialogDescription className="text-sm">Review the pending source changes across this draft before applying them to the connected checkout.</DialogDescription>
-          {busy && <p role="status" className="text-sm text-muted-foreground">Working on the source patch…</p>}
-          {(error || currentReview?.applyBlocked) && <p role="alert" className="text-sm text-destructive">{error || currentReview?.applyBlocked}</p>}
+          {busy && <InlineMessage size="sm">Working on the source patch…</InlineMessage>}
+          {(error || currentReview?.applyBlocked) && <InlineMessage tone="error" size="sm">{error || currentReview?.applyBlocked}</InlineMessage>}
           {open && currentReview?.files.length && !Object.values(selectedRoles).some((role) => role && role !== '@shade') ? comparison : null}
           {Boolean(currentReview?.colorChoices?.length) && (
             <section className="flex flex-col gap-2">
