@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util'
 import { root } from './lib.mjs'
 import { KINDS, scaffold } from './templates.mjs'
 import { keep, readEntry, SLUG, toss } from './verdict.mjs'
+import { run as buildTokens } from './tokens.mjs'
 
 const HELP = `canon: build UI components with an agent, judge them, and film them.
 
@@ -19,6 +20,10 @@ Judge
   keep <slug>                 Move a draft into src/specimens and log it in LEDGER.md
   toss <slug> --reason "..."  Bin a draft and record the reason in LEDGER.md
 
+Tokens
+  tokens [--check]            Regenerate src/index.css and design-systems/canon/TOKENS.md from
+                              the token files, or with --check fail when they are out of date
+
 Check
   grid <slug>                 Check spacing, radius, and type limits from GRID.md
   check <film> [--theme light|dark]
@@ -32,7 +37,7 @@ Film
   export <film> [--theme light|dark|both] [--height 2160] [--no-sound]
                               Render and copy the finished videos to exports/<film>/
 
-Add --json to new, list, keep, toss, and export for machine-readable output.
+Add --json to new, list, keep, toss, tokens, and export for machine-readable output.
 The lab runs at http://localhost:5420 (pnpm dev). Films play at /film.html?film=<film>.`
 
 const { values: arg, positionals } = parseArgs({
@@ -49,6 +54,7 @@ const { values: arg, positionals } = parseArgs({
     height: { type: 'string' },
     sheet: { type: 'string' },
     'no-sound': { type: 'boolean' },
+    check: { type: 'boolean' },
   },
 })
 
@@ -160,6 +166,15 @@ switch (command) {
     } catch (error) {
       fail(error.message)
     }
+    break
+  }
+
+  case 'tokens': {
+    const result = buildTokens(root, { check: arg.check })
+    if (result.errors.length) fail(`Token errors:\n${result.errors.map((error) => `  - ${error}`).join('\n')}`)
+    if (!result.ok) fail(`Out of date: ${result.stale.join(', ')}. Run pnpm lab tokens and commit the result. Edit design-systems/canon, not the generated files.`)
+    done({ stale: result.stale, written: arg.check ? [] : result.stale },
+      arg.check ? 'Tokens and generated files are in step.' : result.stale.length ? `Wrote ${result.stale.join(', ')}.` : 'Generated files were already up to date.')
     break
   }
 

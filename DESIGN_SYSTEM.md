@@ -8,7 +8,9 @@ The tokens and components here govern Canon chrome: the gallery, specimen shell,
 
 ## Tokens
 
-`src/index.css` is the only internal token source. Use semantic Tailwind names backed by its `@theme` variables rather than literal CSS values.
+Tokens live in `design-systems/canon/tokens/` in the [W3C Design Tokens format](https://www.designtokens.org/) (2025.10). Each token holds its value, its theme values, and its documentation: a `$description`, plus Canon data such as `status` under `$extensions["dev.canon"]`. `canon.resolver.json` layers the dark theme over the light foundation.
+
+`pnpm lab tokens` generates `src/index.css` (from those files and `index.template.css`) and [`TOKENS.md`](design-systems/canon/TOKENS.md), so a value and its documentation change together. Never edit `src/index.css` by hand. `pnpm verify:design` (run by `pnpm build` and CI) fails when a token is invalid, undocumented, or out of step with the generated files. Use semantic Tailwind names backed by the generated `@theme` variables rather than literal CSS values.
 
 | Category | Contract |
 | --- | --- |
@@ -23,7 +25,7 @@ The tokens and components here govern Canon chrome: the gallery, specimen shell,
 
 Hardcoded visual values require a design-system issue and owner approval. Structural CSS values and computed runtime geometry are allowed when they do not encode a visual decision. Unknown behavioral values create non-blocking notices when no system rule exists.
 
-Before writing Canon interface code, find the shared components in `src/components/ui`. Match each visual choice to an existing token in `src/index.css`. If a token or shared component is missing, get owner approval for a design-system change before writing that part of the UI.
+Before writing Canon interface code, find the shared components in `src/components/ui`. Match each visual choice to an existing token in [`TOKENS.md`](design-systems/canon/TOKENS.md). If a token or shared component is missing, get owner approval for a design-system change before writing that part of the UI.
 
 Run `pnpm verify:design` after each interface edit. `pnpm build` runs the design check before TypeScript and Vite. It includes local edits and branch changes since the common commit with `origin/main`. If that commit is unavailable, it checks local edits against `HEAD`.
 
@@ -56,7 +58,7 @@ All reusable product controls live in `src/components/ui`. Use an existing compo
 
 1. Extend an existing component when the interaction and semantics match.
 2. Add a shadcn/Radix primitive directly to `src/components/ui` when a genuinely new semantic control is required.
-3. Consume tokens from `src/index.css`; do not create feature-local palettes, spacing scales, radii, shadows, or motion constants.
+3. Consume tokens through the generated `src/index.css`, and add new ones in `design-systems/canon/tokens/` with a `$description`; do not create feature-local palettes, spacing scales, radii, shadows, or motion constants.
 4. Define variants, sizes, default/hover/active/focus/disabled/error states, keyboard behavior, and screen-reader naming.
 5. Test the real component and inspect light and dark themes.
 6. Record API contracts here and measurable layout rules in `GRID.md`. If the owner approves a Canon interface preference, record it in `TASTE.md`.

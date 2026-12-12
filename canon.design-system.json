@@ -1,7 +1,7 @@
 {
   "$schema": "https://canon.dev/schemas/design-system.v1.json",
   "version": 1,
-  "tokens": ["src/index.css"],
+  "tokens": ["design-systems/canon/canon.resolver.json", "src/index.css"],
   "components": ["src/components/ui"],
   "rules": ["AGENTS.md", "TASTE.md", "GRID.md", "DESIGN_SYSTEM.md"],
   "themes": ["light", "dark"],

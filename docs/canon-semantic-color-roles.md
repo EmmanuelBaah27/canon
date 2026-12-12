@@ -2,7 +2,7 @@
 
 This proposal covers Canon’s own interface. A connected design system supplies its own roles. Proposed names and splits need review before they change code.
 
-APF-140 moved every role onto Peralta primitives. The role names below still hold, but the Light and Dark shades in these tables predate that change. Read current values from `src/index.css`.
+APF-140 moved every role onto Peralta primitives. The role names below still hold, but the Light and Dark shades in these tables predate that change. Current values, generated from the token files, are in [TOKENS.md](../design-systems/canon/TOKENS.md#color-roles).
 
 A role needs a specific interface job. Keep two roles that need to change independently, even when they share a shade. Include a text pairing for any surface that controls its own text color.
 

@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { run as checkTokens } from './tokens.mjs'
 
 const require = createRequire(new URL('../packages/repository/package.json', import.meta.url))
 const ts = require('typescript')
@@ -169,6 +170,13 @@ function inspect(path, source, changed, theme, defaults) {
   return findings
 }
 
+if (existsSync('design-systems/canon/canon.resolver.json')) {
+  const tokens = checkTokens(process.cwd(), { check: true })
+  for (const error of tokens.errors) console.error(`design-systems/canon [tokens] ${error}`)
+  if (tokens.stale.length) console.error(`Out of date: ${tokens.stale.join(', ')}. Run \`pnpm lab tokens\` and commit the result. Edit design-systems/canon, not the generated files.`)
+  if (!tokens.ok) process.exitCode = 1
+}
+
 try {
   const argument = process.argv[2]
   const mergeBase = argument === '--before-build'
@@ -191,7 +199,7 @@ try {
     .filter(({ fingerprint }) => !exceptions.has(fingerprint))
   for (const { path, line, rule, value, fingerprint } of violations) console.error(`${path}:${line} [${rule}] ${value} (${fingerprint})`)
   if (violations.length) process.exitCode = 1
-  else console.log(`Design verification passed (${files.length} changed interface files).`)
+  else if (!process.exitCode) console.log(`Design verification passed (${files.length} changed interface files).`)
 } catch (error) {
   console.error(`Design verification could not run: ${error.message}`)
   process.exitCode = 1

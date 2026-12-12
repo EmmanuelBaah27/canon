@@ -1,0 +1,30 @@
+{
+  "color": {
+    "palette": {
+      "$type": "color",
+      "$description": "Numbered shades exposed as Tailwind utilities, such as bg-red-500. Choose a numbered shade for an exact color; choose a role for a color that follows the theme. Shade families such as destructive-700 and decorative-pink-300 name the palette by its job. purple and decorative-purple are the brand palette.",
+      "$extensions": {
+        "dev.canon": {
+          "css": { "block": "theme-inline", "prefix": "color" },
+          "title": "Color palette"
+        }
+      },
+      "red": { "$extends": "{color.primitive.red}" },
+      "orange": { "$extends": "{color.primitive.orange}" },
+      "yellow": { "$extends": "{color.primitive.yellow}" },
+      "green": { "$extends": "{color.primitive.green}" },
+      "blue": { "$extends": "{color.primitive.blue}" },
+      "brand": { "$extends": "{color.primitive.brand}" },
+      "purple": { "$extends": "{color.primitive.brand}" },
+      "pink": { "$extends": "{color.primitive.pink}" },
+      "neutral": { "$extends": "{color.primitive.neutral}" },
+      "destructive": { "$extends": "{color.primitive.red}" },
+      "success": { "$extends": "{color.primitive.green}" },
+      "warning": { "$extends": "{color.primitive.orange}" },
+      "decorative-yellow": { "$extends": "{color.primitive.yellow}" },
+      "decorative-purple": { "$extends": "{color.primitive.brand}" },
+      "decorative-pink": { "$extends": "{color.primitive.pink}" },
+      "white": { "$value": "{color.primitive.neutral.0}" }
+    }
+  }
+}

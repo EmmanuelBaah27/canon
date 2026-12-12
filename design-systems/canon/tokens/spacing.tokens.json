@@ -1,0 +1,64 @@
+{
+  "spacing": {
+    "$type": "dimension",
+    "$description": "Named geometry for controls, switches, menus, dialogs, the component picker and the issue rail. Everything else uses the 8px grid from GRID.md.",
+    "$extensions": {
+      "dev.canon": {
+        "css": { "block": "theme-inline", "prefix": "spacing" },
+        "title": "Spacing"
+      }
+    },
+    "control-xs": {
+      "$description": "Extra small control height (24px).",
+      "$value": { "value": 1.5, "unit": "rem" }
+    },
+    "control-sm": {
+      "$description": "Small control height (28px).",
+      "$value": { "value": 1.75, "unit": "rem" }
+    },
+    "control": {
+      "$description": "Default control height (32px).",
+      "$value": { "value": 2, "unit": "rem" }
+    },
+    "control-lg": {
+      "$description": "Large control height (36px).",
+      "$value": { "value": 2.25, "unit": "rem" }
+    },
+    "switch-sm-height": {
+      "$description": "Small switch track height.",
+      "$value": { "value": 1, "unit": "rem" }
+    },
+    "switch-sm-width": {
+      "$description": "Small switch track width.",
+      "$value": { "value": 1.5, "unit": "rem" }
+    },
+    "switch-height": {
+      "$description": "Switch track height.",
+      "$value": { "value": 1.25, "unit": "rem" }
+    },
+    "switch-width": {
+      "$description": "Switch track width.",
+      "$value": { "value": 2, "unit": "rem" }
+    },
+    "menu-min": {
+      "$description": "Narrowest a dropdown menu may be.",
+      "$value": { "value": 6, "unit": "rem" }
+    },
+    "dialog-max": {
+      "$description": "Widest a dialog may be.",
+      "$value": { "value": 35, "unit": "rem" }
+    },
+    "picker-list-max": {
+      "$description": "Tallest the component picker list may be.",
+      "$value": { "value": 22.5, "unit": "rem" }
+    },
+    "issue-rail": {
+      "$description": "Open issue rail width.",
+      "$value": { "value": 17.5, "unit": "rem" }
+    },
+    "issue-rail-collapsed": {
+      "$description": "Collapsed issue rail width.",
+      "$value": { "value": 2.5, "unit": "rem" }
+    }
+  }
+}

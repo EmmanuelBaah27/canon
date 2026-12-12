@@ -26,7 +26,7 @@ A design lab you build with an agent. It holds:
 - Use `--json` when you need to read a command's result.
 - `pnpm lab grid <slug>` MUST pass before handing work over.
 - Films MUST stay deterministic: state comes from `useFilmFrame()` and the timeline, never `Math.random`, timers, or wall-clock time. `pnpm lab check <film>` MUST pass before a render is called done.
-- UI uses the shadcn components in `src/components/ui` and the tokens in `src/index.css`. Hardcoded visual values and bypassing a shared component require an issue and owner approval. Change the theme there, not per component. Canon interface icons come from Central Icons through `src/components/ui/icons.tsx`. Use 20 px icons by default with the 1.5 px stroke preset. Use 32 px square icon buttons in the workbench.
+- UI uses the shadcn components in `src/components/ui` and the tokens in `src/index.css`. Hardcoded visual values and bypassing a shared component require an issue and owner approval. Change the theme in `design-systems/canon/tokens/` and run `pnpm lab tokens`, not per component. MUST NOT edit `src/index.css` by hand: it is generated, and `pnpm verify:design` fails on a hand edit. Canon interface icons come from Central Icons through `src/components/ui/icons.tsx`. Use 20 px icons by default with the 1.5 px stroke preset. Use 32 px square icon buttons in the workbench.
 - Canon base interface text is 14 px. Use `text-sm` for this size.
 - Read a still after rendering it. "It rendered" is not "it looks right".
 - DialKit (`dialkit`) is installed for live tuning. Use `useDialKit` while values are being tuned, and bake the final numbers into plain constants before a film is called done, because films must be deterministic.
@@ -59,6 +59,7 @@ pnpm lab check <film> [--theme light|dark]
 pnpm lab still <film> <seconds> [--theme light|dark]
 pnpm lab render <film> [--theme light|dark] [--height 2160] [--no-sound] [--sheet 2]
 pnpm lab export <film> [--theme light|dark|both] [--height 2160] [--no-sound]
+pnpm lab tokens [--check]                 # regenerate src/index.css and TOKENS.md from the token files
 pnpm typecheck && pnpm lint && pnpm build
 ```
 
