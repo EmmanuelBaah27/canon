@@ -182,14 +182,14 @@
 }
 
 .dark .review-diff-added {
-  --review-diff-line: var(--color-green-950);
-  --review-diff-marker: var(--color-green-900);
+  --review-diff-line: var(--color-green-900);
+  --review-diff-marker: var(--color-green-800);
   color: var(--color-green-400);
 }
 
 .dark .review-diff-removed {
-  --review-diff-line: var(--color-red-950);
-  --review-diff-marker: var(--color-red-900);
+  --review-diff-line: var(--color-red-900);
+  --review-diff-marker: var(--color-red-800);
 }
 
 .review-diff-marker {
