@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { internalDesignSystem } from './internal'
 
 test('loads the approved internal contract as immutable data', () => {
-  expect(internalDesignSystem.tokens).toEqual(['src/index.css'])
+  expect(internalDesignSystem.tokens).toEqual(['design-systems/canon/canon.resolver.json', 'src/index.css'])
   expect(internalDesignSystem.components).toEqual(['src/components/ui'])
   expect(internalDesignSystem.rules).toEqual([
     'AGENTS.md',

@@ -111,7 +111,7 @@ The files that hold it all:
 - **`GRID.md`** sets the spacing, radius, and type limits that `pnpm lab grid` checks.
 - **`DESIGN_SYSTEM.md`** defines Canon's internal components, tokens, enforcement rules, and the preview namespace boundary.
 - **`canon.design-system.json`** is the machine-readable internal design-system manifest.
-- **`src/index.css`** holds the theme tokens and elevation scale. Change the look there.
+- **`design-systems/canon/tokens/`** holds the theme tokens and elevation scale, with a description for each. Change the look there and run `pnpm lab tokens`, which writes `src/index.css` and `design-systems/canon/TOKENS.md`.
 - **`.agents/skills/`** teaches your agent the workflows. Edit them like any other file.
 - **`LEDGER.md`** appears after your first keep or toss and records every verdict.
 - **`CHANGELOG.md`** is canon's own release notes. Leave it as is so updates know where you're coming from.

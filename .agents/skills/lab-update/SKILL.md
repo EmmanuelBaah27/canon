@@ -17,7 +17,7 @@ Never overwrite the owner's files. These are theirs, and an update MUST NOT chan
 
 - `TASTE.md`, `GRID.md`, `LEDGER.md`
 - `src/specimens/*/`, `src/drafts/*/`, `src/films/*/`
-- `src/index.css` (their theme)
+- `design-systems/canon/tokens/` and `src/index.css` (their theme; `src/index.css` is generated from the tokens and `design-systems/canon/index.template.css`)
 - anything they have edited in `src/components/ui/` or `.agents/skills/`
 
 Everything else (`scripts/`, `src/film/`, `src/lab/`, `src/anatomy/`, `vite/`, and the registry files `src/specimens/index.ts`, `src/specimens/kinds.ts`, `src/films/index.ts`) is the engine and comes from upstream.
@@ -40,7 +40,8 @@ Everything else (`scripts/`, `src/film/`, `src/lab/`, `src/anatomy/`, `vite/`, a
    ```bash
    git diff $FROM $TO -- . \
      ':(exclude)TASTE.md' ':(exclude)GRID.md' ':(exclude)LEDGER.md' \
-     ':(exclude)CHANGELOG.md' ':(exclude)README.md' ':(exclude)src/index.css' \
+     ':(exclude)CHANGELOG.md' ':(exclude)README.md' ':(exclude)src/index.css' ':(exclude)design-systems/canon/TOKENS.md' \
+     ':(exclude,glob)design-systems/canon/tokens/**' \
      ':(exclude,glob)src/specimens/*/**' ':(exclude,glob)src/drafts/*/**' ':(exclude,glob)src/films/*/**' \
      ':(exclude,glob)docs/**' ':(exclude,glob).agents/skills/**' \
      ':(exclude)package.json' ':(exclude)pnpm-lock.yaml' \
@@ -52,7 +53,7 @@ Everything else (`scripts/`, `src/film/`, `src/lab/`, `src/anatomy/`, `vite/`, a
 7. **Skills:** for each `.agents/skills/*` that changed upstream, check whether the owner edited it (`git diff $FROM -- <path>`). If they didn't, take the new one with `git checkout $TO -- <path>`. If they did, show both and ask.
 8. **Resolve conflicts** from step 5 by keeping the owner's intent and upstream's fix, and tell them about each one.
 9. **Do the Action items** the owner agreed to, one at a time, checking each against their own specimens and films.
-10. **Verify:** `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm lab grid` and `pnpm lab check` on one kept specimen and its film, then open the lab and look at it.
+10. **Verify:** `pnpm lab tokens` (regenerates their theme with any upstream template change), then `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm lab grid` and `pnpm lab check` on one kept specimen and its film, then open the lab and look at it.
 11. **Hand over:** commit on the `update/$TO` branch, list what changed and anything that needs their eyes, and let them merge it.
 
 </workflow>
