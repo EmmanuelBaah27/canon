@@ -1,7 +1,6 @@
 import { hasUnappliedEdits } from '@/canon/draft-review-state'
-import { Button } from '@/components/ui/button'
 import { ComponentCatalog } from './component-catalog'
-import { Tabs } from 'radix-ui'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { cardGridClass, ComponentCard } from './component-card'
 import { useState } from 'react'
 import { isDraft, useEverything, type Specimen } from '@/specimens'
@@ -13,8 +12,6 @@ import { KindMenu, type KindFilter } from './kind-menu'
 import { HomeHeader } from './home-header'
 import { readConnectedRepository, RepositoryActions } from '@/canon/repository-actions'
 import { TasteReviewPrompt } from './taste-review'
-
-const tabClass = 'rounded-none text-muted-foreground data-[state=active]:bg-accent data-[state=active]:text-foreground'
 
 function Tile({ specimen }: { specimen: Specimen }) {
   const { Component } = specimen
@@ -97,20 +94,20 @@ export function Gallery() {
       <main className="flex w-full flex-col gap-12 px-8">
         <TasteReviewPrompt />
         {connection ? (
-          <Tabs.Root key={connection.id} defaultValue="source" className="flex flex-col gap-4">
-            <Tabs.List aria-label="Component views" className="flex gap-2">
-              <Tabs.Trigger asChild value="source"><Button variant="ghost" className={tabClass}>Source</Button></Tabs.Trigger>
-              <Tabs.Trigger asChild value="drafts"><Button variant="ghost" className={tabClass}>Drafts</Button></Tabs.Trigger>
-            </Tabs.List>
-            <Tabs.Content value="source" forceMount className="data-[state=inactive]:hidden">
+          <Tabs key={connection.id} defaultValue="source">
+            <TabsList aria-label="Component views">
+              <TabsTrigger value="source">Source</TabsTrigger>
+              <TabsTrigger value="drafts">Drafts</TabsTrigger>
+            </TabsList>
+            <TabsContent value="source" forceMount className="data-[state=inactive]:hidden">
               <ComponentCatalog connection={connection} drafts={new Map(everything.flatMap(({ sourceDraft }) =>
                 sourceDraft?.repositoryId === connection.id ? [[sourceDraft.manifest.id, sourceDraft.status] as const] : []
               ))} />
-            </Tabs.Content>
-            <Tabs.Content value="drafts" className="flex flex-col gap-8">
+            </TabsContent>
+            <TabsContent value="drafts" className="flex flex-col gap-8">
               {draftGallery}
-            </Tabs.Content>
-          </Tabs.Root>
+            </TabsContent>
+          </Tabs>
         ) : draftGallery}
       </main>
     </div>

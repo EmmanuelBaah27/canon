@@ -1,4 +1,5 @@
 import { SearchIcon } from '@/components/ui/icons'
+import { InlineMessage } from '@/components/ui/inline-message'
 import { useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -49,8 +50,8 @@ export function ComponentPicker({ components, onSelect, disabled = false }: {
           ))}
           {!shown.length && <p className="px-2.5 py-8 text-center text-[13px] text-muted-foreground">No matching components.</p>}
         </div>
-        {error && <p role="alert" className="px-5 pb-4 text-xs text-destructive">{error}</p>}
-        {pending && <p role="status" className="px-5 pb-4 text-xs text-muted-foreground">Creating component draft…</p>}
+        {error && <InlineMessage tone="error" size="sm" className="px-5 pb-4">{error}</InlineMessage>}
+        {pending && <InlineMessage size="sm" className="px-5 pb-4">Creating component draft…</InlineMessage>}
       </DialogContent>
     </Dialog>
   )

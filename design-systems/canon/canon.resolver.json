@@ -1,0 +1,32 @@
+{
+  "version": "2025-10-01",
+  "name": "Canon",
+  "description": "Canon's own interface tokens in the W3C Design Tokens format. The theme modifier layers dark values over the light foundation. `pnpm lab tokens` turns this into src/index.css and TOKENS.md.",
+  "sets": {
+    "foundation": {
+      "sources": [
+        { "$ref": "tokens/color.primitives.tokens.json" },
+        { "$ref": "tokens/color.palette.tokens.json" },
+        { "$ref": "tokens/color.roles.tokens.json" },
+        { "$ref": "tokens/elevation.tokens.json" },
+        { "$ref": "tokens/radius.tokens.json" },
+        { "$ref": "tokens/spacing.tokens.json" },
+        { "$ref": "tokens/typography.tokens.json" },
+        { "$ref": "tokens/motion.tokens.json" }
+      ]
+    }
+  },
+  "modifiers": {
+    "theme": {
+      "contexts": {
+        "light": [],
+        "dark": [{ "$ref": "tokens/theme.dark.tokens.json" }]
+      },
+      "default": "light"
+    }
+  },
+  "resolutionOrder": [
+    { "$ref": "#/sets/foundation" },
+    { "$ref": "#/modifiers/theme" }
+  ]
+}

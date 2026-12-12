@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { InlineMessage } from '@/components/ui/inline-message'
 import type { ApprovedDesignSystem, DesignSystemManifest, DesignSystemProposal, RepositoryConnection } from '@canon/core'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -152,14 +153,14 @@ export function RepositoryActions({ onConnected, showPicker = true }: { onConnec
         <DialogContent>
           {proposal ? <div className="p-5">
             <RepositorySetup proposal={proposal} onApprove={approve} />
-            {progress && <p role="status" className="mt-2 text-xs text-muted-foreground">{progress}</p>}
-            {error && <p role="alert" className="mt-2 text-xs text-destructive">{error}</p>}
+            {progress && <InlineMessage size="sm" className="mt-2">{progress}</InlineMessage>}
+            {error && <InlineMessage tone="error" size="sm" className="mt-2">{error}</InlineMessage>}
           </div> : (
             <div className="flex flex-col gap-4 p-5">
               <div className="flex flex-col gap-1 pr-8"><DialogTitle>Connect design system</DialogTitle><DialogDescription className="text-sm text-muted-foreground">Use a local repository path or credential-free GitHub URL.</DialogDescription></div>
               <Input value={path} onChange={(event) => setPath(event.target.value)} placeholder="/path/to/repository or https://github.com/…" />
-              {progress && <p role="status" className="text-xs text-muted-foreground">{progress}</p>}
-              {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+              {progress && <InlineMessage size="sm">{progress}</InlineMessage>}
+              {error && <InlineMessage tone="error" size="sm">{error}</InlineMessage>}
               <Button className="self-end" onClick={() => void connect()} disabled={!path.trim() || Boolean(progress)}>Review repository</Button>
             </div>
           )}

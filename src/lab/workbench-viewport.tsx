@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { IconButton } from '@/components/ui/icon-button'
+import { MinusIcon, PlusIcon } from '@/components/ui/icons'
 import { createPortal } from 'react-dom'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -250,9 +252,9 @@ export function WorkbenchViewport({ width, height, padding, className, overlay, 
       )}
       {zoomHost && createPortal(
         <div role="group" aria-label="Canvas zoom" className="flex items-center gap-2">
-          <Button size="icon" variant="ghost" className="border-0 text-muted-foreground shadow-none" aria-label="Zoom out" onClick={() => zoomBy(-0.1)}>−</Button>
+          <IconButton label="Zoom out" className="border-0 shadow-none" onClick={() => zoomBy(-0.1)}><MinusIcon aria-hidden="true" /></IconButton>
           <output className="text-center text-xs tabular-nums">{Math.round(camera.scale * 100)}%</output>
-          <Button size="icon" variant="ghost" className="border-0 text-muted-foreground shadow-none" aria-label="Zoom in" onClick={() => zoomBy(0.1)}>+</Button>
+          <IconButton label="Zoom in" className="border-0 shadow-none" onClick={() => zoomBy(0.1)}><PlusIcon aria-hidden="true" /></IconButton>
           <Button size="sm" variant="ghost" className="border-0 text-muted-foreground shadow-none" aria-label="Fit preview" onClick={() => { fitted.current = true; fit() }}>Fit</Button>
         </div>,
         zoomHost,

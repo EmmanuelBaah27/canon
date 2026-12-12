@@ -1,0 +1,40 @@
+{
+  "duration": {
+    "$type": "duration",
+    "$description": "Product motion stays under 300ms and respects reduced motion.",
+    "$extensions": {
+      "dev.canon": {
+        "css": { "block": "theme-inline", "prefix": "transition-duration" },
+        "title": "Durations"
+      }
+    },
+    "product": {
+      "$description": "Default for state changes such as hover and press.",
+      "$value": { "value": 160, "unit": "ms" }
+    },
+    "enter": {
+      "$description": "Something appearing, such as a menu opening.",
+      "$value": { "value": 240, "unit": "ms" }
+    },
+    "exit": {
+      "$description": "Something leaving, such as a menu closing.",
+      "$value": { "value": 160, "unit": "ms" }
+    }
+  },
+  "ease": {
+    "$type": "cubicBezier",
+    "$description": "Named easing curves.",
+    "$extensions": {
+      "dev.canon": {
+        "css": { "block": "theme-inline", "prefix": "ease" },
+        "title": "Easing"
+      }
+    },
+    "out-quint": {
+      "$description": "Fast start, long settle. Default for entering elements.",
+      "$value": [0.23, 1, 0.32, 1]
+    },
+    "drawer": { "$description": "Drawers and panels sliding in.", "$value": [0.32, 0.72, 0, 1] },
+    "in-out-cubic": { "$description": "Moving between two resting positions.", "$value": [0.2, 0, 0, 1] }
+  }
+}
