@@ -47,6 +47,7 @@ All reusable product controls live in `src/components/ui`. Use an existing compo
 | Inline message | default, muted, error, success; default (14 px, page) and sm (12 px, dialogs, cards, previews) | errors announce as alerts and show a circle-info icon by default; other tones announce as status; error text uses `destructive-text` |
 | Input | native input types | placeholder, focus, disabled, invalid; always receives an accessible label at use site |
 | Kbd | key and key group | supplementary text only; never the sole control label |
+| Select menu | outline or ghost trigger; sm or default; optional prefix, leading node (swatch), description and trailing meta per item | one choice from a short list; current value shown in the trigger and checked on the right in the menu; radio semantics and roving keyboard focus |
 | Separator | horizontal and vertical | decorative by default; semantic separator when requested |
 | Slider | horizontal and vertical, single or multiple thumb | keyboard adjustment, focus, disabled, accessible name at use site |
 | Switch | small and default | checked, unchecked, focus, disabled, invalid; accessible name at use site |
