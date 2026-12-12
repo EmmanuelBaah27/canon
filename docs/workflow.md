@@ -14,7 +14,7 @@ If the chat points to an old folder, locate the active Canon checkout. Read its 
 2. If the work spans several sessions, use `to-spec` to record the agreed behavior and acceptance checks.
 3. Split the spec into Canon issues with `to-tickets`. Use Linear’s blocked-by relations to show which issues must finish first.
 4. Use `implement` for each ready ticket. If the change is small and the intent is clear, start with implementation. Add a regression test when needed.
-5. Review the change against the spec and Canon’s rules. Run the checks that prove the behavior. Report what passed and what remains open.
+5. Review the change against the spec and Canon’s rules. Run the checks that prove the behavior. Report what passed and what remains open. Scale review to risk: automated checks for docs and small fixes, the owner in the gallery for visual work, and a review by a different model than the author for logic, data, film engine, or design system code.
 
 If a skill is missing from the chat’s skill list, look for its `SKILL.md` in the local Matt skill directory at `/Users/emmanuelbaah/.agents/skills/`. The four paths are `grilling/SKILL.md`, `to-spec/SKILL.md`, `to-tickets/SKILL.md`, and `implement/SKILL.md`, relative to that directory. Use the file for the current step and respect any requirement for the owner to invoke it. If the file is unavailable, say which skill is missing and follow the applicable step with the tools you have.
 
@@ -25,6 +25,8 @@ Name the Matt step in your update when you start it. Keep ordinary engineering n
 Find or create a Canon issue before planning or editing product work. A read-only commit summary needs no issue.
 
 Include the Canon issue ID in the subject or body of each commit. For example, use `APF-109`. Run `pnpm verify:workflow origin/main` before opening a pull request.
+
+Name each branch and worktree after its work in short kebab-case, starting with the issue key, for example `apf-138-branch-naming`. MUST NOT use random or generated names. If the platform assigns a branch and limits pushes to it, push there and offer the owner a descriptive branch.
 
 GitHub runs the Canon Workflow check for pull requests and merge groups. It checks new commits and skips merge commits. It checks the ID format. Confirm in Linear that the issue belongs to Canon and covers the work.
 
