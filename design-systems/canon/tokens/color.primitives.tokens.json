@@ -2,7 +2,7 @@
   "color": {
     "primitive": {
       "$type": "color",
-      "$description": "Peralta palettes in OKLCH. Interface code never uses these directly: every color role and palette utility points at one of these shades. hex is the value from the Peralta export, and adjusted marks a shade nudged for an even lightness ramp.",
+      "$description": "Base palettes in OKLCH. Interface code never uses these directly: every color role and palette utility points at one of these shades. hex is the source value, and adjusted marks a shade nudged for an even lightness ramp.",
       "$extensions": {
         "dev.canon": {
           "css": { "block": "root", "prefix": "primitive" },

@@ -19,7 +19,7 @@
     }
   },
   "text": {
-    "$description": "Type scale. Each style sets size, line height, weight and letter spacing, used as Tailwind classes such as text-base-medium. Canon base interface text is 14px (text-sm).",
+    "$description": "Type scale. Each style sets size, line height, weight and letter spacing, such as text-base-medium. Canon base interface text is 14px (text-sm).",
     "$extensions": {
       "dev.canon": {
         "css": { "block": "theme-inline", "prefix": "text" },

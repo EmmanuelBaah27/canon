@@ -6,7 +6,7 @@ Every value on this page comes from the token files next to it, in the [W3C Desi
 
 ## Color primitives
 
-Peralta palettes in OKLCH. Interface code never uses these directly: every color role and palette utility points at one of these shades. hex is the value from the Peralta export, and adjusted marks a shade nudged for an even lightness ramp.
+Base palettes in OKLCH. Interface code never uses these directly: every color role and palette utility points at one of these shades. hex is the source value, and adjusted marks a shade nudged for an even lightness ramp.
 
 | Token | OKLCH | Hex | Note |
 | --- | --- | --- | --- |
@@ -102,7 +102,7 @@ Peralta palettes in OKLCH. Interface code never uses these directly: every color
 
 ## Color palette
 
-Numbered shades exposed as Tailwind utilities, such as bg-red-500. Choose a numbered shade for an exact color; choose a role for a color that follows the theme. Shade families such as destructive-700 and decorative-pink-300 name the palette by its job. purple and decorative-purple are the brand palette.
+Numbered shades, such as red-500. Choose a numbered shade for an exact color; choose a role for a color that follows the theme. Shade families such as destructive-700 and decorative-pink-300 name the palette by its job. purple and decorative-purple are the brand palette.
 
 | Utility family | Points at |
 | --- | --- |
@@ -193,7 +193,7 @@ Colors used inside effects rather than as a fill or text color.
 
 ## Elevation
 
-Peralta shadow scale. Every level starts with a 1px ring that stands in for Peralta's container border, then adds soft shadows tinted from the neutral palette. Peralta marks dark tints 2 to 4 as assumed values.
+Shadow scale. Every level starts with a 1px ring that outlines the container, then adds soft shadows tinted from the neutral palette. Dark tints 2 to 4 are provisional until they are checked on dark surfaces.
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
@@ -212,7 +212,7 @@ Peralta shadow scale. Every level starts with a 1px ring that stands in for Pera
 
 ## Shadow utilities
 
-Tailwind shadow utilities, such as shadow-floating. Each points at an elevation level.
+Named shadows, such as shadow-floating. Each points at an elevation level.
 
 | Token | Value | Use |
 | --- | --- | --- |
@@ -226,7 +226,7 @@ Tailwind shadow utilities, such as shadow-floating. Each points at an elevation 
 
 ## Radius
 
-Two tiers. Size steps (sm to 4xl) are Peralta's fixed radii. Shape roles (shape-control, shape-field, shape-surface, shape-overlay) pick a step by job, and components use the roles. GRID.md keeps 8px for controls.
+Two tiers. Size steps (sm to 4xl) are fixed radii. Shape roles (shape-control, shape-field, shape-surface, shape-overlay) pick a step by job, and components use the roles. GRID.md keeps 8px for controls.
 
 | Token | Value | Use |
 | --- | --- | --- |
@@ -280,7 +280,7 @@ Inter for interface text. JetBrains Mono for code and measured data.
 
 ## Text styles
 
-Type scale. Each style sets size, line height, weight and letter spacing, used as Tailwind classes such as text-base-medium. Canon base interface text is 14px (text-sm).
+Type scale. Each style sets size, line height, weight and letter spacing, such as text-base-medium. Canon base interface text is 14px (text-sm).
 
 | Style | Size | Line height | Weight | Letter spacing | Use |
 | --- | --- | --- | --- | --- | --- |
