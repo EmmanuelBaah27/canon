@@ -1,7 +1,7 @@
 {
   "radius": {
     "$type": "dimension",
-    "$description": "Two tiers. Size steps (sm to 4xl) are Peralta's fixed radii. Shape roles (shape-control, shape-field, shape-surface, shape-overlay) pick a step by job, and components use the roles. GRID.md keeps 8px for controls.",
+    "$description": "Two tiers. Size steps (sm to 4xl) are fixed radii. Shape roles (shape-control, shape-field, shape-surface, shape-overlay) pick a step by job, and components use the roles. GRID.md keeps 8px for controls.",
     "$extensions": {
       "dev.canon": {
         "css": { "block": "theme-inline", "prefix": "radius" },

@@ -2,7 +2,7 @@
   "color": {
     "palette": {
       "$type": "color",
-      "$description": "Numbered shades exposed as Tailwind utilities, such as bg-red-500. Choose a numbered shade for an exact color; choose a role for a color that follows the theme. Shade families such as destructive-700 and decorative-pink-300 name the palette by its job. purple and decorative-purple are the brand palette.",
+      "$description": "Numbered shades, such as red-500. Choose a numbered shade for an exact color; choose a role for a color that follows the theme. Shade families such as destructive-700 and decorative-pink-300 name the palette by its job. purple and decorative-purple are the brand palette.",
       "$extensions": {
         "dev.canon": {
           "css": { "block": "theme-inline", "prefix": "color" },

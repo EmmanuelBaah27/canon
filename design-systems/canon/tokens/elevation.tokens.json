@@ -1,6 +1,6 @@
 {
   "elevation": {
-    "$description": "Peralta shadow scale. Every level starts with a 1px ring that stands in for Peralta's container border, then adds soft shadows tinted from the neutral palette. Peralta marks dark tints 2 to 4 as assumed values.",
+    "$description": "Shadow scale. Every level starts with a 1px ring that outlines the container, then adds soft shadows tinted from the neutral palette. Dark tints 2 to 4 are provisional until they are checked on dark surfaces.",
     "$extensions": {
       "dev.canon": {
         "css": { "block": "root", "prefix": "elevation" },
@@ -165,7 +165,7 @@
   },
   "shadow": {
     "$type": "shadow",
-    "$description": "Tailwind shadow utilities, such as shadow-floating. Each points at an elevation level.",
+    "$description": "Named shadows, such as shadow-floating. Each points at an elevation level.",
     "$extensions": {
       "dev.canon": {
         "css": { "block": "theme-inline", "prefix": "shadow" },
