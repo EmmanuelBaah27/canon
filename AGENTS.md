@@ -6,6 +6,8 @@ Use [the Matt-first workflow](docs/workflow.md) when a request starts or changes
 
 If the request calls for a Canon feature, fix, or code review, read the workflow and find or create the Canon Linear issue before you plan, edit, or choose a skill. Name the issue in your first update after the lookup. Use the lab skills below for Canon-specific rules.
 
+Name each branch and worktree you create after its work. Use short kebab-case, and start with the Canon issue key when there is one, for example `apf-138-branch-naming`. MUST NOT use random or generated names. If the platform assigns a branch and limits pushes to it, push there and offer the owner a descriptive branch.
+
 <context>
 
 A design lab you build with an agent. It holds:
