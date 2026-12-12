@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
-import { localDate, parseTranscript, yesterday } from "./recap.mjs";
+import { localDate, parseTranscript, projectSlug, projectsRoot, transcriptDirs, yesterday } from "./recap.mjs";
 
 const at = (h) => new Date(2026, 11, 12, h, 0).toISOString();
 const line = (o) => JSON.stringify(o);
@@ -35,4 +38,25 @@ test("clips long text", () => {
 test("yesterday crosses month boundaries in local time", () => {
   assert.equal(yesterday(new Date(2026, 11, 1, 6)), "2026-11-30");
   assert.equal(localDate(new Date(2026, 0, 5)), "2026-01-05");
+});
+
+test("scans only transcript folders of Canon checkouts", () => {
+  const root = mkdtempSync(join(tmpdir(), "recap-"));
+  for (const name of [
+    "-Volumes-APF-Canon",
+    "-Volumes-APF-Canon--claude-worktrees-fix-grid",
+    "-Volumes-APF-CodexWorktrees-byol",
+    "-Volumes-APF-Canon-other-repo",
+    "-workspace-canonical-icons",
+  ]) mkdirSync(join(root, name));
+  const found = transcriptDirs(["/Volumes/APF/Canon", "/Volumes/APF/CodexWorktrees/byol"], root)
+    .map((d) => d.slice(root.length + 1))
+    .sort();
+  assert.deepEqual(found, ["-Volumes-APF-Canon", "-Volumes-APF-Canon--claude-worktrees-fix-grid", "-Volumes-APF-CodexWorktrees-byol"]);
+  assert.equal(projectSlug("/Volumes/APF/Canon-can.50"), "-Volumes-APF-Canon-can-50");
+});
+
+test("reads transcripts from CLAUDE_CONFIG_DIR when set", () => {
+  assert.equal(projectsRoot({ CLAUDE_CONFIG_DIR: "/custom/claude" }), "/custom/claude/projects");
+  assert.match(projectsRoot({}), /\.claude\/projects$/);
 });

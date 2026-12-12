@@ -72,14 +72,41 @@ export function parseTranscript(jsonl, date) {
   return { title, turns };
 }
 
-export function transcriptDirs(root = join(homedir(), ".claude", "projects")) {
+// Claude Code names each project folder after its absolute path, with every
+// character that is not a letter or digit replaced by "-".
+export function projectSlug(path) {
+  return path.replace(/[^a-zA-Z0-9]/g, "-");
+}
+
+export function projectsRoot(env = process.env) {
+  return join(env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "projects");
+}
+
+// Every checkout of this repository: the main one and each git worktree.
+export function canonCheckouts(repoDir) {
+  try {
+    const out = execFileSync("git", ["worktree", "list", "--porcelain"], { cwd: repoDir, encoding: "utf8" });
+    return out
+      .split("\n")
+      .filter((l) => l.startsWith("worktree "))
+      .map((l) => l.slice("worktree ".length));
+  } catch {
+    return [repoDir];
+  }
+}
+
+/** Transcript folders for Canon checkouts only, matched by exact slug. */
+export function transcriptDirs(checkouts, root = projectsRoot()) {
   if (!existsSync(root)) return [];
+  const slugs = new Set(checkouts.map(projectSlug));
+  // Claude Code worktrees live under <checkout>/.claude/worktrees/<name>.
+  const prefixes = [...slugs].map((s) => `${s}--claude-worktrees-`);
   return readdirSync(root)
-    .filter((name) => /canon/i.test(name))
+    .filter((name) => slugs.has(name) || prefixes.some((p) => name.startsWith(p)))
     .map((name) => join(root, name));
 }
 
-export function collectSessions(date, dirs = transcriptDirs()) {
+export function collectSessions(date, dirs) {
   const sessions = [];
   for (const dir of dirs) {
     for (const file of readdirSync(dir).filter((f) => f.endsWith(".jsonl"))) {
@@ -94,7 +121,7 @@ function collectCommits(date, cwd) {
   try {
     const out = execFileSync(
       "git",
-      ["log", "--all", `--since=${date} 00:00`, `--until=${date} 23:59:59`, "--date=format:%H:%M", "--pretty=%ad %h %s%n%b%x1e"],
+      ["log", "--all", `--since-as-filter=${date} 00:00`, `--until=${date} 23:59:59`, "--date=format:%H:%M", "--pretty=%ad %h %s%n%b%x1e"],
       { cwd, encoding: "utf8" },
     );
     return out
@@ -126,7 +153,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(1);
   }
   const root = fileURLToPath(new URL("..", import.meta.url));
-  const data = { date, sessions: collectSessions(date), commits: collectCommits(date, root) };
+  const dirs = transcriptDirs(canonCheckouts(root));
+  const data = { date, sessions: collectSessions(date, dirs), commits: collectCommits(date, root) };
   data.empty = !data.sessions.length && !data.commits.length;
   console.log(args.includes("--json") ? JSON.stringify(data, null, 2) : render(data));
 }
