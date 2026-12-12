@@ -3,8 +3,7 @@ import { InlineMessage } from '@/components/ui/inline-message'
 import type { RepositoryConnection } from '@canon/core'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { ChevronDownIcon } from '@/components/ui/icons'
+import { SelectMenu, SelectMenuItem } from '@/components/ui/select-menu'
 import type { ReactNode } from 'react'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -564,30 +563,19 @@ function ConnectedTokenList({ connection, view, query, scope, searchField }: { c
           <div className="flex flex-col gap-4 text-small-regular">
             <div className="flex flex-col gap-2">
             <span>Primitive</span>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button type="button" variant="outline" disabled={busy} className="w-full justify-between" aria-label={`Primitive: ${selectedPrimitive ?? value}`}>
-                  <span className="flex min-w-0 items-center gap-2">
-                    <PrimitiveSwatch color={selectedPrimitive ? primitiveColors.get(selectedPrimitive) : undefined} />
-                    <span className="truncate">{selectedPrimitive ?? value}</span>
-                  </span>
-                  <ChevronDownIcon data-icon="inline-end" aria-hidden="true" className="text-muted-foreground" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start">
-                <DropdownMenuRadioGroup value={value} onValueChange={setValue}>
-                  {(!originalPrimitive || !primitiveColors.has(originalPrimitive)) && <DropdownMenuRadioItem value={editing.value}>
-                    <PrimitiveSwatch color={originalPrimitive ? primitiveColors.get(originalPrimitive) : undefined} />
-                    {originalPrimitive ?? editing.value}
-                  </DropdownMenuRadioItem>}
-                  {primitives.map((primitive) =>
-                    <DropdownMenuRadioItem key={primitive} value={primitive === originalPrimitive ? editing.value : editing.value.replace(/var\([^)]+\)/, `var(${primitive})`)}>
-                      <PrimitiveSwatch color={primitiveColors.get(primitive)} />
-                      {primitive}
-                    </DropdownMenuRadioItem>)}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <SelectMenu size="default" block disabled={busy} label={`Primitive: ${selectedPrimitive ?? value}`}
+              leading={<PrimitiveSwatch color={selectedPrimitive ? primitiveColors.get(selectedPrimitive) : undefined} />}
+              display={selectedPrimitive ?? value} value={value} onValueChange={setValue}>
+              {(!originalPrimitive || !primitiveColors.has(originalPrimitive)) && <SelectMenuItem value={editing.value}
+                leading={<PrimitiveSwatch color={originalPrimitive ? primitiveColors.get(originalPrimitive) : undefined} />}>
+                {originalPrimitive ?? editing.value}
+              </SelectMenuItem>}
+              {primitives.map((primitive) =>
+                <SelectMenuItem key={primitive} value={primitive === originalPrimitive ? editing.value : editing.value.replace(/var\([^)]+\)/, `var(${primitive})`)}
+                  leading={<PrimitiveSwatch color={primitiveColors.get(primitive)} />}>
+                  {primitive}
+                </SelectMenuItem>)}
+            </SelectMenu>
             </div>
             {editingOpacity !== undefined && (
               <>

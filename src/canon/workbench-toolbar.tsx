@@ -1,8 +1,5 @@
 import { useState } from 'react'
-import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+import { SelectMenu, SelectMenuItem } from '@/components/ui/select-menu'
 import type { PreviewAxis } from '../../packages/runtime/src/preview-axis'
 
 const labels: Record<string, string> = {
@@ -27,20 +24,12 @@ export function WorkbenchToolbar({ axes, choices, onChoose }: {
       {axes.map((axis) => {
         const value = axis.options.find(({ id }) => id === choices[axis.id])?.id ?? axis.defaultId
         return (
-          <DropdownMenu key={axis.id} modal={false} open={openAxis === axis.id}
-            onOpenChange={(open) => setOpenAxis((current) => open ? axis.id : current === axis.id ? undefined : current)}>
-            <DropdownMenuTrigger asChild>
-              <Button size="sm" variant="ghost" className="gap-1" aria-label={`${label(axis.id)} ${label(value)}`}>
-                <span className="text-muted-foreground/80">{label(axis.id)}</span>
-                <span>{label(value)}</span>
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="center">
-              <DropdownMenuRadioGroup value={value} onValueChange={(next) => onChoose(axis.id, next)}>
-                {axis.options.map(({ id }) => <DropdownMenuRadioItem key={id} value={id}>{label(id)}</DropdownMenuRadioItem>)}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <SelectMenu key={axis.id} modal={false} open={openAxis === axis.id} variant="ghost" align="center"
+            onOpenChange={(open) => setOpenAxis((current) => open ? axis.id : current === axis.id ? undefined : current)}
+            label={`${label(axis.id)} ${label(value)}`} prefix={label(axis.id)} display={label(value)}
+            value={value} onValueChange={(next) => onChoose(axis.id, next)}>
+            {axis.options.map(({ id }) => <SelectMenuItem key={id} value={id}>{label(id)}</SelectMenuItem>)}
+          </SelectMenu>
         )
       })}
     </div>
