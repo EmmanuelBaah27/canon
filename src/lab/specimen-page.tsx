@@ -519,7 +519,7 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
         controls={[]} border={localEditor.editor} visualControls={localEditor.properties} onChange={updateLocalValues} />}
       <Tabs value={issuesTab === workbenchId ? 'issues' : 'layers'} onValueChange={(value) => setIssuesTab(value === 'issues' ? workbenchId : undefined)} className="contents">
       <WorkbenchPanel label="layers" side="left" open={layersOpen} docked={docked} dark={dark} onOpenChange={setLayersOpen}
-        heading={<TabsList aria-label="Workbench views" className="min-w-0 flex-nowrap">
+        heading={<TabsList aria-label="Workbench views" className="min-w-0 flex-1 flex-nowrap">
           <TabsTrigger value="layers">Layers</TabsTrigger>
           <TabsTrigger value="issues">Issues · {issues.length}</TabsTrigger>
         </TabsList>}>
