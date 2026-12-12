@@ -38,6 +38,10 @@ When a tracer is ready for review, add the preview link, steps to try, test resu
 
 Continue independent work during review. If feedback blocks a dependent ticket, wait for that decision before starting the ticket. The agent handles routine choices about implementation, test boundaries, and equivalent behavior. The owner decides material changes to the experience and sensitive changes.
 
+## Daily recaps
+
+A local scheduled task on the owner's machine writes yesterday's recap to `docs/recaps/YYYY-MM-DD.md` at 6am. It covers how the work started, the approach taken, what changed course, and what was learned. Read recent recaps when picking up work you did not start. [docs/recaps/README.md](recaps/README.md) defines the format. [docs/recaps/scheduled-task.md](recaps/scheduled-task.md) has the task's prompt and setup steps. `pnpm recap` prints the raw material for a day.
+
 ## Canon checkpoints
 
 - For a component draft, use the lab command and verification rules in [AGENTS.md](../AGENTS.md). The owner alone decides Keep or Toss.

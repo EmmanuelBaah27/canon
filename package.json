@@ -22,7 +22,8 @@
     "still": "node scripts/render.mjs --still",
     "check": "node scripts/check.mjs",
     "trace": "node scripts/trace.mjs",
-    "grid": "node scripts/grid.mjs"
+    "grid": "node scripts/grid.mjs",
+    "recap": "node scripts/recap.mjs"
   },
   "dependencies": {
     "@canon/core": "workspace:*",
