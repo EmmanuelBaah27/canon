@@ -12,8 +12,8 @@ try {
   let missing = 0
   for (const commit of commits) {
     const message = git('show', '-s', '--format=%B', commit)
-    if (/\bAPF-[1-9][0-9]*\b/.test(message)) continue
-    console.error(git('show', '-s', '--format=%h %s', commit) + ': add a Canon Linear issue reference (APF-###).')
+    if (/\b(?:CAN|APF)-[1-9][0-9]*\b/.test(message)) continue
+    console.error(git('show', '-s', '--format=%h %s', commit) + ': add a Canon Linear issue reference (CAN-###).')
     missing++
   }
   if (missing) process.exitCode = 1
