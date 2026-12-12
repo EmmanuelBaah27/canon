@@ -352,13 +352,15 @@ export async function buildComponentManifest(componentId: string): Promise<Compo
 
 export async function discoverPromotionCandidates(connection: RepositoryConnection, roots: readonly string[]) {
   const files = await snapshot(await getRepositorySource(connection));
-  const sources = new Map<string, ts.SourceFile>();
-  for (const [path, entry] of files.entries) {
-    if (!codePattern.test(path) || evidencePattern.test(path) || path.endsWith('.d.ts') ||
-        /(^|\/)(__tests__|tests?|stories|demos|fixtures|generated|node_modules|dist|build|coverage|vendor)\//i.test(path) ||
-        /\.generated\./.test(path) || !['100644', '100755'].includes(entry.mode)) continue;
-    sources.set(`/${path}`, parse(`/${path}`, await readSource(files, path)));
+  const paths = [...files.entries].filter(([path, entry]) => codePattern.test(path) && !evidencePattern.test(path) && !path.endsWith('.d.ts') &&
+    !/(^|\/)(__tests__|tests?|stories|demos|fixtures|generated|node_modules|dist|build|coverage|vendor)\//i.test(path) &&
+    !/\.generated\./.test(path) && ['100644', '100755'].includes(entry.mode)).map(([path]) => path);
+  // Each uncached read starts a git process, so read a bounded number at a time instead of one by one.
+  const texts: string[] = [];
+  for (let start = 0; start < paths.length; start += 16) {
+    texts.push(...await Promise.all(paths.slice(start, start + 16).map((path) => readSource(files, path))));
   }
+  const sources = new Map(paths.map((path, index) => [`/${path}`, parse(`/${path}`, texts[index])] as const));
   const options: ts.CompilerOptions = { noLib: true, jsx: ts.JsxEmit.Preserve, allowJs: true, moduleResolution: ts.ModuleResolutionKind.Bundler, module: ts.ModuleKind.ESNext, ...await aliasOptions(files) };
   const program = ts.createProgram([...sources.keys()], options, {
     ...ts.createCompilerHost(options),
@@ -370,6 +372,8 @@ export async function discoverPromotionCandidates(connection: RepositoryConnecti
     realpath: (path) => path,
   });
   const checker = program.getTypeChecker();
+  // The classic JSX transform compiles to React.createElement, so the new file needs React in scope.
+  const reactImport = await usesClassicJsx(files) ? "import * as React from 'react'\n\n" : '';
   // Propose into the first approved directory. File roots cannot hold a new component.
   const destinationRoot = roots.map((root) => root.replace(/\/+$/, '')).find((root) => /^[\w./-]+$/.test(root) &&
     !files.entries.has(root) && [...files.entries.keys()].some((path) => path.startsWith(`${root}/`)));
@@ -394,7 +398,7 @@ export async function discoverPromotionCandidates(connection: RepositoryConnecti
           declaration.body?.statements.length === 1 && declaration.body.statements[0];
         const expression = jsx && ts.isReturnStatement(jsx) && jsx.expression;
         const component = destination && expression && portableJsx(expression)
-          ? { path: destination, code: `export function ${name.text}() {\n  return (${expression.getText(source)})\n}\n` }
+          ? { path: destination, code: `${reactImport}export function ${name.text}() {\n  return (${expression.getText(source)})\n}\n` }
           : undefined;
         const entry = component && destinationRoot && await entryExport(files, destinationRoot, name.text);
         const addition: PromotionProposal | undefined = component && (entry ? { ...component, entry } : component);
@@ -448,6 +452,17 @@ async function entryExport(files: Snapshot, root: string, name: string): Promise
     return { path, code: `${text.replace(/\n*$/, '\n')}${line}\n` };
   }
   return undefined;
+}
+
+/** Whether the first committed root tsconfig or jsconfig that sets `jsx` uses the classic transform. Extended configs are not followed. */
+async function usesClassicJsx(files: Snapshot): Promise<boolean> {
+  for (const path of ['tsconfig.app.json', 'tsconfig.json', 'jsconfig.json']) {
+    const entry = files.entries.get(path);
+    if (!entry || !['100644', '100755'].includes(entry.mode)) continue;
+    const jsx = (ts.parseConfigFileTextToJson(path, await readSource(files, path)).config?.compilerOptions as { jsx?: unknown } | undefined)?.jsx;
+    if (typeof jsx === 'string') return jsx.toLowerCase() === 'react';
+  }
+  return false;
 }
 
 /** Path aliases from the committed root tsconfig or jsconfig, such as `@/*`. Extended configs are not followed. */

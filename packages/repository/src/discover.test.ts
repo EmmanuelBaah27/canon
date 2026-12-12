@@ -512,6 +512,16 @@ describe('promotion candidates', () => {
     expect(await candidates(['src/components'])).toEqual([]);
   });
 
+  it('imports React in proposals for classic JSX projects', async () => {
+    await mkdir(join(repository, 'app'), { recursive: true });
+    await writeFile(join(repository, 'tsconfig.json'), '{ "compilerOptions": { "jsx": "react" } }\n');
+    await writeFile(join(repository, 'app/Screen.tsx'), 'function Note() { return <p>Hi</p> }\nexport function Screen() { return <><Note /><Note /><Note /></> }\n');
+    await commit();
+
+    const [candidate] = await candidates(['src/components']);
+    expect(candidate?.proposal?.code).toBe("import * as React from 'react'\n\nexport function Note() {\n  return (<p>Hi</p>)\n}\n");
+  });
+
   it('ignores uses in a singular test directory', async () => {
     await mkdir(join(repository, 'test'), { recursive: true });
     await writeFile(join(repository, 'test/screen.tsx'), 'function Note() { return <p>Hi</p> }\nexport function Screen() { return <><Note /><Note /><Note /></> }\n');
