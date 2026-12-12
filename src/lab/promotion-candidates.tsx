@@ -4,6 +4,7 @@ import { approvePromotionCandidate, listPromotionCandidates, mergePromotionCandi
 import { workbenchName } from '@/canon/workbench-selection'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { InlineMessage } from '@/components/ui/inline-message'
 
 type Candidates = Awaited<ReturnType<typeof listPromotionCandidates>>['candidates']
 
@@ -44,10 +45,10 @@ function PromotionApproval({ connection, candidate, onDiscard, onMerged }: { con
 
   return (
     <footer className="flex flex-col gap-4 text-sm">
-      {error && <p role="alert" className="text-destructive">{error}</p>}
+      {error && <InlineMessage tone="error" size="sm">{error}</InlineMessage>}
       {branch ? (
         <>
-          <p role="status">Created branch <code className="break-all">{branch}</code>.</p>
+          <InlineMessage tone="success" size="sm">Created branch <code className="break-all">{branch}</code>.</InlineMessage>
           <Button className="self-end" disabled={pending} onClick={() => void merge()}>{pending ? 'Merging…' : `Merge into ${connection.defaultBranch}`}</Button>
         </>
       ) : (
@@ -78,7 +79,7 @@ export function PromotionCandidates({ connection, revision, onMerged }: { connec
     return () => controller.abort()
   }, [connection, revision])
 
-  if (error) return <p role="status" className="text-sm text-muted-foreground">{error}</p>
+  if (error) return <InlineMessage>{error}</InlineMessage>
   if (!candidates.length) return null
   return (
     <details className="mt-2 self-start rounded-shape-surface bg-muted px-4 py-2 text-sm">
