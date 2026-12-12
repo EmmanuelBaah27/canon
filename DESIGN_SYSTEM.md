@@ -15,7 +15,7 @@ The tokens and components here govern Canon chrome: the gallery, specimen shell,
 | Color | Semantic surface, content, action, feedback, border, and focus tokens in both themes |
 | Typography | Inter for interface text. Canon base text is 14 px (`text-sm`). Use `font-medium` for medium weight. JetBrains Mono is for code and measured data. |
 | Spacing and size | The 8px grid and 4px in-control half-step from `GRID.md`; named control, dialog, picker, and issue-rail geometry |
-| Radius | Base radius plus derived control radii; nested radius follows outer minus inset |
+| Radius | Radius primitives (`radius-sm` to `radius-4xl`) with semantic roles on top: `shape-control`, `shape-field`, `shape-surface`, `shape-overlay`. Pick by job; nested radius follows outer minus inset |
 | Elevation | `hairline`, `raised`, `raised-hover`, `floating`, `window`, and `inset` |
 | Motion | Named product durations and easings; product motion remains under 300ms and respects reduced motion |
 | Layer | Named stacking roles; component-local stacking may use the documented Tailwind scale |

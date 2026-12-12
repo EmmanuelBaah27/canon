@@ -1,6 +1,8 @@
 # Canon semantic color roles
 
-This proposal covers Canon’s own interface. A connected design system supplies its own roles. The tables show current values from `src/index.css`. Proposed names and splits need review before they change code.
+This proposal covers Canon’s own interface. A connected design system supplies its own roles. Proposed names and splits need review before they change code.
+
+APF-140 moved every role onto Peralta primitives. The role names below still hold, but the Light and Dark shades in these tables predate that change. Read current values from `src/index.css`.
 
 A role needs a specific interface job. Keep two roles that need to change independently, even when they share a shade. Include a text pairing for any surface that controls its own text color.
 
@@ -14,8 +16,8 @@ Choose a numbered shade such as `blue-700` or `neutral-700` for an exact color. 
 | --- | --- |
 | `destructive` | Red |
 | `success` | Green |
-| `warning` | Orange |
-| `decorative-yellow`, `decorative-purple`, `decorative-pink` | Yellow, purple, and pink |
+| `warning` | Orange (Peralta orange-2) |
+| `decorative-yellow`, `decorative-purple`, `decorative-pink` | Yellow, purple (Peralta brand), and pink (Peralta magenta) |
 
 Each family offers every shade defined in its palette. Surface, text, and outline roles keep their own names and theme values.
 
