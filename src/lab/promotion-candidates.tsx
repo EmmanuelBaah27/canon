@@ -115,6 +115,10 @@ export function PromotionCandidates({ connection, revision, onMerged }: { connec
                       <span className="ml-2">View proposed file</span>
                     </summary>
                     <pre className="mt-2 max-h-64 overflow-auto rounded-shape-field bg-muted p-3 text-xs text-foreground">{candidate.proposal.code}</pre>
+                    {candidate.proposal.entry && <>
+                      <p className="mt-3">Exports it from <code className="break-all font-medium text-foreground">{candidate.proposal.entry.path}</code></p>
+                      <pre className="mt-2 overflow-auto rounded-shape-field bg-muted p-3 text-xs text-foreground">{candidate.proposal.entry.code.trimEnd().split('\n').at(-1)}</pre>
+                    </>}
                   </details>
                 )}
                 <PromotionApproval connection={connection} candidate={candidate} onMerged={onMerged} onDiscard={() => setCandidates((entries) => entries.filter((entry) => entry.id !== id))} />

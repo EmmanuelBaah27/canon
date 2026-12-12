@@ -111,10 +111,11 @@ interface RepositoryApi {
 
 type RepositorySourceReader = (connection: RepositoryConnection) => Promise<{ root: string; commit: string }>
 
-type PromotionCandidate = { id: string; name: string; proposal?: { path: string; code: string }; uses: { path: string; line: number; column: number }[] }
+type PromotionProposal = { path: string; code: string; entry?: { path: string; code: string } }
+type PromotionCandidate = { id: string; name: string; proposal?: PromotionProposal; uses: { path: string; line: number; column: number }[] }
 
 interface PromotionApi {
-  approvePromotion: (connection: RepositoryConnection, approved: ApprovedDesignSystem, id: string, path: string, code: string) => Promise<{ branch: string }>
+  approvePromotion: (connection: RepositoryConnection, approved: ApprovedDesignSystem, id: string, proposal: PromotionProposal) => Promise<{ branch: string }>
   mergePromotion: (connection: RepositoryConnection, approved: ApprovedDesignSystem, id: string) => Promise<string>
 }
 
@@ -530,7 +531,7 @@ export function labApi(root: string): Plugin {
             }
             if (action === 'repository/approve-promotion') {
               const { approvePromotion } = await server.ssrLoadModule('/packages/repository/src/promote.ts') as PromotionApi
-              return send(res, 200, await approvePromotion(connection, approved, String(payload.id), String(payload.path), String(payload.code)))
+              return send(res, 200, await approvePromotion(connection, approved, String(payload.id), payload.proposal as PromotionProposal))
             }
             if (action === 'repository/promotion-candidates') {
               const { discoverPromotionCandidates } = await server.ssrLoadModule('/packages/repository/src/discover.ts') as {

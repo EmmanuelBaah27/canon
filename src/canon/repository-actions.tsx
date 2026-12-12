@@ -27,12 +27,14 @@ export async function listConnectedComponents(connection: RepositoryConnection) 
   return (await post<{ components: ComponentChoice[] }>('repository/components', { connection })).components
 }
 
+export type PromotionProposal = { path: string; code: string; entry?: { path: string; code: string } }
+
 export function listPromotionCandidates(connection: RepositoryConnection, signal: AbortSignal) {
-  return post<{ candidates: { id: string; name: string; proposal?: { path: string; code: string }; uses: { path: string; line: number; column: number }[] }[] }>('repository/promotion-candidates', { connection }, signal)
+  return post<{ candidates: { id: string; name: string; proposal?: PromotionProposal; uses: { path: string; line: number; column: number }[] }[] }>('repository/promotion-candidates', { connection }, signal)
 }
 
-export function approvePromotionCandidate(connection: RepositoryConnection, id: string, proposal: { path: string; code: string }) {
-  return post<{ branch: string }>('repository/approve-promotion', { connection, id, ...proposal })
+export function approvePromotionCandidate(connection: RepositoryConnection, id: string, proposal: PromotionProposal) {
+  return post<{ branch: string }>('repository/approve-promotion', { connection, id, proposal })
 }
 
 const componentsChanged = 'canon:connected-components'

@@ -33,12 +33,25 @@ afterEach(async () => {
 });
 
 describe('promotion merge', () => {
+  it('adds the component and its entry export in one reviewed merge', async () => {
+    await writeFile(join(repository, '.gitignore'), '');
+    git('commit', '-qam', 'no ignores');
+    const connection = await connectRepository({ kind: 'local', path: repository });
+    const approved = { sourceCommit: git('rev-parse', 'HEAD'), manifest: { components: ['src/components'] } } as unknown as ApprovedDesignSystem;
+    const [candidate] = await discoverPromotionCandidates(connection, approved.manifest.components);
+    await approvePromotion(connection, approved, candidate.id, candidate.proposal!);
+    await mergePromotion(connection, approved, candidate.id);
+
+    expect(await readFile(join(repository, 'src/components/Note.tsx'), 'utf8')).toBe(candidate.proposal!.code);
+    expect(await readFile(join(repository, 'src/index.ts'), 'utf8')).toContain("export { Note } from './components/Note';");
+  });
+
   it('refuses to overwrite an ignored local file at the destination', async () => {
     const connection = await connectRepository({ kind: 'local', path: repository });
     const approved = { sourceCommit: git('rev-parse', 'HEAD'), manifest: { components: ['src/components'] } } as unknown as ApprovedDesignSystem;
     const [candidate] = await discoverPromotionCandidates(connection, approved.manifest.components);
     expect(candidate?.proposal?.path).toBe('src/components/Note.tsx');
-    await approvePromotion(connection, approved, candidate.id, candidate.proposal!.path, candidate.proposal!.code);
+    await approvePromotion(connection, approved, candidate.id, candidate.proposal!);
     const local = join(repository, 'src/components/Note.tsx');
     await writeFile(local, 'local notes\n');
 

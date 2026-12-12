@@ -355,7 +355,7 @@ export async function discoverPromotionCandidates(connection: RepositoryConnecti
   const sources = new Map<string, ts.SourceFile>();
   for (const [path, entry] of files.entries) {
     if (!codePattern.test(path) || evidencePattern.test(path) || path.endsWith('.d.ts') ||
-        /(^|\/)(__tests__|tests|stories|demos|fixtures|generated|node_modules|dist|build|coverage|vendor)\//i.test(path) ||
+        /(^|\/)(__tests__|tests?|stories|demos|fixtures|generated|node_modules|dist|build|coverage|vendor)\//i.test(path) ||
         /\.generated\./.test(path) || !['100644', '100755'].includes(entry.mode)) continue;
     sources.set(`/${path}`, parse(`/${path}`, await readSource(files, path)));
   }
@@ -373,7 +373,7 @@ export async function discoverPromotionCandidates(connection: RepositoryConnecti
   // Propose into the first approved directory. File roots cannot hold a new component.
   const destinationRoot = roots.map((root) => root.replace(/\/+$/, '')).find((root) => /^[\w./-]+$/.test(root) &&
     !files.entries.has(root) && [...files.entries.keys()].some((path) => path.startsWith(`${root}/`)));
-  const candidates = new Map<ts.Symbol, { id: string; name: string; proposal?: { path: string; code: string }; uses: { path: string; line: number; column: number }[] }>();
+  const candidates = new Map<ts.Symbol, { id: string; name: string; proposal?: PromotionProposal; uses: { path: string; line: number; column: number }[] }>();
   for (const source of sources.values()) {
     const path = source.fileName.slice(1);
     if (roots.some((root) => path === root || path.startsWith(`${root}/`))) continue;
@@ -391,9 +391,11 @@ export async function discoverPromotionCandidates(connection: RepositoryConnecti
           !declaration.asteriskToken && !declaration.parameters.length && !declaration.type && !declaration.typeParameters?.length &&
           declaration.body?.statements.length === 1 && declaration.body.statements[0];
         const expression = jsx && ts.isReturnStatement(jsx) && jsx.expression;
-        const addition = destination && expression && portableJsx(expression)
+        const component = destination && expression && portableJsx(expression)
           ? { path: destination, code: `export function ${name.text}() {\n  return (${expression.getText(source)})\n}\n` }
           : undefined;
+        const entry = component && destinationRoot && await entryExport(files, destinationRoot, name.text);
+        const addition: PromotionProposal | undefined = component && (entry ? { ...component, entry } : component);
         if (addition && sources.get(`/${addition.path}`)?.text === addition.code) continue;
         const proposal = addition && !files.entries.has(addition.path) ? addition : undefined;
         candidates.set(symbol, { id, name: name.text, proposal, uses: [] });
@@ -416,6 +418,36 @@ export async function discoverPromotionCandidates(connection: RepositoryConnecti
     visit(source);
   }
   return [...candidates.values()].filter(({ uses }) => uses.length >= 3);
+}
+
+export type PromotionProposal = { path: string; code: string; entry?: { path: string; code: string } };
+
+/**
+ * Follow the repository's own convention: when an entry file already re-exports
+ * from the destination directory, propose the same kind of export for the new component.
+ */
+async function entryExport(files: Snapshot, root: string, name: string): Promise<{ path: string; code: string } | undefined> {
+  const entries = [root, 'src', '.'].flatMap((dir) => ['ts', 'tsx', 'js', 'jsx'].map((ext) => posix.join(dir, `index.${ext}`)));
+  for (const path of entries) {
+    const entry = files.entries.get(path);
+    if (!entry || !['100644', '100755'].includes(entry.mode)) continue;
+    const text = await readSource(files, path);
+    const source = parse(`/${path}`, text);
+    const match = source.statements.find((statement): statement is ts.ExportDeclaration & { moduleSpecifier: ts.StringLiteral } => {
+      if (!ts.isExportDeclaration(statement) || !statement.moduleSpecifier || !ts.isStringLiteral(statement.moduleSpecifier)) return false;
+      const specifier = statement.moduleSpecifier.text;
+      return specifier.startsWith('.') && posix.join(posix.dirname(path), specifier).startsWith(`${root}/`);
+    });
+    if (!match) continue;
+    const extension = /\.[cm]?[jt]sx?$/.exec(match.moduleSpecifier.text)?.[0] ?? '';
+    const relative = posix.relative(posix.dirname(path), `${root}/${name}`);
+    const specifier = `${relative.startsWith('.') ? '' : './'}${relative}${extension}`;
+    const quote = match.moduleSpecifier.getText(source)[0];
+    const semicolon = match.getText(source).trimEnd().endsWith(';') ? ';' : '';
+    const line = match.exportClause ? `export { ${name} } from ${quote}${specifier}${quote}${semicolon}` : `export * from ${quote}${specifier}${quote}${semicolon}`;
+    return { path, code: `${text.replace(/\n*$/, '\n')}${line}\n` };
+  }
+  return undefined;
 }
 
 /** Path aliases from the committed root tsconfig or jsconfig, such as `@/*`. Extended configs are not followed. */

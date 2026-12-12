@@ -489,4 +489,25 @@ describe('promotion candidates', () => {
     const [fileOnly] = await candidates(['src/index.ts']);
     expect(fileOnly?.proposal).toBeUndefined();
   });
+
+  it('adds the export to the entry file that already exports the destination', async () => {
+    await mkdir(join(repository, 'app'), { recursive: true });
+    await writeFile(join(repository, 'app/Screen.tsx'), 'function Note() { return <p>Hi</p> }\nexport function Screen() { return <><Note /><Note /><Note /></> }\n');
+    await commit();
+    const entry = await readFile(join(repository, 'src/index.ts'), 'utf8');
+
+    const [candidate] = await candidates(['src/components']);
+    expect(candidate?.proposal?.entry).toEqual({
+      path: 'src/index.ts',
+      code: `${entry.replace(/\n*$/, '\n')}export { Note } from './components/Note';\n`,
+    });
+  });
+
+  it('ignores uses in a singular test directory', async () => {
+    await mkdir(join(repository, 'test'), { recursive: true });
+    await writeFile(join(repository, 'test/screen.tsx'), 'function Note() { return <p>Hi</p> }\nexport function Screen() { return <><Note /><Note /><Note /></> }\n');
+    await commit();
+
+    expect(await candidates(['src/components'])).toEqual([]);
+  });
 });
