@@ -387,6 +387,8 @@ export async function discoverPromotionCandidates(connection: RepositoryConnecti
         if (!symbol) continue;
         const id = createHash('sha256').update(JSON.stringify([files.source.commit, path, name.text])).digest('hex');
         const destination = destinationRoot && `${destinationRoot}/${name.text}.tsx`;
+        // A committed destination means the component was already promoted, even if edited since.
+        if (destination && files.entries.has(destination)) continue;
         const jsx = ts.isFunctionDeclaration(declaration) && !declaration.modifiers?.some((modifier) => modifier.kind !== ts.SyntaxKind.ExportKeyword) &&
           !declaration.asteriskToken && !declaration.parameters.length && !declaration.type && !declaration.typeParameters?.length &&
           declaration.body?.statements.length === 1 && declaration.body.statements[0];
@@ -396,9 +398,7 @@ export async function discoverPromotionCandidates(connection: RepositoryConnecti
           : undefined;
         const entry = component && destinationRoot && await entryExport(files, destinationRoot, name.text);
         const addition: PromotionProposal | undefined = component && (entry ? { ...component, entry } : component);
-        if (addition && sources.get(`/${addition.path}`)?.text === addition.code) continue;
-        const proposal = addition && !files.entries.has(addition.path) ? addition : undefined;
-        candidates.set(symbol, { id, name: name.text, proposal, uses: [] });
+        candidates.set(symbol, { id, name: name.text, proposal: addition, uses: [] });
       }
     }
   }

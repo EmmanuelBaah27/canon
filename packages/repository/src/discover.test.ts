@@ -503,6 +503,15 @@ describe('promotion candidates', () => {
     });
   });
 
+  it('drops a candidate once its destination file is committed, even after edits', async () => {
+    await mkdir(join(repository, 'app'), { recursive: true });
+    await writeFile(join(repository, 'app/Screen.tsx'), 'function Note() { return <p>Hi</p> }\nexport function Screen() { return <><Note /><Note /><Note /></> }\n');
+    await writeFile(join(repository, 'src/components/Note.tsx'), 'export function Note() { return <p className="note">Hi</p> }\n');
+    await commit();
+
+    expect(await candidates(['src/components'])).toEqual([]);
+  });
+
   it('ignores uses in a singular test directory', async () => {
     await mkdir(join(repository, 'test'), { recursive: true });
     await writeFile(join(repository, 'test/screen.tsx'), 'function Note() { return <p>Hi</p> }\nexport function Screen() { return <><Note /><Note /><Note /></> }\n');
