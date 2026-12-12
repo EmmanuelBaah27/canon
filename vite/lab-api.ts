@@ -130,6 +130,7 @@ interface RuntimeApi {
   componentBodyRange: (source: string, exportName: string) => { start: number; end: number } | undefined
   extractPreviewAxes: (source: string, exportName: string) => PreviewAxis[]
   extractPublicProperties: (source: string, exportName: string) => unknown[]
+  componentTakesNoParameters: (source: string, exportName: string) => boolean
   sourceDiscoveryIssues: (componentId: string, properties: readonly unknown[]) => import('../packages/core/src/schemas.ts').Issue[]
   deriveControls: (manifest: import('../packages/core/src/schemas.ts').ComponentManifest, properties?: readonly unknown[]) => { controls: unknown[]; issues: import('../packages/core/src/schemas.ts').Issue[] }
   validateDesignContract: (input: Record<string, unknown>) => import('../packages/core/src/schemas.ts').DesignFinding[]
@@ -565,7 +566,9 @@ export function labApi(root: string): Plugin {
                 resolveImportedPreview: (component: typeof manifest, values: Record<string, unknown>) => { kind: string; props: Record<string, unknown> }
               }
               const example = resolveImportedPreview(manifest, {})
-              if (example.kind === 'Preview unavailable' && !canonSource) return send(res, 200, {})
+              // A component that declares no parameters renders as is, so it needs no example props.
+              const takesNoProps = runtime.componentTakesNoParameters(sources[path] ?? '', exportName)
+              if (example.kind === 'Preview unavailable' && !canonSource && !takesNoProps) return send(res, 200, {})
               const { html, channel } = await externalPreview(
                 { root: previewRoot, commit, path, exportName, sources, tokens: approved.manifest.tokens },
                 sources[path], true,

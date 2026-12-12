@@ -9,7 +9,7 @@ test('prompts at three uses and lists the component after approval and merge', a
   let passed = false
   const git = (...args: string[]) => execFileSync('git', ['-C', root, '-c', 'core.hooksPath=/dev/null', ...args])
   const saveUses = async (count: number) => {
-    await writeFile(join(root, 'Screen.tsx'), `function StatusCard() { return <article /> }\nexport function Screen() { return <>${'<StatusCard /><SummaryCard />'.repeat(count)}</> }\nfunction SummaryCard() { return <aside /> }\n`)
+    await writeFile(join(root, 'Screen.tsx'), `function StatusCard() { return <article>Status</article> }\nexport function Screen() { return <>${'<StatusCard /><SummaryCard />'.repeat(count)}</> }\nfunction SummaryCard() { return <aside>Summary</aside> }\n`)
     git('add', '.')
     git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-m', `Add ${count} uses`)
   }
@@ -82,6 +82,8 @@ test('prompts at three uses and lists the component after approval and merge', a
       await rm(untracked)
       await merge.click()
       await expect(sourceEntry).toBeVisible()
+      const promotedCard = page.getByRole('article').filter({ has: sourceEntry })
+      await expect(promotedCard.frameLocator('iframe[title="Imported component preview"]').getByText('Summary', { exact: true })).toBeVisible()
       const saved = await page.evaluate(() => sessionStorage.getItem('canon.connected-repository') ?? '')
       expect(saved).toContain('src/ui/SummaryCard.tsx')
       expect(git('rev-parse', 'HEAD').toString()).toBe(git('rev-parse', branch).toString())

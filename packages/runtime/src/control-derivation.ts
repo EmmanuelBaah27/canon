@@ -161,4 +161,4 @@ export function deriveControls(
     });
   return { controls, issues };
 }
-export { componentBodyRange, componentVisualSlots, extractPublicProperties, extractPreviewAxes } from "./source-evidence";
+export { componentBodyRange, componentTakesNoParameters, componentVisualSlots, extractPublicProperties, extractPreviewAxes } from "./source-evidence";

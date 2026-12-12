@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import {
+  componentTakesNoParameters,
   componentVisualSlots,
   deriveCheckboxPreview,
   extractPublicProperties,
@@ -192,4 +193,11 @@ it("maps static cn calls and a uniquely used variant helper to their definitions
     ]);
   expect(componentVisualSlots(source + " const other = trackVariants();", "Slider").slots.map(({ slot }) => slot))
     .toEqual(["label"]);
+});
+
+it("reports components that declare no parameters", () => {
+  expect(componentTakesNoParameters("export function Note() { return <p>Hi</p> }", "Note")).toBe(true);
+  expect(componentTakesNoParameters("export const Note = () => <p>Hi</p>;", "Note")).toBe(true);
+  expect(componentTakesNoParameters('export function Button({ children = "Go" }) { return <button>{children}</button> }', "Button")).toBe(false);
+  expect(componentTakesNoParameters("export function Note() { return <p>Hi</p> }", "Missing")).toBe(false);
 });
