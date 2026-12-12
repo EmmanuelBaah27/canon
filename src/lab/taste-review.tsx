@@ -1,4 +1,5 @@
 import { CheckIcon, ClipboardIcon, XIcon } from '@/components/ui/icons'
+import { IconButton } from '@/components/ui/icon-button'
 import { useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 
@@ -67,9 +68,9 @@ export function TasteReviewPrompt() {
           </h2>
           <p className="text-[12px] text-muted-foreground">Look for feedback about Canon’s own interface.</p>
         </div>
-        <Button type="button" variant="ghost" size="icon" onClick={() => setHidden(true)} aria-label="Review later">
-          <XIcon />
-        </Button>
+        <IconButton type="button" label="Review later" onClick={() => setHidden(true)}>
+          <XIcon aria-hidden="true" />
+        </IconButton>
       </div>
 
       <div className="mt-4 flex gap-2">

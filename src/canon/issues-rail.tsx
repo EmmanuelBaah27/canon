@@ -1,4 +1,5 @@
 import { AlertCircleIcon, ChevronLeftIcon, ChevronRightIcon } from '@/components/ui/icons'
+import { IconButton } from '@/components/ui/icon-button'
 import { useMemo, useState } from 'react'
 import type { Issue } from '@canon/core'
 import { Button } from '@/components/ui/button'
@@ -17,7 +18,7 @@ export function IssuesRail({ issues, embedded = false }: { issues: Issue[]; embe
           {!embedded && <div className="flex h-11 items-center gap-2 px-3">
             <AlertCircleIcon className="text-muted-foreground" />
             <span className="text-[13px] font-medium">Issues · {issues.length}</span>
-            <Button variant="ghost" size="icon-xs" className="ml-auto" aria-label="Collapse issues" onClick={() => setOpen(false)}><ChevronLeftIcon /></Button>
+            <IconButton size="xs" label="Collapse issues" className="ml-auto" onClick={() => setOpen(false)}><ChevronLeftIcon aria-hidden="true" /></IconButton>
           </div>}
           {!embedded && <div className="flex flex-wrap gap-1 px-3 pb-3">
             {(['all', ...types] as const).map((type) => <Button key={type} size="xs" variant={filter === type ? 'secondary' : 'ghost'} onClick={() => setFilter(type)}>{type === 'all' ? 'All' : type.replaceAll('-', ' ')}</Button>)}

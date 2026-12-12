@@ -1,7 +1,7 @@
 import { useId, type ReactNode } from 'react'
+import { IconButton } from '@/components/ui/icon-button'
 import { motion, useReducedMotion } from 'motion/react'
 import { LayersIcon, PanelLeftCloseIcon, PanelRightCloseIcon, SlidersHorizontalIcon } from '@/components/ui/icons'
-import { Button } from '@/components/ui/button'
 
 export function WorkbenchPanel({ label, side, open, docked, dark, onOpenChange, heading, children }: {
   label: string
@@ -28,11 +28,11 @@ export function WorkbenchPanel({ label, side, open, docked, dark, onOpenChange, 
         {heading && <div className="workbench-panel-heading flex min-w-0 items-center px-4">{heading}</div>}
         {children}
       </motion.div>
-      <Button size="icon" variant="ghost" className="workbench-panel-toggle border-0 shadow-none aria-expanded:bg-transparent aria-expanded:hover:bg-muted dark:aria-expanded:hover:bg-muted/50"
-        aria-expanded={open} aria-controls={id} aria-label={`${open ? 'Hide' : 'Show'} ${label}`}
+      <IconButton label={`${open ? 'Hide' : 'Show'} ${label}`} tooltip={false} className="workbench-panel-toggle border-0 shadow-none aria-expanded:bg-transparent aria-expanded:hover:bg-muted dark:aria-expanded:hover:bg-muted/50"
+        aria-expanded={open} aria-controls={id}
         onClick={() => onOpenChange(!open)}>
-        <Icon aria-hidden="true" className="text-muted-foreground" />
-      </Button>
+        <Icon aria-hidden="true" />
+      </IconButton>
     </aside>
   )
 }
