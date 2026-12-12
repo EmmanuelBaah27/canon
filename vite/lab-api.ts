@@ -111,6 +111,14 @@ interface RepositoryApi {
 
 type RepositorySourceReader = (connection: RepositoryConnection) => Promise<{ root: string; commit: string }>
 
+type PromotionProposal = { path: string; code: string; entry?: { path: string; code: string } }
+type PromotionCandidate = { id: string; name: string; proposal?: PromotionProposal; uses: { path: string; line: number; column: number }[] }
+
+interface PromotionApi {
+  approvePromotion: (connection: RepositoryConnection, approved: ApprovedDesignSystem, id: string, proposal: PromotionProposal) => Promise<{ branch: string }>
+  mergePromotion: (connection: RepositoryConnection, approved: ApprovedDesignSystem, id: string) => Promise<string>
+}
+
 interface RuntimeApi {
   componentVisualSlots: (source: string, exportName: string) => {
     excluded: { start: number; end: number }[]
@@ -122,6 +130,7 @@ interface RuntimeApi {
   componentBodyRange: (source: string, exportName: string) => { start: number; end: number } | undefined
   extractPreviewAxes: (source: string, exportName: string) => PreviewAxis[]
   extractPublicProperties: (source: string, exportName: string) => unknown[]
+  componentTakesNoParameters: (source: string, exportName: string) => boolean
   sourceDiscoveryIssues: (componentId: string, properties: readonly unknown[]) => import('../packages/core/src/schemas.ts').Issue[]
   deriveControls: (manifest: import('../packages/core/src/schemas.ts').ComponentManifest, properties?: readonly unknown[]) => { controls: unknown[]; issues: import('../packages/core/src/schemas.ts').Issue[] }
   validateDesignContract: (input: Record<string, unknown>) => import('../packages/core/src/schemas.ts').DesignFinding[]
@@ -502,12 +511,35 @@ export function labApi(root: string): Plugin {
             saveDesignApproval(approved)
             return send(res, 200, { approved })
           }
-          if (action === 'repository/components') {
+          if (action === 'repository/components' || action === 'repository/promotion-candidates' || action === 'repository/approve-promotion' || action === 'repository/merge-promotion') {
             const repository = await server.ssrLoadModule('/packages/repository/src/index.ts') as RepositoryApi
             const { getRepositorySource } = await server.ssrLoadModule('/packages/repository/src/connect.ts') as { getRepositorySource: RepositorySourceReader }
             const restored = await restoreDesignApproval(repository, payload.connection as RepositoryConnection, getRepositorySource)
             if (!restored) throw new Error('Approve the connected design system before listing components')
             const { connection, approved } = restored
+            if (action === 'repository/merge-promotion' && connection.kind === 'local') {
+              const { mergePromotion } = await server.ssrLoadModule('/packages/repository/src/promote.ts') as PromotionApi
+              const sourceCommit = await mergePromotion(connection, approved, String(payload.id))
+              const refreshed = await repository.connectRepository({ kind: 'local', path: connection.path }, { projectRoot: root })
+              const { restoreApprovedDesignSystem } = await server.ssrLoadModule('/packages/repository/src/design-system.ts') as {
+                restoreApprovedDesignSystem: (connection: RepositoryConnection, approval: ApprovedDesignSystem) => Promise<void>
+              }
+              // The verified merge adds exactly one file under the existing approved component path.
+              const nextApproval = { ...approved, sourceCommit }
+              await restoreApprovedDesignSystem(refreshed, nextApproval)
+              saveDesignApproval(nextApproval)
+              return send(res, 200, {})
+            }
+            if (action === 'repository/approve-promotion') {
+              const { approvePromotion } = await server.ssrLoadModule('/packages/repository/src/promote.ts') as PromotionApi
+              return send(res, 200, await approvePromotion(connection, approved, String(payload.id), payload.proposal as PromotionProposal))
+            }
+            if (action === 'repository/promotion-candidates') {
+              const { discoverPromotionCandidates } = await server.ssrLoadModule('/packages/repository/src/discover.ts') as {
+                discoverPromotionCandidates: (connection: RepositoryConnection, roots: readonly string[]) => Promise<PromotionCandidate[]>
+              }
+              return send(res, 200, { candidates: await discoverPromotionCandidates(connection, approved.manifest.components) })
+            }
             const components = await repository.discoverComponents(connection, approved.manifest.components)
             return send(res, 200, { components })
           }
@@ -534,7 +566,9 @@ export function labApi(root: string): Plugin {
                 resolveImportedPreview: (component: typeof manifest, values: Record<string, unknown>) => { kind: string; props: Record<string, unknown> }
               }
               const example = resolveImportedPreview(manifest, {})
-              if (example.kind === 'Preview unavailable' && !canonSource) return send(res, 200, {})
+              // A component that declares no parameters renders as is, so it needs no example props.
+              const takesNoProps = runtime.componentTakesNoParameters(sources[path] ?? '', exportName)
+              if (example.kind === 'Preview unavailable' && !canonSource && !takesNoProps) return send(res, 200, {})
               const { html, channel } = await externalPreview(
                 { root: previewRoot, commit, path, exportName, sources, tokens: approved.manifest.tokens },
                 sources[path], true,

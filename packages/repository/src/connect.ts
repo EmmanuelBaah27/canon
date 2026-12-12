@@ -16,12 +16,13 @@ export interface RepositorySource { root: string; commit: string; connection: Re
 let activeSource: RepositorySource | undefined;
 
 /** No shell, no checkout, no hooks, no repository-controlled fsmonitor. */
-export async function readGit(root: string, args: string[], timeout = 30_000): Promise<string> {
+export async function readGit(root: string, args: string[], timeout = 30_000, isolatedIndex?: string): Promise<string> {
   const env = { ...process.env };
   for (const key of Object.keys(env)) {
     if (/^GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|CONFIG|CONFIG_COUNT|CONFIG_KEY_\d+|CONFIG_VALUE_\d+|TEMPLATE_DIR|EXTERNAL_DIFF|DIFF_OPTS)$/.test(key)) delete env[key];
   }
   Object.assign(env, { GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', GIT_ASKPASS: '/usr/bin/false', SSH_ASKPASS: '/usr/bin/false' });
+  if (isolatedIndex) env.GIT_INDEX_FILE = isolatedIndex;
   try {
     const { stdout } = await execute('git', [
       '--no-optional-locks', '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false',

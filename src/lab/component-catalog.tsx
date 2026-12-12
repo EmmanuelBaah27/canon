@@ -7,6 +7,7 @@ import { ExternalPreviewFrame } from '@/canon/external-preview-frame'
 import { workbenchName } from '@/canon/workbench-selection'
 import { cardGridClass, ComponentCard } from './component-card'
 import { SourceSearch } from './source-search'
+import { PromotionCandidates } from './promotion-candidates'
 
 function CatalogPreview({ connection, componentId }: { connection: RepositoryConnection; componentId: string }) {
   const region = useRef<HTMLDivElement>(null)
@@ -41,6 +42,7 @@ export function ComponentCatalog({ connection, drafts }: { connection: Repositor
   const [opening, setOpening] = useState<string>()
   const [loadError, setLoadError] = useState('')
   const [openError, setOpenError] = useState('')
+  const [revision, setRevision] = useState(0)
 
   useEffect(() => {
     let current = true
@@ -51,7 +53,7 @@ export function ComponentCatalog({ connection, drafts }: { connection: Repositor
       (error: Error) => { if (current) setLoadError(error.message) },
     )
     return () => { current = false }
-  }, [connection])
+  }, [connection, revision])
 
   async function open(component: ComponentChoice) {
     setOpening(component.id)
@@ -92,6 +94,10 @@ export function ComponentCatalog({ connection, drafts }: { connection: Repositor
           })}
         </ul>
       )}
+      <PromotionCandidates connection={connection} revision={revision} onMerged={() => {
+        setQuery('')
+        setRevision((value) => value + 1)
+      }} />
     </section>
   )
 }

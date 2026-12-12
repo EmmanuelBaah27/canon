@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { InlineMessage } from '@/components/ui/inline-message'
 import type { ApprovedDesignSystem, DesignSystemManifest, DesignSystemProposal, RepositoryConnection } from '@canon/core'
 import { Badge } from '@/components/ui/badge'
@@ -28,6 +28,27 @@ export async function listConnectedComponents(connection: RepositoryConnection) 
   return (await post<{ components: ComponentChoice[] }>('repository/components', { connection })).components
 }
 
+export type PromotionProposal = { path: string; code: string; entry?: { path: string; code: string } }
+
+export function listPromotionCandidates(connection: RepositoryConnection, signal: AbortSignal) {
+  return post<{ candidates: { id: string; name: string; proposal?: PromotionProposal; uses: { path: string; line: number; column: number }[] }[] }>('repository/promotion-candidates', { connection }, signal)
+}
+
+export function approvePromotionCandidate(connection: RepositoryConnection, id: string, proposal: PromotionProposal) {
+  return post<{ branch: string }>('repository/approve-promotion', { connection, id, proposal })
+}
+
+const componentsChanged = 'canon:connected-components'
+
+export async function mergePromotionCandidate(connection: RepositoryConnection, id: string) {
+  await post('repository/merge-promotion', { connection, id })
+  // Keep the header picker and the saved session in step with the merged revision.
+  const components = await listConnectedComponents(connection)
+  const stored = readConnectedRepository()
+  if (stored?.connection.id === connection.id) sessionStorage.setItem('canon.connected-repository', JSON.stringify({ ...stored, components }))
+  window.dispatchEvent(new CustomEvent(componentsChanged, { detail: { connectionId: connection.id, components } }))
+}
+
 export function loadComponentPreview(connection: RepositoryConnection, componentId: string, signal: AbortSignal) {
   return post<{ frame?: FramePreview; props: Record<string, unknown> }>('repository/component-preview', { connection, componentId }, signal)
 }
@@ -55,6 +76,15 @@ export function RepositoryActions({ onConnected, showPicker = true }: { onConnec
   const [approved, setApproved] = useState(Boolean(stored))
   const [pendingDraft, setPendingDraft] = useState<ComponentChoice>()
   const [progress, setProgress] = useState('')
+
+  useEffect(() => {
+    const update = (event: Event) => {
+      const { connectionId, components: next } = (event as CustomEvent<{ connectionId: string; components: ComponentChoice[] }>).detail
+      if (connectionId === connection?.id) setComponents(next)
+    }
+    window.addEventListener(componentsChanged, update)
+    return () => window.removeEventListener(componentsChanged, update)
+  }, [connection])
 
   const connect = async (address = path) => {
     setError('')

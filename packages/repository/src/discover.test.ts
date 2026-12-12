@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentManifestSchema, RepositoryConnectionSchema } from '@canon/core';
 import { connectRepository, getRepositorySource } from './connect';
-import { discoverComponents, buildComponentManifest } from './discover';
+import { discoverComponents, buildComponentManifest, discoverPromotionCandidates } from './discover';
 import { resolveRepositoryPath } from './safe-path';
 
 const fixture = fileURLToPath(new URL('../test/fixtures/mande-system', import.meta.url));
@@ -448,5 +448,85 @@ describe('static committed-source discovery', () => {
 
   it('rejects unknown component IDs', async () => {
     await expect(buildComponentManifest('unknown')).rejects.toThrow(/unknown|discover/i);
+  });
+});
+
+describe('promotion candidates', () => {
+  async function candidates(roots: readonly string[]) {
+    const connection = await connectRepository({ kind: 'local', path: repository });
+    return discoverPromotionCandidates(connection, roots);
+  }
+
+  it('counts uses imported through tsconfig path aliases', async () => {
+    await mkdir(join(repository, 'app/widgets'), { recursive: true });
+    await writeFile(join(repository, 'tsconfig.json'), '{\n  // Vite-style alias\n  "compilerOptions": { "paths": { "@/*": ["./app/*"] } }\n}\n');
+    await writeFile(join(repository, 'app/widgets/Badge.tsx'), 'export function Badge() { return <span>New</span> }\n');
+    await writeFile(join(repository, 'app/Screen.tsx'), "import { Badge } from '@/widgets/Badge'\nexport function Screen() { return <><Badge /><Badge /><Badge /></> }\n");
+    await commit();
+
+    const [candidate] = await candidates(['src/components']);
+    expect(candidate?.name).toBe('Badge');
+    expect(candidate?.uses).toHaveLength(3);
+  });
+
+  it('reads JSX in .js sources', async () => {
+    await mkdir(join(repository, 'app'), { recursive: true });
+    await writeFile(join(repository, 'app/screen.js'), 'function Note() { return <p>Hi</p> }\nexport function Screen() { return <><Note /><Note /><Note /></> }\n');
+    await commit();
+
+    const [candidate] = await candidates(['src/components']);
+    expect(candidate?.name).toBe('Note');
+    expect(candidate?.uses).toHaveLength(3);
+  });
+
+  it('proposes into the first approved directory and skips file roots', async () => {
+    await mkdir(join(repository, 'app'), { recursive: true });
+    await writeFile(join(repository, 'app/Screen.tsx'), 'function Note() { return <p>Hi</p> }\nexport function Screen() { return <><Note /><Note /><Note /></> }\n');
+    await commit();
+
+    const [candidate] = await candidates(['src/index.ts', 'src/components', 'src/tokens']);
+    expect(candidate?.proposal?.path).toBe('src/components/Note.tsx');
+    const [fileOnly] = await candidates(['src/index.ts']);
+    expect(fileOnly?.proposal).toBeUndefined();
+  });
+
+  it('adds the export to the entry file that already exports the destination', async () => {
+    await mkdir(join(repository, 'app'), { recursive: true });
+    await writeFile(join(repository, 'app/Screen.tsx'), 'function Note() { return <p>Hi</p> }\nexport function Screen() { return <><Note /><Note /><Note /></> }\n');
+    await commit();
+    const entry = await readFile(join(repository, 'src/index.ts'), 'utf8');
+
+    const [candidate] = await candidates(['src/components']);
+    expect(candidate?.proposal?.entry).toEqual({
+      path: 'src/index.ts',
+      code: `${entry.replace(/\n*$/, '\n')}export { Note } from './components/Note';\n`,
+    });
+  });
+
+  it('drops a candidate once its destination file is committed, even after edits', async () => {
+    await mkdir(join(repository, 'app'), { recursive: true });
+    await writeFile(join(repository, 'app/Screen.tsx'), 'function Note() { return <p>Hi</p> }\nexport function Screen() { return <><Note /><Note /><Note /></> }\n');
+    await writeFile(join(repository, 'src/components/Note.tsx'), 'export function Note() { return <p className="note">Hi</p> }\n');
+    await commit();
+
+    expect(await candidates(['src/components'])).toEqual([]);
+  });
+
+  it('imports React in proposals for classic JSX projects', async () => {
+    await mkdir(join(repository, 'app'), { recursive: true });
+    await writeFile(join(repository, 'tsconfig.json'), '{ "compilerOptions": { "jsx": "react" } }\n');
+    await writeFile(join(repository, 'app/Screen.tsx'), 'function Note() { return <p>Hi</p> }\nexport function Screen() { return <><Note /><Note /><Note /></> }\n');
+    await commit();
+
+    const [candidate] = await candidates(['src/components']);
+    expect(candidate?.proposal?.code).toBe("import * as React from 'react'\n\nexport function Note() {\n  return (<p>Hi</p>)\n}\n");
+  });
+
+  it('ignores uses in a singular test directory', async () => {
+    await mkdir(join(repository, 'test'), { recursive: true });
+    await writeFile(join(repository, 'test/screen.tsx'), 'function Note() { return <p>Hi</p> }\nexport function Screen() { return <><Note /><Note /><Note /></> }\n');
+    await commit();
+
+    expect(await candidates(['src/components'])).toEqual([]);
   });
 });

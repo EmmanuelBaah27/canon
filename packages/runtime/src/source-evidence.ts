@@ -105,6 +105,13 @@ function isIntrinsicProps(file: ts.SourceFile, type: ts.TypeReferenceNode) {
     && ["span", "button", "input", "select", "textarea", "div", "a", "label"].includes(type.typeArguments[0].literal.text);
 }
 
+/** True when the exported component function declares no parameters, so it renders without props. */
+export function componentTakesNoParameters(source: string, exportName: string): boolean {
+  const file = ts.createSourceFile("component.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const component = selectedFunction(file, exportName);
+  return Boolean(component) && component!.parameters.length === 0;
+}
+
 export function extractPublicProperties(
   source: string,
   exportName: string,

@@ -57,7 +57,9 @@ async function readSource(snapshot: Snapshot, path: string): Promise<string> {
   return text;
 }
 function parse(path: string, text: string): ts.SourceFile {
-  return ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, /x$/.test(path) ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  // Plain .js files in React projects often hold JSX; the JS script kind parses it.
+  const kind = /x$/.test(path) ? ts.ScriptKind.TSX : /\.[cm]?js$/.test(path) ? ts.ScriptKind.JS : ts.ScriptKind.TS;
+  return ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, kind);
 }
 function imports(source: ts.SourceFile): string[] {
   const result = new Set<string>();
@@ -346,6 +348,156 @@ export async function buildComponentManifest(componentId: string): Promise<Compo
   assertActiveRepository(manifest.repositoryId);
   // Parsing returns a copy, so callers cannot corrupt the stored source evidence.
   return ComponentManifestSchema.parse(manifest);
+}
+
+export async function discoverPromotionCandidates(connection: RepositoryConnection, roots: readonly string[]) {
+  const files = await snapshot(await getRepositorySource(connection));
+  const paths = [...files.entries].filter(([path, entry]) => codePattern.test(path) && !evidencePattern.test(path) && !path.endsWith('.d.ts') &&
+    !/(^|\/)(__tests__|tests?|stories|demos|fixtures|generated|node_modules|dist|build|coverage|vendor)\//i.test(path) &&
+    !/\.generated\./.test(path) && ['100644', '100755'].includes(entry.mode)).map(([path]) => path);
+  // Each uncached read starts a git process, so read a bounded number at a time instead of one by one.
+  const texts: string[] = [];
+  for (let start = 0; start < paths.length; start += 16) {
+    texts.push(...await Promise.all(paths.slice(start, start + 16).map((path) => readSource(files, path))));
+  }
+  const sources = new Map(paths.map((path, index) => [`/${path}`, parse(`/${path}`, texts[index])] as const));
+  const options: ts.CompilerOptions = { noLib: true, jsx: ts.JsxEmit.Preserve, allowJs: true, moduleResolution: ts.ModuleResolutionKind.Bundler, module: ts.ModuleKind.ESNext, ...await aliasOptions(files) };
+  const program = ts.createProgram([...sources.keys()], options, {
+    ...ts.createCompilerHost(options),
+    getSourceFile: (path) => sources.get(path),
+    fileExists: (path) => sources.has(path),
+    readFile: (path) => sources.get(path)?.text,
+    directoryExists: () => true,
+    getCurrentDirectory: () => '/',
+    realpath: (path) => path,
+  });
+  const checker = program.getTypeChecker();
+  // The classic JSX transform compiles to React.createElement, so the new file needs React in scope.
+  const reactImport = await usesClassicJsx(files) ? "import * as React from 'react'\n\n" : '';
+  // Propose into the first approved directory. File roots cannot hold a new component.
+  const destinationRoot = roots.map((root) => root.replace(/\/+$/, '')).find((root) => /^[\w./-]+$/.test(root) &&
+    !files.entries.has(root) && [...files.entries.keys()].some((path) => path.startsWith(`${root}/`)));
+  const candidates = new Map<ts.Symbol, { id: string; name: string; proposal?: PromotionProposal; uses: { path: string; line: number; column: number }[] }>();
+  for (const source of sources.values()) {
+    const path = source.fileName.slice(1);
+    if (roots.some((root) => path === root || path.startsWith(`${root}/`))) continue;
+    for (const statement of source.statements) {
+      const declarations = ts.isVariableStatement(statement) ? statement.declarationList.declarations : [statement];
+      for (const declaration of declarations) {
+        if (!ts.isFunctionDeclaration(declaration) && !ts.isClassDeclaration(declaration) && !ts.isVariableDeclaration(declaration)) continue;
+        const name = declaration.name;
+        if (!name || !ts.isIdentifier(name) || !/^[A-Z]/.test(name.text) || !containsJsx(declaration)) continue;
+        const symbol = checker.getSymbolAtLocation(name);
+        if (!symbol) continue;
+        const id = createHash('sha256').update(JSON.stringify([files.source.commit, path, name.text])).digest('hex');
+        const destination = destinationRoot && `${destinationRoot}/${name.text}.tsx`;
+        // A committed destination means the component was already promoted, even if edited since.
+        if (destination && files.entries.has(destination)) continue;
+        const jsx = ts.isFunctionDeclaration(declaration) && !declaration.modifiers?.some((modifier) => modifier.kind !== ts.SyntaxKind.ExportKeyword) &&
+          !declaration.asteriskToken && !declaration.parameters.length && !declaration.type && !declaration.typeParameters?.length &&
+          declaration.body?.statements.length === 1 && declaration.body.statements[0];
+        const expression = jsx && ts.isReturnStatement(jsx) && jsx.expression;
+        const component = destination && expression && portableJsx(expression)
+          ? { path: destination, code: `${reactImport}export function ${name.text}() {\n  return (${expression.getText(source)})\n}\n` }
+          : undefined;
+        const entry = component && destinationRoot && await entryExport(files, destinationRoot, name.text);
+        const addition: PromotionProposal | undefined = component && (entry ? { ...component, entry } : component);
+        candidates.set(symbol, { id, name: name.text, proposal: addition, uses: [] });
+      }
+    }
+  }
+  for (const source of sources.values()) {
+    function visit(node: ts.Node): void {
+      if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+        const symbol = checker.getSymbolAtLocation(node.tagName);
+        const target = symbol && (symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol);
+        const candidate = target && candidates.get(target);
+        if (candidate) {
+          const { line, character } = source.getLineAndCharacterOfPosition(node.tagName.getStart(source));
+          candidate.uses.push({ path: source.fileName.slice(1), line: line + 1, column: character + 1 });
+        }
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(source);
+  }
+  return [...candidates.values()].filter(({ uses }) => uses.length >= 3);
+}
+
+export type PromotionProposal = { path: string; code: string; entry?: { path: string; code: string } };
+
+/**
+ * Follow the repository's own convention: when an entry file already re-exports
+ * from the destination directory, propose the same kind of export for the new component.
+ */
+async function entryExport(files: Snapshot, root: string, name: string): Promise<{ path: string; code: string } | undefined> {
+  const entries = [root, 'src', '.'].flatMap((dir) => ['ts', 'tsx', 'js', 'jsx'].map((ext) => posix.join(dir, `index.${ext}`)));
+  for (const path of entries) {
+    const entry = files.entries.get(path);
+    if (!entry || !['100644', '100755'].includes(entry.mode)) continue;
+    const text = await readSource(files, path);
+    const source = parse(`/${path}`, text);
+    const match = source.statements.find((statement): statement is ts.ExportDeclaration & { moduleSpecifier: ts.StringLiteral } => {
+      if (!ts.isExportDeclaration(statement) || !statement.moduleSpecifier || !ts.isStringLiteral(statement.moduleSpecifier)) return false;
+      const specifier = statement.moduleSpecifier.text;
+      return specifier.startsWith('.') && posix.join(posix.dirname(path), specifier).startsWith(`${root}/`);
+    });
+    if (!match) continue;
+    const extension = /\.[cm]?[jt]sx?$/.exec(match.moduleSpecifier.text)?.[0] ?? '';
+    const relative = posix.relative(posix.dirname(path), `${root}/${name}`);
+    const specifier = `${relative.startsWith('.') ? '' : './'}${relative}${extension}`;
+    const quote = match.moduleSpecifier.getText(source)[0];
+    const semicolon = match.getText(source).trimEnd().endsWith(';') ? ';' : '';
+    const line = match.exportClause ? `export { ${name} } from ${quote}${specifier}${quote}${semicolon}` : `export * from ${quote}${specifier}${quote}${semicolon}`;
+    return { path, code: `${text.replace(/\n*$/, '\n')}${line}\n` };
+  }
+  return undefined;
+}
+
+/** Whether the first committed root tsconfig or jsconfig that sets `jsx` uses the classic transform. Extended configs are not followed. */
+async function usesClassicJsx(files: Snapshot): Promise<boolean> {
+  for (const path of ['tsconfig.app.json', 'tsconfig.json', 'jsconfig.json']) {
+    const entry = files.entries.get(path);
+    if (!entry || !['100644', '100755'].includes(entry.mode)) continue;
+    const jsx = (ts.parseConfigFileTextToJson(path, await readSource(files, path)).config?.compilerOptions as { jsx?: unknown } | undefined)?.jsx;
+    if (typeof jsx === 'string') return jsx.toLowerCase() === 'react';
+  }
+  return false;
+}
+
+/** Path aliases from the committed root tsconfig or jsconfig, such as `@/*`. Extended configs are not followed. */
+async function aliasOptions(files: Snapshot): Promise<ts.CompilerOptions> {
+  for (const path of ['tsconfig.app.json', 'tsconfig.json', 'jsconfig.json']) {
+    const entry = files.entries.get(path);
+    if (!entry || !['100644', '100755'].includes(entry.mode)) continue;
+    const { config } = ts.parseConfigFileTextToJson(path, await readSource(files, path));
+    const compilerOptions = config?.compilerOptions as { baseUrl?: unknown; paths?: unknown } | undefined;
+    const paths = compilerOptions?.paths;
+    if (!paths || typeof paths !== 'object' || Array.isArray(paths)) continue;
+    const entries = Object.entries(paths).filter((pair): pair is [string, string[]] =>
+      Array.isArray(pair[1]) && pair[1].every((target) => typeof target === 'string' && !target.split('/').includes('..')));
+    if (!entries.length) continue;
+    const baseUrl = typeof compilerOptions?.baseUrl === 'string' ? compilerOptions.baseUrl : '.';
+    if (posix.isAbsolute(baseUrl) || baseUrl.split('/').includes('..')) continue;
+    return { baseUrl: posix.join('/', baseUrl), paths: Object.fromEntries(entries) };
+  }
+  return {};
+}
+
+function containsJsx(node: ts.Node): boolean {
+  return ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxFragment(node) ||
+    Boolean(ts.forEachChild(node, (child) => containsJsx(child) || undefined));
+}
+
+function portableJsx(node: ts.Node): boolean {
+  if (ts.isParenthesizedExpression(node)) return portableJsx(node.expression);
+  if (ts.isJsxElement(node)) return portableJsx(node.openingElement) && node.children.every(portableJsx);
+  if (ts.isJsxFragment(node)) return node.children.every(portableJsx);
+  if (ts.isJsxText(node)) return true;
+  if (!ts.isJsxOpeningElement(node) && !ts.isJsxSelfClosingElement(node)) return false;
+  return ts.isIdentifier(node.tagName) && /^[a-z][a-z0-9]*$/.test(node.tagName.text) &&
+    node.attributes.properties.every((attribute) => ts.isJsxAttribute(attribute) &&
+      (!attribute.initializer || ts.isStringLiteral(attribute.initializer)));
 }
 
 /** Read only committed, regular blobs already captured by the dependency walk. */
