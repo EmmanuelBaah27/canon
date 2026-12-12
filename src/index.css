@@ -560,7 +560,7 @@
   --color-signal-foreground: var(--primitive-neutral-1000);
   --color-tooltip: var(--primitive-neutral-800);
   --color-tooltip-foreground: var(--primitive-neutral-0);
-  --color-success: var(--primitive-green-400);
+  --color-success: var(--primitive-green-300);
   --color-warning: var(--primitive-orange-300);
 
   --background: var(--color-background);
