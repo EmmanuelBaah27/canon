@@ -20,6 +20,8 @@ import { fileURLToPath } from 'node:url'
 const EXT = 'dev.canon'
 const TYPES = new Set(['color', 'dimension', 'fontFamily', 'fontWeight', 'duration', 'cubicBezier', 'number', 'shadow'])
 const BLOCKS = ['theme-inline', 'theme', 'root', 'dark']
+// DTCG color spaces this generator can write as CSS: oklch() or color().
+const COLOR_SPACES = new Set(['oklch', 'srgb', 'srgb-linear', 'display-p3', 'a98-rgb', 'prophoto-rgb', 'rec2020', 'xyz-d50', 'xyz-d65'])
 const WEIGHTS = { thin: 100, hairline: 100, 'extra-light': 200, 'ultra-light': 200, light: 300, normal: 400, regular: 400, book: 400, medium: 500, 'semi-bold': 600, 'demi-bold': 600, bold: 700, 'extra-bold': 800, 'ultra-bold': 800, black: 900, heavy: 900, 'extra-black': 950, 'ultra-black': 950 }
 
 export const canonSystem = {
@@ -32,10 +34,14 @@ export const canonSystem = {
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
 const aliasOf = (value) => typeof value === 'string' && /^\{[^{}]+\}$/.test(value) ? value.slice(1, -1) : undefined
 
-function mergeTree(target, source) {
+function mergeTree(target, source, errors, path = []) {
   for (const [key, value] of Object.entries(source)) {
-    if (key.startsWith('$') || !isObject(value) || !isObject(target[key])) target[key] = structuredClone(value)
-    else mergeTree(target[key], value)
+    const here = [...path, key]
+    if (key.startsWith('$') || !isObject(value) || !isObject(target[key])) {
+      if (!key.startsWith('$') && key in target) errors.push(`${here.join('.')}: defined in more than one foundation file`)
+      target[key] = structuredClone(value)
+    } else if ('$value' in value || '$value' in target[key]) errors.push(`${here.join('.')}: defined in more than one foundation file`)
+    else mergeTree(target[key], value, errors, here)
   }
   return target
 }
@@ -46,9 +52,14 @@ function overrideTree(target, source, path, errors) {
     const here = [...path, key]
     if (key.startsWith('$')) { errors.push(`${here.join('.')}: a theme file may only override token values`); continue }
     const current = target[key]
+    if (!isObject(value)) { errors.push(`${here.join('.')}: expected a token or group`); continue }
     if (!isObject(current)) { errors.push(`${here.join('.')}: overrides a token that the foundation does not define`); continue }
     if ('$value' in value) {
       if (!('$value' in current)) { errors.push(`${here.join('.')}: overrides a group with a token`); continue }
+      const extra = Object.keys(value).filter((field) => !['$value', '$extensions'].includes(field))
+      if (extra.length) errors.push(`${here.join('.')}: a theme file may only set $value and $extensions, not ${extra.join(', ')}`)
+      const extKeys = Object.keys(value.$extensions?.[EXT] ?? {}).filter((field) => field !== 'alphaOf')
+      if (extKeys.length) errors.push(`${here.join('.')}: a theme file may only set dev.canon.alphaOf, not ${extKeys.join(', ')}`)
       current.$value = structuredClone(value.$value)
       const ext = value.$extensions?.[EXT]
       const base = current.$extensions?.[EXT]
@@ -81,14 +92,19 @@ export function resolveSystem(root, system = canonSystem) {
     const tree = {}
     for (const step of order) {
       const [, kind, name] = String(step.$ref ?? '').match(/^#\/(sets|modifiers)\/(.+)$/) ?? []
-      if (kind === 'sets') for (const source of loadSources(root, system.resolver, resolver.sets?.[name]?.sources, errors)) mergeTree(tree, source)
+      if (kind === 'sets') for (const source of loadSources(root, system.resolver, resolver.sets?.[name]?.sources, errors)) mergeTree(tree, source, errors)
       else if (kind === 'modifiers') {
         for (const source of loadSources(root, system.resolver, resolver.modifiers?.[name]?.contexts?.[theme], errors)) overrideTree(tree, source, [], errors)
       } else errors.push(`${system.resolver}: unknown resolutionOrder entry ${JSON.stringify(step)}`)
     }
     contexts[theme] = tree
   }
-  return { resolver, contexts, defaultTheme: resolver.modifiers?.theme?.default ?? themes[0], errors }
+  const defaultTheme = resolver.modifiers?.theme?.default ?? themes[0]
+  if (!(defaultTheme in contexts)) {
+    errors.push(`${system.resolver}: default theme ${defaultTheme} is not one of ${themes.join(', ')}`)
+    return { resolver, contexts: { [defaultTheme]: {} }, defaultTheme, errors }
+  }
+  return { resolver, contexts, defaultTheme, errors }
 }
 
 function cssName(path, groups, own) {
@@ -138,8 +154,11 @@ export function flatten(tree, errors = []) {
     const extended = aliasOf(node.$extends)
     if (extended) {
       const target = extended.split('.').reduce((at, key) => at?.[key], tree)
-      if (!isObject(target)) errors.push(`${path.join('.')}: $extends ${node.$extends} is not a group`)
-      else {
+      if (!isObject(target) || '$value' in target) errors.push(`${path.join('.')}: $extends ${node.$extends} is not a group`)
+      else if (extended === path.join('.') || extended.startsWith(path.join('.') + '.') || path.join('.').startsWith(extended + '.')) errors.push(`${path.join('.')}: $extends cannot point at itself or an enclosing group`)
+      else if (target.$extends || Object.entries(target).some(([key, child]) => !key.startsWith('$') && isObject(child) && !('$value' in child))) {
+        errors.push(`${path.join('.')}: $extends only supports a group of tokens, without nested groups or a further $extends`)
+      } else {
         const own = new Set(children.map(([key]) => key))
         const copies = Object.keys(target).filter((key) => (!key.startsWith('$') || key === '$root') && !own.has(key))
           .map((key) => [key, '$value' in target[key] ? { $value: `{${extended}.${key}}` } : { $extends: `{${extended}.${key}}` }])
@@ -172,14 +191,14 @@ function colorCss(value) {
   switch (value.colorSpace) {
     case 'oklch': return `oklch(${a === 'none' ? a : trim(a * 100) + '%'} ${b === 'none' ? b : trim(b)} ${c === 'none' ? c : trim(c)}${alpha})`
     case 'srgb': return `color(srgb ${[a, b, c].map((part) => part === 'none' ? part : trim(part)).join(' ')}${alpha})`
-    default: return `color(${value.colorSpace} ${[a, b, c].join(' ')}${alpha})`
+    default: return `color(${value.colorSpace} ${[a, b, c].map((part) => part === 'none' ? part : trim(part)).join(' ')}${alpha})`
   }
 }
 
 const dimensionCss = (value) => `${trim(value.value)}${value.unit}`
 
 function validColor(value) {
-  return isObject(value) && typeof value.colorSpace === 'string' && Array.isArray(value.components) && value.components.length === 3
+  return isObject(value) && COLOR_SPACES.has(value.colorSpace) && Array.isArray(value.components) && value.components.length === 3
     && value.components.every((part) => part === 'none' || typeof part === 'number')
     && (value.alpha === undefined || (typeof value.alpha === 'number' && value.alpha >= 0 && value.alpha <= 1))
     && (value.hex === undefined || /^#[0-9a-f]{6}$/i.test(value.hex))
@@ -190,6 +209,10 @@ const validDimension = (value) => isObject(value) && typeof value.value === 'num
 // Writes one token's value as CSS, checking it against its type as it goes.
 function valueCss(tokens, token, value, type, where, errors) {
   const alias = aliasOf(value)
+  if (token?.ext?.alphaOf !== undefined && value === token.value) {
+    if (!aliasOf(token.ext.alphaOf)) errors.push(`${where}: alphaOf must be an alias such as {color.primitive.neutral.900}`)
+    if (alias || type !== 'color') errors.push(`${where}: alphaOf needs a color $value with alpha, not an alias`)
+  }
   if (alias) {
     const { token: target, error } = resolveAlias(tokens, alias)
     if (error) { errors.push(`${where}: ${error}`); return 'initial' }
@@ -241,6 +264,7 @@ function valueCss(tokens, token, value, type, where, errors) {
         if (!isObject(layer)) { errors.push(`${where}[${index}]: invalid shadow layer`); return 'none' }
         const parts = ['offsetX', 'offsetY', 'blur', 'spread'].map((key) => valueCss(tokens, undefined, layer[key], 'dimension', `${where}[${index}].${key}`, errors))
         const color = valueCss(tokens, undefined, layer.color, 'color', `${where}[${index}].color`, errors)
+        if (layer.inset !== undefined && typeof layer.inset !== 'boolean') errors.push(`${where}[${index}].inset: must be true or false`)
         return `${layer.inset === true ? 'inset ' : ''}${parts.join(' ')} ${color}`
       }).join(', ')
     }
@@ -292,7 +316,7 @@ export function buildSystem(root, system = canonSystem) {
   const templatePath = resolve(root, system.template)
   if (!existsSync(templatePath)) errors.push(`${system.template} is missing`)
   else {
-    const template = readFileSync(templatePath, 'utf8')
+    const template = readFileSync(templatePath, 'utf8').replace(/\r\n/g, '\n')
     const used = new Set()
     css = template.replace(/^[ \t]*\/\* @tokens ([\w-]+) \*\/\n/gm, (line, block) => {
       if (!(block in blocks)) { errors.push(`${system.template}: unknown placeholder ${block}`); return line }
@@ -377,7 +401,8 @@ export function run(root, { check = false, system = canonSystem } = {}) {
   const { css, docs, errors } = buildSystem(root, system)
   if (errors.length) return { ok: false, errors, stale: [] }
   const outputs = [[system.css, css], [system.docs, docs]]
-  const stale = outputs.filter(([file, text]) => !existsSync(resolve(root, file)) || readFileSync(resolve(root, file), 'utf8') !== text).map(([file]) => file)
+  const current = (file) => readFileSync(resolve(root, file), 'utf8').replace(/\r\n/g, '\n')
+  const stale = outputs.filter(([file, text]) => !existsSync(resolve(root, file)) || current(file) !== text).map(([file]) => file)
   if (!check) {
     for (const [file, text] of outputs) {
       if (!stale.includes(file)) continue

@@ -23,6 +23,7 @@ Judge
 Tokens
   tokens [--check]            Regenerate src/index.css and design-systems/canon/TOKENS.md from
                               the token files, or with --check fail when they are out of date
+
 Check
   grid <slug>                 Check spacing, radius, and type limits from GRID.md
   check <film> [--theme light|dark]

@@ -99,6 +99,10 @@ for (const [name, setup, message] of [
   ['alphaOf components that drifted from the base', { tokens: { extra: { $type: 'color', $description: 'X.', $extensions: css('root', 'extra'), wash: { $value: { colorSpace: 'oklch', components: [0.5, 0, 0], alpha: 0.1 }, $extensions: { 'dev.canon': { alphaOf: '{color.primitive.ink}' } } } } } }, /components must match alphaOf/],
   ['a color role without its own description', { tokens: {} }, /color roles need their own \$description/],
   ['a theme override for a token that does not exist', { dark: { color: { role: { ghost: { $value: '{color.primitive.ink}' } } } } }, /color\.role\.ghost: overrides a token that the foundation does not define/],
+  ['an alphaOf that is not an alias', { tokens: { extra: { $type: 'color', $description: 'X.', $extensions: css('root', 'extra'), wash: { $value: { colorSpace: 'oklch', components: [0.2, 0, 0], alpha: 0.1 }, $extensions: { 'dev.canon': { alphaOf: 'color.primitive.ink' } } } } } }, /alphaOf must be an alias/],
+  ['a color space the generator cannot write', { tokens: { extra: { $type: 'color', $description: 'X.', $extensions: css('root', 'extra'), hue: { $value: { colorSpace: 'hsl', components: [10, 50, 50] } } } } }, /invalid color/],
+  ['$extends of a group with nested groups', { tokens: { nest: { $type: 'color', $description: 'X.', $extensions: css('root', 'nest'), inner: { a: { $value: '{color.primitive.ink}' } } }, copy: { $type: 'color', $description: 'Y.', $extensions: css('root', 'copy'), $extends: '{nest}' } } }, /\$extends only supports a group of tokens/],
+  ['a theme file that changes documentation', { dark: { color: { role: { text: { $value: '{color.primitive.paper}', $description: 'Other.' } } } } }, /may only set \$value and \$extensions/],
   ['a build-time token that changes per theme', { dark: { radius: { control: { $value: { value: 4, unit: 'px' } } } } }, /theme-inline tokens are inlined at build time/],
 ]) {
   test(`rejects ${name}`, () => {
