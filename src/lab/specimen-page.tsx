@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { InlineMessage } from '@/components/ui/inline-message'
 import { DialRoot, DialStore } from 'dialkit'
 import 'dialkit/styles.css'
 import './workbench-panels.css'
@@ -499,7 +500,7 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
         draftId={source.id} beforeProps={{ previewProps, partProps, toolbarControls }}
         after={<ConnectedPreview draftId={source.id} border={border} previewModule={activeEditors.previewModule} frame={activeEditors.frame}
           previewProps={previewProps} partProps={partProps} valueScope={visibleScope} toolbarControls={toolbarControls} layers={layers} />} />
-      : <p role="status" className="text-sm text-muted-foreground">The current preview is unavailable for comparison.</p>,
+      : <InlineMessage size="sm">The current preview is unavailable for comparison.</InlineMessage>,
   } : undefined
   const localPatch = source ? undefined : localWorkbench?.copyCode?.(localValues)
 
@@ -565,9 +566,9 @@ export function SpecimenPage({ specimen }: { specimen: Specimen }) {
         heading={<h2 className="min-w-0 truncate text-sm font-medium">{workbenchName(localLayer?.label ?? layer?.label ?? specimen.name)}</h2>}>
         <div className="workbench-tuning min-h-0 flex-1 overflow-y-auto overscroll-contain aria-busy:opacity-50" aria-busy={source ? configurationPending : undefined} inert={source ? configurationPending || Boolean(activeEditors?.error) : undefined}>
           <DialRoot mode="inline" defaultOpen theme={dark ? 'dark' : 'light'} />
-          {dialPanelCount === 0 && <p role="status" className="p-4 text-sm text-muted-foreground">
+          {dialPanelCount === 0 && <InlineMessage className="p-4">
             {source && (revisionPending || configurationPending) ? 'Loading controls…' : 'Select a layer with editable properties.'}
-          </p>}
+          </InlineMessage>}
         </div>
       </WorkbenchPanel>
     </WorkbenchShell>
@@ -601,7 +602,7 @@ function SourceReviewComparison({ payload, draftId, beforeProps, after }: {
       <h3 className="text-sm font-medium">Original</h3>
       <div className="grid min-h-24 min-w-0 place-items-center overflow-auto rounded-md bg-canvas p-2">
         {before ? <ConnectedPreview original draftId={draftId} previewModule={before.previewModule} frame={before.frame} {...beforeProps} />
-          : <p role="status" className="text-xs text-muted-foreground">{error ? 'Original preview unavailable.' : 'Loading original…'}</p>}
+          : <InlineMessage size="sm">{error ? 'Original preview unavailable.' : 'Loading original…'}</InlineMessage>}
       </div>
     </section>
     <section aria-label="Edited component" className="flex min-w-0 flex-col gap-2">

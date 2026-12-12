@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { InlineMessage } from '@/components/ui/inline-message'
 import type { RepositoryConnection } from '@canon/core'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
@@ -83,7 +84,7 @@ function StyleEditDialog({ name, description, busy, error, canSave, close, save,
         </div>
         <form className="flex flex-col gap-4" onSubmit={(event) => { event.preventDefault(); if (canSave && !busy) save() }}>
           {children}
-          {error && <p role="alert" className="text-small-regular text-destructive">{error}</p>}
+          {error && <InlineMessage tone="error" size="sm">{error}</InlineMessage>}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" disabled={busy} onClick={close}>Cancel</Button>
             <Button type="submit" disabled={busy || !canSave}>{busy ? 'Saving…' : 'Save'}</Button>
@@ -232,9 +233,9 @@ function ConnectedTypography({ connection, query, searchField }: { connection: R
         <h3 className="px-2 text-base-medium">Text styles</h3>
         {searchField}
       </div>
-      {error && <p role="alert" className="text-destructive">{error}</p>}
-      {notice && <p role="status" className="text-muted-foreground">{notice}</p>}
-      {!styles && !error && <p role="status">Loading typography…</p>}
+      {error && <InlineMessage tone="error">{error}</InlineMessage>}
+      {notice && <InlineMessage>{notice}</InlineMessage>}
+      {!styles && !error && <InlineMessage>Loading typography…</InlineMessage>}
       {styles?.length === 0 && <p>No editable text styles were found in the approved CSS token files.</p>}
       {Boolean(styles?.length) && visibleStyles?.length === 0 && <p>No matching text styles.</p>}
       {entries.length > 0 && <TextStyleTable styles={entries} onSave={save} />}
@@ -496,8 +497,8 @@ function ConnectedTokenList({ connection, view, query, scope, searchField }: { c
           {searchField}
         </div>
       )}
-      {error && !editing && <p role="alert" className="text-destructive">{error}</p>}
-      {notice && <p role="status" className="text-muted-foreground">{notice}</p>}
+      {error && !editing && <InlineMessage tone="error">{error}</InlineMessage>}
+      {notice && <InlineMessage>{notice}</InlineMessage>}
       {view === 'colors' && saved && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card p-2">
           <p className="min-w-0 flex-1 break-words text-small-regular">
@@ -507,7 +508,7 @@ function ConnectedTokenList({ connection, view, query, scope, searchField }: { c
           <Button disabled={busy} onClick={() => void submit(true)}>Apply to review branch</Button>
         </div>
       )}
-      {!tokens && !error && <p role="status">Loading tokens…</p>}
+      {!tokens && !error && <InlineMessage>Loading tokens…</InlineMessage>}
       {categoryTokens?.length === 0 && <p>No tokens in this category were found in the approved CSS files.</p>}
       {categoryTokens?.length && (paletteView ? palette.size === 0 : shown?.length === 0) ? <p>No matching tokens.</p> : null}
       {(paletteView ? palette.size > 0 : Boolean(shown?.length)) && (
