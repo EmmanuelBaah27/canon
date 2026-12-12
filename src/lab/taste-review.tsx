@@ -1,4 +1,5 @@
 import { CheckIcon, ClipboardIcon, XIcon } from '@/components/ui/icons'
+import { InlineMessage } from '@/components/ui/inline-message'
 import { useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 
@@ -93,7 +94,7 @@ export function TasteReviewPrompt() {
         </div>
       )}
 
-      {error && <p role="alert" className="mt-4 text-[12px] text-destructive">{error}</p>}
+      {error && <InlineMessage tone="error" size="sm" className="mt-4">{error}</InlineMessage>}
     </section>
   )
 }

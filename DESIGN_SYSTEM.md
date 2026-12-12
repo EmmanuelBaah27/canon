@@ -41,6 +41,7 @@ All reusable product controls live in `src/components/ui`. Use an existing compo
 | Button | default, outline, secondary, ghost, destructive, link; xs, sm, default, lg and icon sizes | hover, active, focus, disabled, invalid; native button or Slot semantics |
 | Dropdown menu | item, checkbox, radio, sub-menu and destructive item | roving keyboard focus, checked state, disabled state, Escape dismissal |
 | Dialog | modal content with overlay, title, description and close control | focus trap, labelled title, Escape dismissal, focus return |
+| Inline message | default, muted, error, success; default (14 px, page) and sm (12 px, dialogs, cards, previews) | errors announce as alerts and show a circle-info icon by default; other tones announce as status; error text uses `destructive-text` |
 | Input | native input types | placeholder, focus, disabled, invalid; always receives an accessible label at use site |
 | Kbd | key and key group | supplementary text only; never the sole control label |
 | Separator | horizontal and vertical | decorative by default; semantic separator when requested |

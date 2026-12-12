@@ -1,4 +1,5 @@
 import type { ComponentType, CSSProperties } from 'react'
+import { InlineMessage } from '@/components/ui/inline-message'
 import { RenderedLayerBoundary } from './rendered-layer-boundary'
 import { borderClass, borderColorOverride, borderProposalName, borderWidthOverride, colorPreview, primitiveBorderTrial } from './visual-editors'
 import { discoverColorEditors } from './visual-source'
@@ -31,7 +32,7 @@ export function localRevisionWorkbench({ name, revisions, css, primitives, editL
     },
     Preview({ revision, values, onRenderedLayers }) {
       const selected = active(revision)
-      if (!selected) return <p role="status">This draft has no source revision.</p>
+      if (!selected) return <InlineMessage size="sm">This draft has no source revision.</InlineMessage>
       const Preview = selected.Component
       const editors = editorFor(selected)
       const draft = values.root ?? {}
@@ -53,7 +54,7 @@ export function localRevisionWorkbench({ name, revisions, css, primitives, editL
             style={{ borderColor, borderWidth: border ? borderWidthOverride(border, draft) : undefined,
               backgroundColor: background, color: text }} />
           </RenderedLayerBoundary>
-          {proposals.map(({ property, primitive }) => <p key={property} role="status" className="text-xs text-muted-foreground">Proposed token: {borderProposalName(name, property)} → {primitive}</p>)}
+          {proposals.map(({ property, primitive }) => <InlineMessage key={property} size="sm">Proposed token: {borderProposalName(name, property)} → {primitive}</InlineMessage>)}
         </div>
       )
     },
