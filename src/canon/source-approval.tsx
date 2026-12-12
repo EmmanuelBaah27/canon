@@ -3,7 +3,7 @@ import { ChevronDownIcon, SmallCheckIcon } from '@/components/ui/icons'
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { SelectMenu, SelectMenuItem } from '@/components/ui/select-menu'
 import { sourceDraftStore, type SourceDraft } from './source-draft'
 import { hasUnappliedEdits, reviewBase, reviewTargets } from './draft-review-state'
 
@@ -127,24 +127,14 @@ export function SourceApproval({ draft, sourceRevision, comparison }: { draft: S
                 const selected = selectedRoles[key] ?? ''
                 const role = options.find(({ name }) => name === selected)
                 return <div key={key} className="flex flex-col gap-2">
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="outline" aria-label={`${name} ${property} semantic color`}>
-                      {name} · {property} · {selected || 'Choose a color role'}
-                      <ChevronDownIcon aria-hidden="true" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start">
-                    <DropdownMenuRadioGroup value={selected} onValueChange={(value) => setRoleChoices({ base, values: { ...selectedRoles, [key]: value } })}>
-                      <DropdownMenuRadioItem value="">Use the proposed color token</DropdownMenuRadioItem>
-                      <DropdownMenuRadioItem value="@shade">Keep the exact shade</DropdownMenuRadioItem>
-                      {options.map(({ name, light, dark }) => <DropdownMenuRadioItem key={name} value={name}>
-                        <span>{name}</span>
-                        <span className="text-xs text-muted-foreground">{light && `Light ${light}`}{dark && ` · Dark ${dark}`}</span>
-                      </DropdownMenuRadioItem>)}
-                    </DropdownMenuRadioGroup>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                <SelectMenu size="default" block label={`${name} ${property} semantic color`}
+                  prefix={`${name} · ${property}`} display={selected === '@shade' ? 'Keep the exact shade' : selected || 'Use the proposed color token'}
+                  value={selected} onValueChange={(value) => setRoleChoices({ base, values: { ...selectedRoles, [key]: value } })}>
+                  <SelectMenuItem value="">Use the proposed color token</SelectMenuItem>
+                  <SelectMenuItem value="@shade">Keep the exact shade</SelectMenuItem>
+                  {options.map(({ name, light, dark }) => <SelectMenuItem key={name} value={name}
+                    description={<>{light && `Light ${light}`}{dark && ` · Dark ${dark}`}</>}>{name}</SelectMenuItem>)}
+                </SelectMenu>
                 <p className="text-xs text-muted-foreground">Tried {shade} · {opacity}% opacity</p>
                 {role && <p className="text-xs text-muted-foreground">
                   {role.light && `Light ${role.light}`}{role.dark && ` · Dark ${role.dark}`}
