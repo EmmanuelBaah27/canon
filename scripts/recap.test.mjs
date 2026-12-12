@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { localDate, parseTranscript, projectSlug, projectsRoot, transcriptDirs, yesterday } from "./recap.mjs";
+import { localDate, parseTranscript, projectSlug, projectsRoot, transcriptFiles, yesterday } from "./recap.mjs";
 
 const at = (h) => new Date(2026, 11, 12, h, 0).toISOString();
 const line = (o) => JSON.stringify(o);
@@ -40,19 +40,27 @@ test("yesterday crosses month boundaries in local time", () => {
   assert.equal(localDate(new Date(2026, 0, 5)), "2026-01-05");
 });
 
-test("scans only transcript folders of Canon checkouts", () => {
+test("reads only transcripts of sessions in Canon checkouts", () => {
   const root = mkdtempSync(join(tmpdir(), "recap-"));
-  for (const name of [
+  const session = (dir, cwd) => {
+    mkdirSync(join(root, dir), { recursive: true });
+    writeFileSync(join(root, dir, "s.jsonl"), line({ type: "user", cwd, message: { content: "hi" } }));
+  };
+  session("-Volumes-APF-Canon", "/Volumes/APF/Canon");
+  session("-Volumes-APF-Canon--claude-worktrees-fix-grid", "/Volumes/APF/Canon/.claude/worktrees/fix-grid");
+  session("-Volumes-APF-CodexWorktrees-byol", "/Volumes/APF/CodexWorktrees/byol");
+  session("-Volumes-APF-Canon-scripts", "/Volumes/APF/Canon/scripts");
+  session("-Volumes-APF-Canon-other-repo", "/Volumes/APF/Canon-other-repo");
+  session("-workspace-canonical-icons", "/workspace/canonical-icons");
+  const found = transcriptFiles(["/Volumes/APF/Canon", "/Volumes/APF/CodexWorktrees/byol"], root)
+    .map((f) => f.slice(root.length + 1).split("/")[0])
+    .sort();
+  assert.deepEqual(found, [
     "-Volumes-APF-Canon",
     "-Volumes-APF-Canon--claude-worktrees-fix-grid",
+    "-Volumes-APF-Canon-scripts",
     "-Volumes-APF-CodexWorktrees-byol",
-    "-Volumes-APF-Canon-other-repo",
-    "-workspace-canonical-icons",
-  ]) mkdirSync(join(root, name));
-  const found = transcriptDirs(["/Volumes/APF/Canon", "/Volumes/APF/CodexWorktrees/byol"], root)
-    .map((d) => d.slice(root.length + 1))
-    .sort();
-  assert.deepEqual(found, ["-Volumes-APF-Canon", "-Volumes-APF-Canon--claude-worktrees-fix-grid", "-Volumes-APF-CodexWorktrees-byol"]);
+  ]);
   assert.equal(projectSlug("/Volumes/APF/Canon-can.50"), "-Volumes-APF-Canon-can-50");
 });
 

@@ -6,7 +6,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const MAX_TEXT = 1200;
@@ -95,24 +95,49 @@ export function canonCheckouts(repoDir) {
   }
 }
 
-/** Transcript folders for Canon checkouts only, matched by exact slug. */
-export function transcriptDirs(checkouts, root = projectsRoot()) {
-  if (!existsSync(root)) return [];
-  const slugs = new Set(checkouts.map(projectSlug));
-  // Claude Code worktrees live under <checkout>/.claude/worktrees/<name>.
-  const prefixes = [...slugs].map((s) => `${s}--claude-worktrees-`);
-  return readdirSync(root)
-    .filter((name) => slugs.has(name) || prefixes.some((p) => name.startsWith(p)))
-    .map((name) => join(root, name));
+function firstCwd(jsonl) {
+  const m = jsonl.match(/"cwd":"((?:[^"\\]|\\.)*)"/);
+  return m ? JSON.parse(`"${m[1]}"`) : null;
 }
 
-export function collectSessions(date, dirs) {
-  const sessions = [];
-  for (const dir of dirs) {
+function inside(path, checkout) {
+  const base = checkout.replace(/\/+$/, "");
+  return path === base || path.startsWith(`${base}/`);
+}
+
+/**
+ * Transcript files for Canon checkouts only. A folder whose slug equals a
+ * checkout's (or one of its .claude/worktrees) counts whole. A folder whose
+ * slug only starts with one may be a subdirectory or a sibling repo, so each
+ * file counts only if its session started inside a checkout.
+ */
+export function transcriptFiles(checkouts, root = projectsRoot()) {
+  if (!existsSync(root)) return [];
+  const slugs = checkouts.map(projectSlug);
+  const files = [];
+  for (const name of readdirSync(root)) {
+    const exact = slugs.some((s) => name === s || name.startsWith(`${s}--claude-worktrees-`));
+    const maybe = !exact && slugs.some((s) => name.startsWith(`${s}-`));
+    if (!exact && !maybe) continue;
+    const dir = join(root, name);
     for (const file of readdirSync(dir).filter((f) => f.endsWith(".jsonl"))) {
-      const { title, turns } = parseTranscript(readFileSync(join(dir, file), "utf8"), date);
-      if (turns.length) sessions.push({ id: file.replace(/\.jsonl$/, ""), title, turns });
+      const path = join(dir, file);
+      if (exact) {
+        files.push(path);
+        continue;
+      }
+      const cwd = firstCwd(readFileSync(path, "utf8"));
+      if (cwd && checkouts.some((c) => inside(cwd, c))) files.push(path);
     }
+  }
+  return files;
+}
+
+export function collectSessions(date, files) {
+  const sessions = [];
+  for (const path of files) {
+    const { title, turns } = parseTranscript(readFileSync(path, "utf8"), date);
+    if (turns.length) sessions.push({ id: basename(path, ".jsonl"), title, turns });
   }
   return sessions.sort((a, b) => a.turns[0].at.localeCompare(b.turns[0].at));
 }
@@ -121,7 +146,7 @@ function collectCommits(date, cwd) {
   try {
     const out = execFileSync(
       "git",
-      ["log", "--all", `--since-as-filter=${date} 00:00`, `--until=${date} 23:59:59`, "--date=format:%H:%M", "--pretty=%ad %h %s%n%b%x1e"],
+      ["log", "--all", `--since-as-filter=${date} 00:00`, `--until=${date} 23:59:59`, "--date=format:%H:%M", "--pretty=%cd %h %s%n%b%x1e"],
       { cwd, encoding: "utf8" },
     );
     return out
@@ -153,8 +178,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(1);
   }
   const root = fileURLToPath(new URL("..", import.meta.url));
-  const dirs = transcriptDirs(canonCheckouts(root));
-  const data = { date, sessions: collectSessions(date, dirs), commits: collectCommits(date, root) };
+  const files = transcriptFiles(canonCheckouts(root));
+  const data = { date, sessions: collectSessions(date, files), commits: collectCommits(date, root) };
   data.empty = !data.sessions.length && !data.commits.length;
   console.log(args.includes("--json") ? JSON.stringify(data, null, 2) : render(data));
 }

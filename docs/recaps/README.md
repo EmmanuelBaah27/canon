@@ -2,6 +2,8 @@
 
 A scheduled task writes one recap a day at 6am, covering the day before: `docs/recaps/YYYY-MM-DD.md`. Days with no Canon sessions or commits get no file. Tracked in CAN-50.
 
+The task is a Claude desktop app scheduled task on the owner's machine, not part of the repo. [scheduled-task.md](scheduled-task.md) has its prompt and setup steps.
+
 `pnpm recap [--date YYYY-MM-DD]` collects the raw material: the owner's and agent's words from every Canon Claude Code session that day, and every commit on any branch. The agent adds Linear CAN issues updated that day.
 
 ## What a recap is for

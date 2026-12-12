@@ -40,7 +40,7 @@ Continue independent work during review. If feedback blocks a dependent ticket, 
 
 ## Daily recaps
 
-A scheduled task writes yesterday's recap to `docs/recaps/YYYY-MM-DD.md` at 6am. It covers how the work started, the approach taken, what changed course, and what was learned. Read recent recaps when picking up work you did not start. [docs/recaps/README.md](recaps/README.md) defines the format. `pnpm recap` prints the raw material for a day.
+A local scheduled task on the owner's machine writes yesterday's recap to `docs/recaps/YYYY-MM-DD.md` at 6am. It covers how the work started, the approach taken, what changed course, and what was learned. Read recent recaps when picking up work you did not start. [docs/recaps/README.md](recaps/README.md) defines the format. [docs/recaps/scheduled-task.md](recaps/scheduled-task.md) has the task's prompt and setup steps. `pnpm recap` prints the raw material for a day.
 
 ## Canon checkpoints
 
