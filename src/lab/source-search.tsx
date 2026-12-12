@@ -1,6 +1,6 @@
 import { useRef } from 'react'
+import { IconButton } from '@/components/ui/icon-button'
 import { XIcon } from '@/components/ui/icons'
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 
 export function SourceSearchInput({ label, query, onChange }: {
@@ -13,9 +13,9 @@ export function SourceSearchInput({ label, query, onChange }: {
     <div className="relative w-full max-w-64">
       <Input ref={input} type="search" aria-label={label} placeholder={`${label}…`} className="pr-8 [&::-webkit-search-cancel-button]:hidden" value={query} onChange={(event) => onChange(event.target.value)} />
       {query && (
-        <Button type="button" variant="ghost" size="icon-xs" aria-label="Clear search" className="absolute right-1 top-1/2 -translate-y-1/2 text-muted-foreground" onClick={() => { onChange(''); input.current?.focus() }}>
+        <IconButton type="button" size="xs" label="Clear search" tooltip={false} className="absolute right-1 top-1/2 -translate-y-1/2" onClick={() => { onChange(''); input.current?.focus() }}>
           <XIcon aria-hidden="true" />
-        </Button>
+        </IconButton>
       )}
     </div>
   )
