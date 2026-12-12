@@ -17,7 +17,7 @@ function DialogContent({ className, children, ...props }: React.ComponentProps<t
         {...props}
       >
         {children}
-        <DialogPrimitive.Close aria-label="Close" className="absolute top-2.5 right-2.5 grid size-8 place-items-center rounded-control-sm text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus-ring/50">
+        <DialogPrimitive.Close aria-label="Close" className="absolute top-2.5 right-2.5 grid size-8 place-items-center rounded-shape-control text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus-ring/50">
           <XIcon />
         </DialogPrimitive.Close>
       </DialogPrimitive.Content>
