@@ -4,7 +4,7 @@ Use Matt Pocock’s workflow for product and engineering work. Canon’s lab ski
 
 ## Route the work
 
-[Canon in Linear](https://linear.app/a-playing-field/project/canon-8744ef9a60fc) tracks active work, status, dependencies, and review evidence. Git holds specs and lasting technical decisions. Before you start, find the existing Linear issue or create one in Canon.
+[Workbench design in Linear](https://linear.app/peu-commun/project/workbench-design-8744ef9a60fc), in the Canon team (`CAN`), tracks active work, status, dependencies, and review evidence. Git holds specs and lasting technical decisions. Before you start, find the existing Linear issue or create one in Canon.
 
 Apply this rule to the latest request, even in a chat that started with a different task. A request to summarize a commit needs no issue. If the user then asks for a plan to fix what you found, find or create the issue before writing the plan. Name the issue in your first update after the lookup.
 
@@ -24,9 +24,9 @@ Name the Matt step in your update when you start it. Keep ordinary engineering n
 
 Find or create a Canon issue before planning or editing product work. A read-only commit summary needs no issue.
 
-Include the Canon issue ID in the subject or body of each commit. For example, use `APF-109`. Run `pnpm verify:workflow origin/main` before opening a pull request.
+Include the Canon issue ID in the subject or body of each commit. For example, use `CAN-12`. Canon issues before the CAN team used `APF-###`, and the check still accepts those keys on older branches. Run `pnpm verify:workflow origin/main` before opening a pull request.
 
-Name each branch and worktree after its work in short kebab-case, starting with the issue key, for example `apf-138-branch-naming`. MUST NOT use random or generated names. If the platform assigns a branch and limits pushes to it, push there and offer the owner a descriptive branch.
+Name each branch and worktree after its work in short kebab-case, starting with the issue key, for example `can-12-component-promotion`. MUST NOT use random or generated names. If the platform assigns a branch and limits pushes to it, push there and offer the owner a descriptive branch.
 
 GitHub runs the Canon Workflow check for pull requests and merge groups. It checks new commits and skips merge commits. It checks the ID format. Confirm in Linear that the issue belongs to Canon and covers the work.
 
