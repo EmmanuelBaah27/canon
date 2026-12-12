@@ -2,7 +2,7 @@ import { SearchIcon } from '@/components/ui/icons'
 import { InlineMessage } from '@/components/ui/inline-message'
 import { useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 
 export interface ComponentChoice { id: string; name: string; source: { path: string } }
@@ -33,10 +33,10 @@ export function ComponentPicker({ components, onSelect, disabled = false }: {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild><Button size="sm" disabled={disabled}>New component draft</Button></DialogTrigger>
       <DialogContent>
-        <div className="flex flex-col gap-1 px-5 pt-5 pr-12">
+        <DialogHeader>
           <DialogTitle>Select a component</DialogTitle>
-          <DialogDescription className="text-[13px] text-muted-foreground">Create a temporary draft from the connected design system.</DialogDescription>
-        </div>
+          <DialogDescription>Create a temporary draft from the connected design system.</DialogDescription>
+        </DialogHeader>
         <div className="relative px-3 pt-4">
           <SearchIcon className="pointer-events-none absolute top-6 left-5 text-muted-foreground" />
           <Input autoFocus aria-label="Search components" placeholder="Search components…" value={query} onChange={(event) => setQuery(event.target.value)} className="pl-8" />

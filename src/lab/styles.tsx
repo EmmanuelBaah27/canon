@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { InlineMessage } from '@/components/ui/inline-message'
 import type { RepositoryConnection } from '@canon/core'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ChevronDownIcon } from '@/components/ui/icons'
 import type { ReactNode } from 'react'
@@ -78,18 +78,20 @@ function StyleEditDialog({ name, description, busy, error, canSave, close, save,
 }) {
   return (
     <Dialog open={Boolean(name)} onOpenChange={(open) => { if (!open && !busy) close() }}>
-      <DialogContent className="gap-4 p-6">
-        <div className="flex flex-col gap-2 pr-8">
+      <DialogContent>
+        <DialogHeader>
           <DialogTitle>Edit {name}</DialogTitle>
-          <DialogDescription className="text-small-regular text-muted-foreground">{description}</DialogDescription>
-        </div>
-        <form className="flex flex-col gap-4" onSubmit={(event) => { event.preventDefault(); if (canSave && !busy) save() }}>
-          {children}
-          {error && <InlineMessage tone="error" size="sm">{error}</InlineMessage>}
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" disabled={busy} onClick={close}>Cancel</Button>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        <form className="contents" onSubmit={(event) => { event.preventDefault(); if (canSave && !busy) save() }}>
+          <DialogBody>
+            {children}
+            {error && <InlineMessage tone="error" size="sm">{error}</InlineMessage>}
+          </DialogBody>
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={busy} onClick={close}>Cancel</Button>
             <Button type="submit" disabled={busy || !canSave}>{busy ? 'Saving…' : 'Save'}</Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

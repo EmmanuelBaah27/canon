@@ -28,6 +28,23 @@ function DialogContent({ className, children, ...props }: React.ComponentProps<t
 function DialogTitle({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Title>) {
   return <DialogPrimitive.Title className={cn('font-medium', className)} {...props} />
 }
-const DialogDescription = DialogPrimitive.Description
+function DialogDescription({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Description>) {
+  return <DialogPrimitive.Description className={cn('text-sm text-muted-foreground', className)} {...props} />
+}
 
-export { Dialog, DialogTrigger, DialogClose, DialogContent, DialogTitle, DialogDescription }
+/** Title and description. Leaves room on the right for the close button. */
+function DialogHeader({ className, ...props }: React.ComponentProps<'div'>) {
+  return <div data-slot="dialog-header" className={cn('flex shrink-0 flex-col gap-1 px-5 pt-5 pr-12', className)} {...props} />
+}
+
+/** The dialog's content. Scrolls when the dialog is taller than the viewport. */
+function DialogBody({ className, ...props }: React.ComponentProps<'div'>) {
+  return <div data-slot="dialog-body" className={cn('flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pt-4 pb-5', className)} {...props} />
+}
+
+/** Actions, right-aligned. Put secondary actions first and the primary action last. */
+function DialogFooter({ className, ...props }: React.ComponentProps<'div'>) {
+  return <div data-slot="dialog-footer" className={cn('flex shrink-0 flex-wrap items-center justify-end gap-2 px-5 pb-5 [[data-slot=dialog-header]+&]:pt-5', className)} {...props} />
+}
+
+export { Dialog, DialogTrigger, DialogClose, DialogContent, DialogHeader, DialogBody, DialogFooter, DialogTitle, DialogDescription }

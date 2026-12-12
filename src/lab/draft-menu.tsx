@@ -3,7 +3,7 @@ import { IconButton } from '@/components/ui/icon-button'
 import { InlineMessage } from '@/components/ui/inline-message'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { sourceDraftStore } from '@/canon/source-draft'
 import { isDraft, type Specimen } from '@/specimens'
@@ -87,15 +87,15 @@ export function DraftMenu({ specimen, copyCode, filmTheme }: {
       )}
       <Dialog open={open} onOpenChange={(next) => { if (!busy) setOpen(next) }}>
         <DialogContent>
-          <div className="flex flex-col gap-4 p-4">
+          <DialogHeader>
             <DialogTitle>Discard draft?</DialogTitle>
             <DialogDescription>Remove {specimen.name} from the lab.</DialogDescription>
-            {error && <InlineMessage tone="error" size="sm">{error}</InlineMessage>}
-            <div className="flex justify-end gap-2">
-              <DialogClose asChild><Button size="sm" variant="outline" disabled={busy}>Cancel</Button></DialogClose>
-              <Button size="sm" variant="destructive" disabled={busy} onClick={() => void discard()}>Discard draft</Button>
-            </div>
-          </div>
+          </DialogHeader>
+          {error && <DialogBody><InlineMessage tone="error" size="sm">{error}</InlineMessage></DialogBody>}
+          <DialogFooter>
+            <DialogClose asChild><Button variant="outline" disabled={busy}>Cancel</Button></DialogClose>
+            <Button variant="destructive" disabled={busy} onClick={() => void discard()}>Discard draft</Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </>

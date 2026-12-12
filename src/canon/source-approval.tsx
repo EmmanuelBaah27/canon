@@ -3,7 +3,7 @@ import { InlineMessage } from '@/components/ui/inline-message'
 import { ChevronDownIcon, SmallCheckIcon } from '@/components/ui/icons'
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { sourceDraftStore, type SourceDraft } from './source-draft'
 import { hasUnappliedEdits, reviewBase, reviewTargets } from './draft-review-state'
@@ -114,9 +114,11 @@ export function SourceApproval({ draft, sourceRevision, comparison }: { draft: S
     }}>
       <DialogTrigger asChild><Button size="sm">Review edits</Button></DialogTrigger>
       <DialogContent className="top-1/2 max-h-dvh -translate-y-1/2">
-        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4">
+        <DialogHeader>
           <DialogTitle>Review shared source edits</DialogTitle>
-          <DialogDescription className="text-sm">Review the pending source changes across this draft before applying them to the connected checkout.</DialogDescription>
+          <DialogDescription>Review the pending source changes across this draft before applying them to the connected checkout.</DialogDescription>
+        </DialogHeader>
+        <DialogBody>
           {busy && <InlineMessage size="sm">Working on the source patch…</InlineMessage>}
           {(error || currentReview?.applyBlocked) && <InlineMessage tone="error" size="sm">{error || currentReview?.applyBlocked}</InlineMessage>}
           {open && currentReview?.files.length && !Object.values(selectedRoles).some((role) => role && role !== '@shade') ? comparison : null}
@@ -186,18 +188,16 @@ export function SourceApproval({ draft, sourceRevision, comparison }: { draft: S
               ))}
             </div>
           </div>}
-        </div>
+        </DialogBody>
         {Boolean(currentReview?.files.length) && (
-          <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 pb-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <Button variant="outline" size="sm" aria-live="polite" onClick={() => void copyDiff()}>
-                {copyStatus === 'Copied' && <SmallCheckIcon aria-hidden="true" data-icon="inline-start" />}
-                {copyStatus || 'Copy diff'}
-              </Button>
-            </div>
+          <DialogFooter>
+            <Button variant="outline" className="mr-auto" aria-live="polite" onClick={() => void copyDiff()}>
+              {copyStatus === 'Copied' && <SmallCheckIcon aria-hidden="true" data-icon="inline-start" />}
+              {copyStatus || 'Copy diff'}
+            </Button>
             {currentReview?.id &&
-              <Button className="ml-auto" disabled={busy} onClick={() => void apply()}>Approve and apply</Button>}
-          </footer>
+              <Button disabled={busy} onClick={() => void apply()}>Approve and apply</Button>}
+          </DialogFooter>
         )}
       </DialogContent>
     </Dialog>

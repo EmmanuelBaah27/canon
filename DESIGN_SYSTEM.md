@@ -42,7 +42,7 @@ All reusable product controls live in `src/components/ui`. Use an existing compo
 | Badge | informative, success, destructive, warning, neutral (default) | focus and invalid when interactive; semantic text remains visible |
 | Button | default, outline, secondary, ghost, destructive, link; xs, sm, default, lg and icon sizes | hover, active, focus, disabled, invalid; native button or Slot semantics |
 | Dropdown menu | item, checkbox, radio, sub-menu and destructive item | roving keyboard focus, checked state, disabled state, Escape dismissal |
-| Dialog | modal content with overlay, title, description and close control | focus trap, labelled title, Escape dismissal, focus return |
+| Dialog | modal content with overlay; `DialogHeader` (title, description), `DialogBody` (scrolls), `DialogFooter` (actions right, primary last); 20 px padding throughout | focus trap, labelled title, Escape dismissal, focus return; footer buttons use the default size |
 | Icon button | ghost or outline; default (32 px), sm, xs, lg; muted or foreground icon | `label` is required and names the button; tooltip repeats the label with an optional shortcut (`Kbd`); `tooltip={false}` when a menu or visible text already explains it |
 | Inline message | default, muted, error, success; default (14 px, page) and sm (12 px, dialogs, cards, previews) | errors announce as alerts and show a circle-info icon by default; other tones announce as status; error text uses `destructive-text` |
 | Input | native input types | placeholder, focus, disabled, invalid; always receives an accessible label at use site |

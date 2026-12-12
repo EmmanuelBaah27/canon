@@ -3,7 +3,7 @@ import { InlineMessage } from '@/components/ui/inline-message'
 import type { ApprovedDesignSystem, DesignSystemManifest, DesignSystemProposal, RepositoryConnection } from '@canon/core'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { ComponentPicker, type ComponentChoice } from './component-picker'
 import { RepositorySetup } from './repository-setup'
@@ -126,13 +126,20 @@ export function RepositoryActions({ onConnected, showPicker = true }: { onConnec
             {progress && <InlineMessage size="sm" className="mt-2">{progress}</InlineMessage>}
             {error && <InlineMessage tone="error" size="sm" className="mt-2">{error}</InlineMessage>}
           </div> : (
-            <div className="flex flex-col gap-4 p-5">
-              <div className="flex flex-col gap-1 pr-8"><DialogTitle>Connect design system</DialogTitle><DialogDescription className="text-sm text-muted-foreground">Use a local repository path or credential-free GitHub URL.</DialogDescription></div>
-              <Input value={path} onChange={(event) => setPath(event.target.value)} placeholder="/path/to/repository or https://github.com/…" />
-              {progress && <InlineMessage size="sm">{progress}</InlineMessage>}
-              {error && <InlineMessage tone="error" size="sm">{error}</InlineMessage>}
-              <Button className="self-end" onClick={() => void connect()} disabled={!path.trim() || Boolean(progress)}>Review repository</Button>
-            </div>
+            <>
+              <DialogHeader>
+                <DialogTitle>Connect design system</DialogTitle>
+                <DialogDescription>Use a local repository path or credential-free GitHub URL.</DialogDescription>
+              </DialogHeader>
+              <DialogBody>
+                <Input value={path} onChange={(event) => setPath(event.target.value)} placeholder="/path/to/repository or https://github.com/…" />
+                {progress && <InlineMessage size="sm">{progress}</InlineMessage>}
+                {error && <InlineMessage tone="error" size="sm">{error}</InlineMessage>}
+              </DialogBody>
+              <DialogFooter>
+                <Button onClick={() => void connect()} disabled={!path.trim() || Boolean(progress)}>Review repository</Button>
+              </DialogFooter>
+            </>
           )}
         </DialogContent>
       </Dialog>
