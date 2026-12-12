@@ -1,0 +1,132 @@
+#!/usr/bin/env node
+// Collects one day's raw material for the daily recap (docs/recaps/README.md).
+// Usage: pnpm recap [--date YYYY-MM-DD] [--json]
+// The date defaults to yesterday in local time. Output goes to stdout; an agent
+// reads it and writes docs/recaps/<date>.md.
+import { execFileSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const MAX_TEXT = 1200;
+
+export function localDate(date) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+export function yesterday(now = new Date()) {
+  const d = new Date(now);
+  d.setDate(d.getDate() - 1);
+  return localDate(d);
+}
+
+function clip(text) {
+  const t = text.trim();
+  return t.length > MAX_TEXT ? `${t.slice(0, MAX_TEXT)} …[cut]` : t;
+}
+
+function textOf(content) {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .filter((b) => b?.type === "text" && typeof b.text === "string")
+    .map((b) => b.text)
+    .join("\n");
+}
+
+// Harness-injected text that is not something the owner said.
+function isNoise(text) {
+  return (
+    !text.trim() ||
+    /^<(system-reminder|command-|local-command|task-notification|side-sessions-event)/.test(text.trim()) ||
+    text.startsWith("[Request interrupted")
+  );
+}
+
+/** Parse one transcript (JSONL text) into the turns that fall on `date`. */
+export function parseTranscript(jsonl, date) {
+  let title = null;
+  const turns = [];
+  for (const line of jsonl.split("\n")) {
+    if (!line.trim()) continue;
+    let entry;
+    try {
+      entry = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (entry.type === "custom-title" && entry.customTitle) title = entry.customTitle;
+    if (entry.type !== "user" && entry.type !== "assistant") continue;
+    if (entry.isSidechain || entry.isMeta || !entry.timestamp) continue;
+    if (localDate(new Date(entry.timestamp)) !== date) continue;
+    const text = textOf(entry.message?.content);
+    if (isNoise(text)) continue;
+    turns.push({
+      at: new Date(entry.timestamp).toTimeString().slice(0, 5),
+      who: entry.type === "user" ? "owner" : "agent",
+      text: clip(text),
+    });
+  }
+  return { title, turns };
+}
+
+export function transcriptDirs(root = join(homedir(), ".claude", "projects")) {
+  if (!existsSync(root)) return [];
+  return readdirSync(root)
+    .filter((name) => /canon/i.test(name))
+    .map((name) => join(root, name));
+}
+
+export function collectSessions(date, dirs = transcriptDirs()) {
+  const sessions = [];
+  for (const dir of dirs) {
+    for (const file of readdirSync(dir).filter((f) => f.endsWith(".jsonl"))) {
+      const { title, turns } = parseTranscript(readFileSync(join(dir, file), "utf8"), date);
+      if (turns.length) sessions.push({ id: file.replace(/\.jsonl$/, ""), title, turns });
+    }
+  }
+  return sessions.sort((a, b) => a.turns[0].at.localeCompare(b.turns[0].at));
+}
+
+function collectCommits(date, cwd) {
+  try {
+    const out = execFileSync(
+      "git",
+      ["log", "--all", `--since=${date} 00:00`, `--until=${date} 23:59:59`, "--date=format:%H:%M", "--pretty=%ad %h %s%n%b%x1e"],
+      { cwd, encoding: "utf8" },
+    );
+    return out
+      .split("\x1e")
+      .map((c) => c.trim())
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+function render({ date, sessions, commits }) {
+  const lines = [`# Raw material for ${date}`, ""];
+  lines.push(`## Commits (${commits.length})`, "", ...(commits.length ? commits.map((c) => `- ${c.replace(/\n+/g, " / ")}`) : ["None."]), "");
+  lines.push(`## Sessions (${sessions.length})`, "");
+  for (const s of sessions) {
+    lines.push(`### ${s.title ?? s.id} (${s.id})`, "");
+    for (const t of s.turns) lines.push(`[${t.at}] ${t.who}: ${t.text}`, "");
+  }
+  return lines.join("\n");
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const args = process.argv.slice(2);
+  const i = args.indexOf("--date");
+  const date = i >= 0 ? args[i + 1] : yesterday();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date ?? "")) {
+    console.error("Usage: pnpm recap [--date YYYY-MM-DD] [--json]");
+    process.exit(1);
+  }
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const data = { date, sessions: collectSessions(date), commits: collectCommits(date, root) };
+  data.empty = !data.sessions.length && !data.commits.length;
+  console.log(args.includes("--json") ? JSON.stringify(data, null, 2) : render(data));
+}
