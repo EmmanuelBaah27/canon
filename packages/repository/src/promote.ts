@@ -1,0 +1,74 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { ApprovedDesignSystem, RepositoryConnection } from '@canon/core';
+import { getRepositorySource, readGit } from './connect';
+import { discoverPromotionCandidates } from './discover';
+
+export async function approvePromotion(connection: RepositoryConnection, approved: ApprovedDesignSystem, id: string, path: string, code: string) {
+  if (connection.kind !== 'local') throw new Error('Connect a local checkout to create a promotion branch.');
+  const { root, commit } = await getRepositorySource(connection);
+  const candidates = await discoverPromotionCandidates(connection, approved.manifest.components);
+  const candidate = candidates.find((entry) => entry.id === id);
+  if (approved.sourceCommit !== commit || !candidate?.proposal || candidate.proposal.path !== path || candidate.proposal.code !== code) {
+    throw new Error('The proposal changed. Reconnect and review it again.');
+  }
+  const baseRef = `refs/heads/${connection.defaultBranch}`;
+  const currentBase = async () => (await readGit(root, ['rev-parse', '--verify', `${baseRef}^{commit}`])).trim();
+  if (await currentBase() !== commit) throw new Error('Reconnect from the current default branch before approving.');
+  const branch = `codex/promote-${candidate.name.toLowerCase()}-${id.slice(0, 10)}`;
+  const temp = await mkdtemp(join(tmpdir(), 'canon-promote-'));
+  try {
+    const input = join(temp, 'component.tsx');
+    const index = join(temp, 'index');
+    await writeFile(input, code, { flag: 'wx', mode: 0o600 });
+    const blob = (await readGit(root, ['hash-object', '-w', '--no-filters', '--', input])).trim();
+    await readGit(root, ['read-tree', commit], 30_000, index);
+    await readGit(root, ['update-index', '--add', '--cacheinfo', `100644,${blob},${path}`], 30_000, index);
+    const tree = (await readGit(root, ['write-tree'], 30_000, index)).trim();
+    const next = (await readGit(root, ['-c', 'commit.gpgSign=false', 'commit-tree', tree, '-p', commit, '-m', `Add ${candidate.name} to the design system`])).trim();
+    if (await currentBase() !== commit) throw new Error('The default branch moved. Reconnect and review the proposal again.');
+    try {
+      await readGit(root, ['update-ref', `refs/heads/${branch}`, next, '0'.repeat(commit.length)]);
+    } catch (error) {
+      const existing = await readGit(root, ['log', '-1', '--format=%T %P', `refs/heads/${branch}`, '--']).catch(() => '');
+      if (existing.trim() !== `${tree} ${commit}`) throw error;
+    }
+    return { branch };
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
+}
+
+export async function mergePromotion(connection: RepositoryConnection, approved: ApprovedDesignSystem, id: string) {
+  if (connection.kind !== 'local') throw new Error('Connect a local checkout to merge the addition.');
+  const { root, commit } = await getRepositorySource(connection);
+  const candidates = await discoverPromotionCandidates(connection, approved.manifest.components);
+  const candidate = candidates.find((entry) => entry.id === id);
+  if (approved.sourceCommit !== commit || !candidate?.proposal) throw new Error('The proposal changed. Reconnect and review it again.');
+
+  const { path, code } = candidate.proposal;
+  const target = `refs/heads/${connection.defaultBranch}`;
+  const branch = `refs/heads/codex/promote-${candidate.name.toLowerCase()}-${id.slice(0, 10)}`;
+  const next = (await readGit(root, ['rev-parse', '--verify', `${branch}^{commit}`])).trim();
+  const lineage = (await readGit(root, ['rev-list', '--parents', '-n', '1', next])).trim();
+  const changes = await readGit(root, ['diff-tree', '-r', '--no-commit-id', '--name-status', '-z', commit, next]);
+  if (lineage !== `${next} ${commit}` || changes !== `A\0${path}\0` ||
+      !/^100644 blob /.test(await readGit(root, ['ls-tree', next, '--', path])) ||
+      await readGit(root, ['show', `${next}:${path}`]) !== code) {
+    throw new Error('The approval branch no longer matches the reviewed addition.');
+  }
+  const filter = await readGit(root, ['check-attr', '-z', 'filter', '--', path]);
+  if (filter !== `${path}\0filter\0unspecified\0` && filter !== `${path}\0filter\0unset\0`) {
+    throw new Error('This checkout applies a Git filter to the proposed file. Merge the reviewed branch through your Git workflow.');
+  }
+  if ((await readGit(root, ['symbolic-ref', '--quiet', 'HEAD'])).trim() !== target ||
+      (await readGit(root, ['rev-parse', '--verify', 'HEAD^{commit}'])).trim() !== commit) {
+    throw new Error(`Check out the approved revision on ${connection.defaultBranch} before merging.`);
+  }
+  if (await readGit(root, ['status', '--porcelain', '--untracked-files=all'])) {
+    throw new Error('Save or commit your checkout changes before merging.');
+  }
+  await readGit(root, ['merge', '--ff-only', '--no-edit', '--no-autostash', '--', next]);
+  return next;
+}

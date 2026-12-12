@@ -111,6 +111,13 @@ interface RepositoryApi {
 
 type RepositorySourceReader = (connection: RepositoryConnection) => Promise<{ root: string; commit: string }>
 
+type PromotionCandidate = { id: string; name: string; proposal?: { path: string; code: string }; uses: { path: string; line: number; column: number }[] }
+
+interface PromotionApi {
+  approvePromotion: (connection: RepositoryConnection, approved: ApprovedDesignSystem, id: string, path: string, code: string) => Promise<{ branch: string }>
+  mergePromotion: (connection: RepositoryConnection, approved: ApprovedDesignSystem, id: string) => Promise<string>
+}
+
 interface RuntimeApi {
   componentVisualSlots: (source: string, exportName: string) => {
     excluded: { start: number; end: number }[]
@@ -502,12 +509,35 @@ export function labApi(root: string): Plugin {
             saveDesignApproval(approved)
             return send(res, 200, { approved })
           }
-          if (action === 'repository/components') {
+          if (action === 'repository/components' || action === 'repository/promotion-candidates' || action === 'repository/approve-promotion' || action === 'repository/merge-promotion') {
             const repository = await server.ssrLoadModule('/packages/repository/src/index.ts') as RepositoryApi
             const { getRepositorySource } = await server.ssrLoadModule('/packages/repository/src/connect.ts') as { getRepositorySource: RepositorySourceReader }
             const restored = await restoreDesignApproval(repository, payload.connection as RepositoryConnection, getRepositorySource)
             if (!restored) throw new Error('Approve the connected design system before listing components')
             const { connection, approved } = restored
+            if (action === 'repository/merge-promotion' && connection.kind === 'local') {
+              const { mergePromotion } = await server.ssrLoadModule('/packages/repository/src/promote.ts') as PromotionApi
+              const sourceCommit = await mergePromotion(connection, approved, String(payload.id))
+              const refreshed = await repository.connectRepository({ kind: 'local', path: connection.path }, { projectRoot: root })
+              const { restoreApprovedDesignSystem } = await server.ssrLoadModule('/packages/repository/src/design-system.ts') as {
+                restoreApprovedDesignSystem: (connection: RepositoryConnection, approval: ApprovedDesignSystem) => Promise<void>
+              }
+              // The verified merge adds exactly one file under the existing approved component path.
+              const nextApproval = { ...approved, sourceCommit }
+              await restoreApprovedDesignSystem(refreshed, nextApproval)
+              saveDesignApproval(nextApproval)
+              return send(res, 200, {})
+            }
+            if (action === 'repository/approve-promotion') {
+              const { approvePromotion } = await server.ssrLoadModule('/packages/repository/src/promote.ts') as PromotionApi
+              return send(res, 200, await approvePromotion(connection, approved, String(payload.id), String(payload.path), String(payload.code)))
+            }
+            if (action === 'repository/promotion-candidates') {
+              const { discoverPromotionCandidates } = await server.ssrLoadModule('/packages/repository/src/discover.ts') as {
+                discoverPromotionCandidates: (connection: RepositoryConnection, roots: readonly string[]) => Promise<PromotionCandidate[]>
+              }
+              return send(res, 200, { candidates: await discoverPromotionCandidates(connection, approved.manifest.components) })
+            }
             const components = await repository.discoverComponents(connection, approved.manifest.components)
             return send(res, 200, { components })
           }

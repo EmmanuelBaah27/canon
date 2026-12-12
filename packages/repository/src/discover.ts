@@ -348,6 +348,88 @@ export async function buildComponentManifest(componentId: string): Promise<Compo
   return ComponentManifestSchema.parse(manifest);
 }
 
+export async function discoverPromotionCandidates(connection: RepositoryConnection, roots: readonly string[]) {
+  const files = await snapshot(await getRepositorySource(connection));
+  const sources = new Map<string, ts.SourceFile>();
+  for (const [path, entry] of files.entries) {
+    if (!codePattern.test(path) || evidencePattern.test(path) || path.endsWith('.d.ts') ||
+        /(^|\/)(__tests__|tests|stories|demos|fixtures|generated|node_modules|dist|build|coverage|vendor)\//i.test(path) ||
+        /\.generated\./.test(path) || !['100644', '100755'].includes(entry.mode)) continue;
+    sources.set(`/${path}`, parse(`/${path}`, await readSource(files, path)));
+  }
+  const options = { noLib: true, jsx: ts.JsxEmit.Preserve, allowJs: true, moduleResolution: ts.ModuleResolutionKind.Bundler, module: ts.ModuleKind.ESNext };
+  const program = ts.createProgram([...sources.keys()], options, {
+    ...ts.createCompilerHost(options),
+    getSourceFile: (path) => sources.get(path),
+    fileExists: (path) => sources.has(path),
+    readFile: (path) => sources.get(path)?.text,
+    directoryExists: () => true,
+    getCurrentDirectory: () => '/',
+    realpath: (path) => path,
+  });
+  const checker = program.getTypeChecker();
+  const candidates = new Map<ts.Symbol, { id: string; name: string; proposal?: { path: string; code: string }; uses: { path: string; line: number; column: number }[] }>();
+  for (const source of sources.values()) {
+    const path = source.fileName.slice(1);
+    if (roots.some((root) => path === root || path.startsWith(`${root}/`))) continue;
+    for (const statement of source.statements) {
+      const declarations = ts.isVariableStatement(statement) ? statement.declarationList.declarations : [statement];
+      for (const declaration of declarations) {
+        if (!ts.isFunctionDeclaration(declaration) && !ts.isClassDeclaration(declaration) && !ts.isVariableDeclaration(declaration)) continue;
+        const name = declaration.name;
+        if (!name || !ts.isIdentifier(name) || !/^[A-Z]/.test(name.text) || !containsJsx(declaration)) continue;
+        const symbol = checker.getSymbolAtLocation(name);
+        if (!symbol) continue;
+        const id = createHash('sha256').update(JSON.stringify([files.source.commit, path, name.text])).digest('hex');
+        const root = roots.length === 1 && /^[\w./-]+$/.test(roots[0]) ? roots[0] : undefined;
+        const destination = root && `${root}/${name.text}.tsx`;
+        const jsx = ts.isFunctionDeclaration(declaration) && !declaration.modifiers?.some((modifier) => modifier.kind !== ts.SyntaxKind.ExportKeyword) &&
+          !declaration.asteriskToken && !declaration.parameters.length && !declaration.type && !declaration.typeParameters?.length &&
+          declaration.body?.statements.length === 1 && declaration.body.statements[0];
+        const expression = jsx && ts.isReturnStatement(jsx) && jsx.expression;
+        const addition = destination && expression && portableJsx(expression)
+          ? { path: destination, code: `export function ${name.text}() {\n  return (${expression.getText(source)})\n}\n` }
+          : undefined;
+        if (addition && sources.get(`/${addition.path}`)?.text === addition.code) continue;
+        const proposal = addition && !files.entries.has(addition.path) ? addition : undefined;
+        candidates.set(symbol, { id, name: name.text, proposal, uses: [] });
+      }
+    }
+  }
+  for (const source of sources.values()) {
+    function visit(node: ts.Node): void {
+      if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+        const symbol = checker.getSymbolAtLocation(node.tagName);
+        const target = symbol && (symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol);
+        const candidate = target && candidates.get(target);
+        if (candidate) {
+          const { line, character } = source.getLineAndCharacterOfPosition(node.tagName.getStart(source));
+          candidate.uses.push({ path: source.fileName.slice(1), line: line + 1, column: character + 1 });
+        }
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(source);
+  }
+  return [...candidates.values()].filter(({ uses }) => uses.length >= 3);
+}
+
+function containsJsx(node: ts.Node): boolean {
+  return ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxFragment(node) ||
+    Boolean(ts.forEachChild(node, (child) => containsJsx(child) || undefined));
+}
+
+function portableJsx(node: ts.Node): boolean {
+  if (ts.isParenthesizedExpression(node)) return portableJsx(node.expression);
+  if (ts.isJsxElement(node)) return portableJsx(node.openingElement) && node.children.every(portableJsx);
+  if (ts.isJsxFragment(node)) return node.children.every(portableJsx);
+  if (ts.isJsxText(node)) return true;
+  if (!ts.isJsxOpeningElement(node) && !ts.isJsxSelfClosingElement(node)) return false;
+  return ts.isIdentifier(node.tagName) && /^[a-z][a-z0-9]*$/.test(node.tagName.text) &&
+    node.attributes.properties.every((attribute) => ts.isJsxAttribute(attribute) &&
+      (!attribute.initializer || ts.isStringLiteral(attribute.initializer)));
+}
+
 /** Read only committed, regular blobs already captured by the dependency walk. */
 export async function readComponentEvidence(
   connection: RepositoryConnection,

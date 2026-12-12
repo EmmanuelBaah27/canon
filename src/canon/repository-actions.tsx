@@ -27,6 +27,18 @@ export async function listConnectedComponents(connection: RepositoryConnection) 
   return (await post<{ components: ComponentChoice[] }>('repository/components', { connection })).components
 }
 
+export function listPromotionCandidates(connection: RepositoryConnection, signal: AbortSignal) {
+  return post<{ candidates: { id: string; name: string; proposal?: { path: string; code: string }; uses: { path: string; line: number; column: number }[] }[] }>('repository/promotion-candidates', { connection }, signal)
+}
+
+export function approvePromotionCandidate(connection: RepositoryConnection, id: string, proposal: { path: string; code: string }) {
+  return post<{ branch: string }>('repository/approve-promotion', { connection, id, ...proposal })
+}
+
+export function mergePromotionCandidate(connection: RepositoryConnection, id: string) {
+  return post('repository/merge-promotion', { connection, id })
+}
+
 export function loadComponentPreview(connection: RepositoryConnection, componentId: string, signal: AbortSignal) {
   return post<{ frame?: FramePreview; props: Record<string, unknown> }>('repository/component-preview', { connection, componentId }, signal)
 }
