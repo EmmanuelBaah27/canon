@@ -42,12 +42,14 @@ All reusable product controls live in `src/components/ui`. Use an existing compo
 | Dropdown menu | item, checkbox, radio, sub-menu and destructive item | roving keyboard focus, checked state, disabled state, Escape dismissal |
 | Dialog | modal content with overlay, title, description and close control | focus trap, labelled title, Escape dismissal, focus return |
 | Icon button | ghost or outline; default (32 px), sm, xs, lg; muted or foreground icon | `label` is required and names the button; tooltip repeats the label with an optional shortcut (`Kbd`); `tooltip={false}` when a menu or visible text already explains it |
+| Inline message | default, muted, error, success; default (14 px, page) and sm (12 px, dialogs, cards, previews) | errors announce as alerts and show a circle-info icon by default; other tones announce as status; error text uses `destructive-text` |
 | Input | native input types | placeholder, focus, disabled, invalid; always receives an accessible label at use site |
 | Kbd | key and key group | supplementary text only; never the sole control label |
 | Separator | horizontal and vertical | decorative by default; semantic separator when requested |
 | Slider | horizontal and vertical, single or multiple thumb | keyboard adjustment, focus, disabled, accessible name at use site |
 | Switch | small and default | checked, unchecked, focus, disabled, invalid; accessible name at use site |
 | Toggle | default, outline, segmented; sm, default, lg | pressed, hover, focus, disabled, invalid |
+| Tabs | underline; list, trigger and content | selected text and 2 px underline on a 1 px divider; rounded hover container; focus ring on the label; arrow-key navigation; list needs an accessible name |
 | Toggle group | single or multiple selection, horizontal or vertical | group label, pressed state and keyboard navigation |
 | Tooltip | delayed or immediate | supplements a named trigger; never contains required interactive content |
 

@@ -1,5 +1,6 @@
 import { CodeXmlIcon, PlayIcon, EllipsisIcon, Trash2Icon } from '@/components/ui/icons'
 import { IconButton } from '@/components/ui/icon-button'
+import { InlineMessage } from '@/components/ui/inline-message'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
@@ -89,7 +90,7 @@ export function DraftMenu({ specimen, copyCode, filmTheme }: {
           <div className="flex flex-col gap-4 p-4">
             <DialogTitle>Discard draft?</DialogTitle>
             <DialogDescription>Remove {specimen.name} from the lab.</DialogDescription>
-            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            {error && <InlineMessage tone="error" size="sm">{error}</InlineMessage>}
             <div className="flex justify-end gap-2">
               <DialogClose asChild><Button size="sm" variant="outline" disabled={busy}>Cancel</Button></DialogClose>
               <Button size="sm" variant="destructive" disabled={busy} onClick={() => void discard()}>Discard draft</Button>

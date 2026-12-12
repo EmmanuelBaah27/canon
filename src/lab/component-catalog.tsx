@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { InlineMessage } from '@/components/ui/inline-message'
 import type { RepositoryConnection } from '@canon/core'
 import type { ComponentChoice } from '@/canon/component-picker'
 import { listConnectedComponents, loadComponentPreview, openConnectedComponent } from '@/canon/repository-actions'
@@ -69,8 +70,8 @@ export function ComponentCatalog({ connection, drafts }: { connection: Repositor
   return (
     <section className="flex flex-col gap-4" aria-labelledby="source-components">
       <SourceSearch id="source-components" title="Source components" label="Search components" query={query} onChange={setQuery} />
-      {(loadError || openError) && <p role="alert" className="text-xs text-destructive">{loadError || openError}</p>}
-      {!components && !loadError && <p role="status" className="text-muted-foreground">Loading components…</p>}
+      {(loadError || openError) && <InlineMessage tone="error">{loadError || openError}</InlineMessage>}
+      {!components && !loadError && <InlineMessage>Loading components…</InlineMessage>}
       {components?.length === 0 && <p className="text-muted-foreground">No components found in the approved source files.</p>}
       {components?.length !== 0 && shown?.length === 0 && <p className="text-muted-foreground">No matching components.</p>}
       {shown && shown.length > 0 && (
